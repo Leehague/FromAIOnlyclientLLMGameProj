@@ -624,6 +624,26 @@ static SkillEffectSpec ParseSkillEffect(const json& e) {
     return ef;
 }
 
+static SkillSchool ParseSkillSchool(const std::string& s) {
+    if (s == "dosul") return SkillSchool::Dosul;
+    return SkillSchool::Martial;
+}
+
+static SkillKind ParseSkillKind(const std::string& s) {
+    if (s == "passive") return SkillKind::Passive;
+    return SkillKind::Active;
+}
+
+static PassiveTrigger ParsePassiveTrigger(const std::string& s) {
+    if (s == "always")     return PassiveTrigger::Always;
+    if (s == "on_hit")     return PassiveTrigger::OnHit;
+    if (s == "on_crit")    return PassiveTrigger::OnCrit;
+    if (s == "on_kill")    return PassiveTrigger::OnKill;
+    if (s == "on_damaged") return PassiveTrigger::OnDamaged;
+    if (s == "on_low_hp")  return PassiveTrigger::OnLowHp;
+    return PassiveTrigger::None;
+}
+
 bool DataManager::LoadSkills() {
     std::string text;
     if (!ReadFileText("data/skills.json", text)) return false;
@@ -646,10 +666,21 @@ bool DataManager::LoadSkills() {
             spec.id = s.at("id").get<std::string>();
             spec.name = s.value("name", spec.id);
             spec.description = s.value("description", "");
+            spec.school = ParseSkillSchool(s.value("school", "martial"));
+            spec.kind = ParseSkillKind(s.value("kind", "active"));
+            spec.passiveTrigger = ParsePassiveTrigger(
+                s.value("passive_trigger", spec.kind == SkillKind::Passive ? "always" : "none"));
+            spec.passiveThreshold = std::clamp(s.value("passive_threshold", 0.35f), 0.05f, 0.95f);
+            spec.passiveChance = std::clamp(s.value("passive_chance", 100.0f), 1.0f, 100.0f);
+            if (s.contains("passive_bonus_stats") && s.at("passive_bonus_stats").is_object()) {
+                for (auto sit = s.at("passive_bonus_stats").begin(); sit != s.at("passive_bonus_stats").end(); ++sit) {
+                    spec.passiveBonusStats[sit.key()] = sit.value().get<float>();
+                }
+            }
             spec.iconArtId = s.value("icon_art_id", 602);
             spec.costType = ParseSkillCostType(s.value("cost_type", "none"));
             spec.costAmount = std::max(0, s.value("cost_amount", 0));
-            spec.cooldown = std::max(0.1f, s.value("cooldown", 3.0f));
+            spec.cooldown = std::max(0.0f, s.value("cooldown", spec.kind == SkillKind::Passive ? 0.0f : 3.0f));
             spec.unlockLevel = std::max(1, s.value("unlock_level", 1));
             if (s.contains("effects") && s.at("effects").is_array()) {
                 for (const auto& ef : s.at("effects")) {

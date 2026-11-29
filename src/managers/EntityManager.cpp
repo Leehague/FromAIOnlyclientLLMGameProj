@@ -88,9 +88,12 @@ void EntityManager::RecalculatePlayerStats() {
     int oldMaxMp = m_player.maxMp;
     int oldMaxEn = m_player.maxEnergy;
 
-    // Aggregate bonus stats from permanent quest rewards + equipped gear / passive relics
+    // Aggregate bonus stats from permanent quest rewards + equipped gear / passive relics + always-on passive skills
     std::unordered_map<std::string, float> combinedBonus = m_player.permanentBonusStats;
     for (const auto& kv : eco.GetEquipmentBonusStats()) {
+        combinedBonus[kv.first] += kv.second;
+    }
+    for (const auto& kv : GameManager::Get().Skills().GetPassiveBonusStats()) {
         combinedBonus[kv.first] += kv.second;
     }
     auto getBonus = [&](const std::string& k) -> float {
@@ -103,14 +106,18 @@ void EntityManager::RecalculatePlayerStats() {
     m_player.totalInt = m_player.baseInt + static_cast<int>(std::round(getBonus("int")));
     m_player.totalLuk = m_player.baseLuk + static_cast<int>(std::round(getBonus("luk")));
 
-    // Primary stat scaling:
+    // Primary stat scaling + flat bonus stats from always-on passive skills:
     // STR: +2 ATK, +6 MaxHP | AGI: +0.5 DEF, +3 MaxEnergy, +1.5% MoveSpeed, +0.8% Crit
     // INT: +8 MaxMP, +0.3 MP/s, +2% SkillPower | LUK: +1.2% Crit, +2% CritDmg, +0.6% Evasion, +2% Gold
-    m_player.maxHp = spec.baseMaxHp + lvlDelta * spec.hpPerLevel + eco.GetEquipmentHpBonus() + m_player.totalStr * 6;
-    m_player.maxMp = spec.baseMaxMp + lvlDelta * spec.mpPerLevel + m_player.totalInt * 8;
+    m_player.maxHp = spec.baseMaxHp + lvlDelta * spec.hpPerLevel + eco.GetEquipmentHpBonus() + m_player.totalStr * 6
+                     + static_cast<int>(std::round(getBonus("max_hp")));
+    m_player.maxMp = spec.baseMaxMp + lvlDelta * spec.mpPerLevel + m_player.totalInt * 8
+                     + static_cast<int>(std::round(getBonus("max_mp")));
     m_player.maxEnergy = spec.baseMaxEnergy + lvlDelta * spec.energyPerLevel + m_player.totalAgi * 3;
-    m_player.atk = spec.baseAtk + lvlDelta * spec.atkPerLevel + eco.GetEquipmentAtkBonus() + m_player.totalStr * 2;
-    m_player.def = spec.baseDef + lvlDelta * spec.defPerLevel + eco.GetEquipmentDefBonus() + (m_player.totalAgi / 2);
+    m_player.atk = spec.baseAtk + lvlDelta * spec.atkPerLevel + eco.GetEquipmentAtkBonus() + m_player.totalStr * 2
+                   + static_cast<int>(std::round(getBonus("atk")));
+    m_player.def = spec.baseDef + lvlDelta * spec.defPerLevel + eco.GetEquipmentDefBonus() + (m_player.totalAgi / 2)
+                   + static_cast<int>(std::round(getBonus("def")));
 
     m_player.mpRegenPerSec = spec.mpRegenPerSec + static_cast<float>(m_player.totalInt) * 0.3f;
     m_player.moveSpeedMult = 1.0f + static_cast<float>(m_player.totalAgi) * 0.015f + getBonus("move_speed_pct") * 0.01f;
@@ -267,6 +274,7 @@ std::string EntityManager::FormatBonusStatsSummary(const std::unordered_map<std:
     if (bonusStats.empty()) return data.GetText("stats.source_none");
 
     static const std::vector<std::string> kOrder = {
+        "atk", "def", "max_hp", "max_mp",
         "str", "agi", "int", "luk", "crit_chance", "crit_damage",
         "evasion", "lifesteal", "skill_power", "armor_pen", "gold_bonus", "move_speed_pct"
     };

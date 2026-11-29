@@ -11,7 +11,10 @@
     {
       "id": "whirlwind_slash",
       "name": "회풍참",
-      "description": "[무술] 검기를 휘둘러 주위 적을 360도 회전 참격으로 베어냅니다.",
+      "school": "martial",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "검기를 휘둘러 주위 적을 360도 회전 참격으로 베어냅니다.",
       "icon_art_id": 602,
       "cost_type": "energy",
       "cost_amount": 25,
@@ -23,12 +26,7 @@
           "art_id": 602,
           "scale": 3.6,
           "duration": 0.34,
-          "tint": [
-            255,
-            225,
-            120,
-            235
-          ]
+          "tint": [255, 225, 120, 235]
         },
         {
           "type": "damage_aoe",
@@ -42,7 +40,10 @@
     {
       "id": "aegis_heal",
       "name": "청심 호신부",
-      "description": "[도술] 맑은 기운의 부적으로 생명력을 회복하고 6초간 호신 보호막을 펼칩니다.",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "맑은 기운의 부적으로 생명력을 회복하고 6초간 호신 보호막을 펼칩니다.",
       "icon_art_id": 506,
       "cost_type": "mp",
       "cost_amount": 30,
@@ -54,12 +55,7 @@
           "art_id": 602,
           "scale": 2.2,
           "duration": 0.35,
-          "tint": [
-            110,
-            235,
-            255,
-            220
-          ]
+          "tint": [110, 235, 255, 220]
         },
         {
           "type": "heal",
@@ -78,7 +74,10 @@
     {
       "id": "ember_bolt",
       "name": "도깨비불 부적",
-      "description": "[도술] 전방으로 화염 부적을 날려 적중 대상에게 피해와 1.2초 기절을 부여합니다.",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "전방으로 화염 부적을 날려 적중 대상에게 피해와 1.2초 기절을 부여합니다.",
       "icon_art_id": 603,
       "cost_type": "mp",
       "cost_amount": 20,
@@ -103,12 +102,7 @@
               "art_id": 602,
               "scale": 1.6,
               "duration": 0.25,
-              "tint": [
-                255,
-                140,
-                60,
-                230
-              ]
+              "tint": [255, 140, 60, 230]
             }
           ]
         }
@@ -117,7 +111,10 @@
     {
       "id": "thunder_stomp",
       "name": "벽력장",
-      "description": "[무술] 땅을 내리치는 뇌격 장풍으로 주변 적에게 피해와 1.8초 기절을 가합니다.",
+      "school": "martial",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "땅을 내리치는 뇌격 장풍으로 주변 적에게 피해와 1.8초 기절을 가합니다.",
       "icon_art_id": 601,
       "cost_type": "energy",
       "cost_amount": 35,
@@ -129,12 +126,7 @@
           "art_id": 602,
           "scale": 4.0,
           "duration": 0.36,
-          "tint": [
-            255,
-            235,
-            90,
-            240
-          ]
+          "tint": [255, 235, 90, 240]
         },
         {
           "type": "damage_aoe",
@@ -154,7 +146,10 @@
     {
       "id": "battle_rush",
       "name": "축지보",
-      "description": "[도술] 땅을 접어 무적 고속 이동하며 6초간 공/이속 강화와 내공을 회복합니다.",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "땅을 접어 무적 고속 이동하며 6초간 공/이속 강화와 내공을 회복합니다.",
       "icon_art_id": 504,
       "cost_type": "energy",
       "cost_amount": 30,
@@ -186,7 +181,10 @@
     {
       "id": "crimson_barrage",
       "name": "삼매진화부",
-      "description": "[도술] 세 장의 진화 부적을 날려 적중 지점에 폭발 화진 장판과 기절을 일으킵니다.",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "세 장의 진화 부적을 날려 적중 지점에 폭발 화진 장판과 기절을 일으킵니다.",
       "icon_art_id": 603,
       "cost_type": "mp",
       "cost_amount": 35,
@@ -212,12 +210,7 @@
                   "art_id": 602,
                   "scale": 2.4,
                   "duration": 0.3,
-                  "tint": [
-                    255,
-                    110,
-                    40,
-                    235
-                  ]
+                  "tint": [255, 110, 40, 235]
                 },
                 {
                   "type": "damage_aoe",
@@ -241,7 +234,10 @@
     {
       "id": "sanctuary_nova",
       "name": "팔괘 천뢰진",
-      "description": "[도술] 전방에 팔괘 진법을 펼쳐 잠시 후 천둥 벼락 광역 피해와 기절을 내립니다.",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "전방에 팔괘 진법을 펼쳐 잠시 후 천둥 벼락 광역 피해와 기절을 내립니다.",
       "icon_art_id": 505,
       "cost_type": "mp",
       "cost_amount": 40,
@@ -260,12 +256,7 @@
               "art_id": 602,
               "scale": 3.8,
               "duration": 0.38,
-              "tint": [
-                120,
-                210,
-                255,
-                240
-              ]
+              "tint": [120, 210, 255, 240]
             },
             {
               "type": "damage_aoe",
@@ -287,7 +278,10 @@
     {
       "id": "blood_pact",
       "name": "혈기전환술",
-      "description": "[금술] 생명력을 소모해 내공과 기력을 대량 회복하고 호신막을 전개합니다.",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "생명력을 소모해 내공과 기력을 대량 회복하고 호신막을 전개합니다.",
       "icon_art_id": 502,
       "cost_type": "hp",
       "cost_amount": 20,
@@ -317,19 +311,17 @@
           "art_id": 602,
           "scale": 2.4,
           "duration": 0.3,
-          "tint": [
-            235,
-            65,
-            90,
-            225
-          ]
+          "tint": [235, 65, 90, 225]
         }
       ]
     },
     {
       "id": "tiger_claw_slash",
       "name": "맹호 연격",
-      "description": "[무술] 호랑이 발톱처럼 전방 부채꼴을 강하게 베어 밀쳐냄과 기절을 가합니다.",
+      "school": "martial",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "호랑이 발톱처럼 전방 부채꼴을 강하게 베어 밀쳐냄과 기절을 가합니다.",
       "icon_art_id": 601,
       "cost_type": "energy",
       "cost_amount": 30,
@@ -341,12 +333,7 @@
           "art_id": 601,
           "scale": 2.2,
           "duration": 0.26,
-          "tint": [
-            255,
-            215,
-            110,
-            240
-          ]
+          "tint": [255, 215, 110, 240]
         },
         {
           "type": "damage_aoe",
@@ -368,7 +355,10 @@
     {
       "id": "dosa_wind_ward",
       "name": "산신령의 가호",
-      "description": "[도술] 산의 정기를 빌려 호신막과 공/이속 강화, 기력 회복을 동시에 얻습니다.",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "산의 정기를 빌려 호신막과 공/이속 강화, 기력 회복을 동시에 얻습니다.",
       "icon_art_id": 506,
       "cost_type": "mp",
       "cost_amount": 25,
@@ -393,6 +383,161 @@
           "target": "self",
           "resource_type": "energy",
           "flat_amount": 35
+        }
+      ]
+    },
+    {
+      "id": "iron_sword_mind",
+      "name": "철검 심법",
+      "school": "martial",
+      "kind": "passive",
+      "passive_trigger": "always",
+      "description": "굳건한 검의 마음가짐으로 상시 공격력·방어 관통·치명타 확률을 높입니다.",
+      "icon_art_id": 504,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 0.0,
+      "unlock_level": 1,
+      "passive_bonus_stats": {
+        "atk": 4.0,
+        "armor_pen": 2.0,
+        "crit_chance": 4.0
+      },
+      "effects": []
+    },
+    {
+      "id": "tiger_blood_surge",
+      "name": "백호 투기",
+      "school": "martial",
+      "kind": "passive",
+      "passive_trigger": "on_kill",
+      "description": "적을 쓰러뜨리면 생명력·기력을 회복하고 4초간 공격력과 이동속도가 오릅니다.",
+      "icon_art_id": 507,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 6.0,
+      "unlock_level": 2,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.1,
+          "duration": 0.28,
+          "tint": [255, 196, 86, 225]
+        },
+        {
+          "type": "heal",
+          "target": "self",
+          "flat_amount": 18,
+          "max_hp_ratio": 0.0
+        },
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "energy",
+          "flat_amount": 20
+        },
+        {
+          "type": "buff_stat",
+          "target": "self",
+          "atk_buff_mult": 1.18,
+          "speed_buff_mult": 1.12,
+          "duration": 4.0
+        }
+      ]
+    },
+    {
+      "id": "blade_gale_echo",
+      "name": "검기 여진",
+      "school": "martial",
+      "kind": "passive",
+      "passive_trigger": "on_crit",
+      "description": "치명타 적중 시 대상 주위에 검기 파동을 일으켜 추가 피해와 기력 회복을 얻습니다.",
+      "icon_art_id": 601,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 4.0,
+      "unlock_level": 3,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.5,
+          "duration": 0.28,
+          "tint": [255, 224, 110, 230]
+        },
+        {
+          "type": "damage_aoe",
+          "target": "caster_aoe",
+          "radius": 58.0,
+          "atk_multiplier": 0.65,
+          "knockback": 120.0
+        },
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "energy",
+          "flat_amount": 12
+        }
+      ]
+    },
+    {
+      "id": "blue_cloud_breath",
+      "name": "청운 토납법",
+      "school": "dosul",
+      "kind": "passive",
+      "passive_trigger": "always",
+      "description": "태백산의 맑은 정기를 호흡해 상시 영력·무공 위력·회피율을 높입니다.",
+      "icon_art_id": 513,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 0.0,
+      "unlock_level": 1,
+      "passive_bonus_stats": {
+        "int": 3.0,
+        "skill_power": 12.0,
+        "evasion": 4.0
+      },
+      "effects": []
+    },
+    {
+      "id": "talisman_aegis",
+      "name": "위기 호신진",
+      "school": "dosul",
+      "kind": "passive",
+      "passive_trigger": "on_low_hp",
+      "passive_threshold": 0.4,
+      "description": "피격 후 생명력이 40% 이하가 되면 호신 보호막·치유와 함께 주변 적을 기절시킵니다.",
+      "icon_art_id": 512,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 18.0,
+      "unlock_level": 2,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 3.2,
+          "duration": 0.36,
+          "tint": [96, 224, 255, 235]
+        },
+        {
+          "type": "shield",
+          "target": "self",
+          "flat_amount": 70,
+          "duration": 6.0
+        },
+        {
+          "type": "heal",
+          "target": "self",
+          "flat_amount": 25,
+          "max_hp_ratio": 0.12
+        },
+        {
+          "type": "stun",
+          "target": "caster_aoe",
+          "radius": 82.0,
+          "duration": 1.4
         }
       ]
     }

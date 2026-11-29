@@ -45,11 +45,20 @@ public:
     int FindEquippedSlot(const std::string& skillId) const;
     float GetSlotCooldown(int slotIdx) const;
 
-    // Resource cost & casting
+    // Resource cost & casting (Active skills)
     bool CanPayCost(const SkillSpec& spec) const;
     bool TryCastSlot(int slotIdx);
     bool TryCastSkillById(const std::string& skillId, bool ignoreCooldown = false);
     std::string FormatSkillCostText(const SkillSpec& spec) const;
+
+    // Passive skills (always-on stat bonuses + conditional combat triggers)
+    bool IsPassiveActive(const std::string& skillId) const;
+    std::unordered_map<std::string, float> GetPassiveBonusStats() const;
+    float GetPassiveCooldown(const std::string& skillId) const;
+    void ResetPassiveCooldowns();
+    int TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, int hitMonsterId = -1, bool hitBoss = false);
+    std::string FormatSkillSchoolText(SkillSchool school) const;
+    std::string FormatPassiveTriggerText(const SkillSpec& spec) const;
 
     // Memento / Snapshot serialization
     nlohmann::json Serialize() const;
@@ -78,4 +87,6 @@ private:
     std::vector<std::string> m_equippedSlots;
     std::vector<float> m_slotCooldowns;
     std::vector<std::string> m_unlockedSkills;
+    std::unordered_map<std::string, float> m_passiveCooldowns;
+    bool m_inPassiveTrigger = false;
 };

@@ -84,6 +84,26 @@ enum class SkillCostType {
     Hp
 };
 
+enum class SkillSchool {
+    Martial, // 무술 ("martial")
+    Dosul    // 도술 ("dosul")
+};
+
+enum class SkillKind {
+    Active,  // 액티브 초식 ("active")
+    Passive  // 패시브 심법 ("passive")
+};
+
+enum class PassiveTrigger {
+    None,      // 액티브용 ("none")
+    Always,    // 상시 발동 ("always")
+    OnHit,     // 공격 적중 시 ("on_hit")
+    OnCrit,    // 치명타 적중 시 ("on_crit")
+    OnKill,    // 적 처치 시 ("on_kill")
+    OnDamaged, // 피격 시 ("on_damaged")
+    OnLowHp    // 생명력 위기 시 ("on_low_hp")
+};
+
 struct SkillEffectSpec {
     std::string type;          // e.g. "damage_aoe", "stun", "heal", "shield", "spawn_projectile", "spawn_zone", ...
     std::string target;        // "self", "caster_aoe", "front_cone", "aim_point", "hit_target", "hit_point"
@@ -114,6 +134,12 @@ struct SkillSpec {
     std::string id;
     std::string name;
     std::string description;
+    SkillSchool school = SkillSchool::Martial;
+    SkillKind kind = SkillKind::Active;
+    PassiveTrigger passiveTrigger = PassiveTrigger::None;
+    float passiveThreshold = 0.35f; // Used by OnLowHp (0.0..1.0)
+    float passiveChance = 100.0f;   // 0..100% chance for conditional triggers
+    std::unordered_map<std::string, float> passiveBonusStats; // Used by Always-on passives
     int iconArtId = 602;
     SkillCostType costType = SkillCostType::Mp;
     int costAmount = 0;

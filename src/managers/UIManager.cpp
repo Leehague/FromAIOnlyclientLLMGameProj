@@ -806,7 +806,8 @@ void UIManager::RenderMinimap() const {
             else if (tid == 3) c = Color{154, 146, 132, 255};     // 3: cave slate
             else if (tid == 4) c = Color{176, 68, 56, 255};       // 4: altar carpet
             else if (tid == 5) c = Color{166, 122, 74, 255};      // 5: wooden bridge
-            else if (tid == 6 || tid == 7 || tid == 8 || tid == 9) c = Color{72, 62, 50, 255}; // trees/walls/roofs (ink)
+            else if (tid == 6 || tid == 7 || tid == 8 || tid == 9) c = Color{72, 62, 50, 255}; // trees/walls/giwa roofs (ink)
+            else if (tid == 16 || tid == 17) c = Color{176, 138, 72, 255}; // thatched cottage (warm straw ochre)
             else if (tid == 10) c = Color{84, 146, 162, 255};     // 10: celadon stream
             else if (tid == 11) c = Color{196, 74, 38, 255};      // 11: lava
             else if (tid == 12) c = Color{118, 166, 98, 255};     // 12: herb flower grass
@@ -1429,8 +1430,9 @@ void UIManager::RenderSkillPanel() {
     const auto& data = gm.Data();
     const auto& res = gm.Resources();
     const auto& input = gm.Input();
+    const auto& ent = gm.Entities();
     auto& skills = gm.Skills();
-    const auto& player = gm.Entities().GetPlayer();
+    const auto& player = ent.GetPlayer();
 
     const HudWidgetSpec* spec = data.GetHudWidget("skill_panel");
     Rectangle panel = WidgetRect(spec, Rectangle{206.0f, 70.0f, 868.0f, 578.0f});
@@ -1440,17 +1442,17 @@ void UIManager::RenderSkillPanel() {
 
     DrawHanjiPanel(panel, bg, border, true);
 
-    res.DrawTextKRFit(data.GetText("skill.panel_title"), panel.x + 22, panel.y + 14, panel.width - 240, 20.5f, accent, 13.0f, 0);
+    res.DrawTextKRFit(data.GetText("skill.panel_title"), panel.x + 22, panel.y + 12, panel.width - 240, 20.0f, accent, 13.0f, 0);
 
     int unlockedSlots = skills.GetUnlockedSlotCount();
     int maxSlots = skills.GetMaxSlotCount();
     m_selectedSkillSlot = std::clamp(m_selectedSkillSlot, 0, std::max(0, unlockedSlots - 1));
 
     res.DrawTextKRFit(data.FormatText("skill.slots_header_fmt", {std::to_string(unlockedSlots), std::to_string(maxSlots)}),
-                      panel.x + 22, panel.y + 42, panel.width - 240, 13.5f, HanjiTheme::kInkSub, 10.5f, 0);
+                      panel.x + 22, panel.y + 38, panel.width - 240, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
 
     // Slot Expand button (+1 up to max 10)
-    Rectangle expandBtn{panel.x + panel.width - 205.0f, panel.y + 14.0f, 185.0f, 32.0f};
+    Rectangle expandBtn{panel.x + panel.width - 205.0f, panel.y + 12.0f, 185.0f, 30.0f};
     if (unlockedSlots < maxSlots) {
         std::string expLabel = data.FormatText("skill.expand_btn_fmt", {std::to_string(skills.GetSlotExpandGoldCost())});
         if (DrawButton(expandBtn, expLabel, HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
@@ -1458,41 +1460,46 @@ void UIManager::RenderSkillPanel() {
         }
     } else {
         DrawHanjiCard(expandBtn, true, HanjiTheme::kBronze);
-        res.DrawTextKRFit(data.GetText("skill.expand_max"), expandBtn.x + 6.0f, expandBtn.y + 8.0f,
-                          expandBtn.width - 12.0f, 14.0f, HanjiTheme::kBronze, 10.0f, 1);
+        res.DrawTextKRFit(data.GetText("skill.expand_max"), expandBtn.x + 6.0f, expandBtn.y + 7.0f,
+                          expandBtn.width - 12.0f, 13.5f, HanjiTheme::kBronze, 10.0f, 1);
     }
 
-    // --- Top Section: Equipped Slots (up to 5 per row, max 2 rows = 10 slots) ---
+    // --- Top Section: Equipped Active Slots (compact 44px rows, max 2 rows = 10 slots) ---
     const int slotsPerRow = 5;
     const float slotGap = 8.0f;
     const float slotW = (panel.width - 44.0f - slotGap * (slotsPerRow - 1)) / static_cast<float>(slotsPerRow);
-    const float slotH = 54.0f;
-    const float slotsStartY = panel.y + 66.0f;
+    const float slotH = 44.0f;
+    const float slotsStartY = panel.y + 58.0f;
     Vector2 mp = GetMousePosition();
     bool mouseClick = !m_exitDialogOpen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 
     for (int i = 0; i < unlockedSlots; ++i) {
         int col = i % slotsPerRow;
         int row = i / slotsPerRow;
-        Rectangle sr{panel.x + 22.0f + col * (slotW + slotGap), slotsStartY + row * (slotH + 6.0f), slotW, slotH};
+        Rectangle sr{panel.x + 22.0f + col * (slotW + slotGap), slotsStartY + row * (slotH + 5.0f), slotW, slotH};
         bool selected = (i == m_selectedSkillSlot);
         bool hover = !m_exitDialogOpen && CheckCollisionPointRec(mp, sr);
 
         DrawHanjiCard(sr, selected || hover, selected ? HanjiTheme::kSealRed : (hover ? HanjiTheme::kBronze : HanjiTheme::kCardBorder));
 
-        std::string keyBadge = "[" + InputManager::GetKeyDisplayName(input.GetPrimaryKey(SkillSlotToInputAction(i))) + "]";
-        res.DrawTextKR(keyBadge, sr.x + 7.0f, sr.y + 5.0f, 12.0f, accent);
-
         const std::string& sid = skills.GetEquippedSkillId(i);
         const SkillSpec* sk = sid.empty() ? nullptr : data.GetSkillSpec(sid);
+        if (sk) {
+            Color schoolBar = (sk->school == SkillSchool::Dosul) ? HanjiTheme::kIndigo : HanjiTheme::kSealRed;
+            DrawRectangleRounded(Rectangle{sr.x + 2.0f, sr.y + 4.0f, 3.5f, sr.height - 8.0f}, 0.5f, 2, schoolBar);
+        }
+
+        std::string keyBadge = "[" + InputManager::GetKeyDisplayName(input.GetPrimaryKey(SkillSlotToInputAction(i))) + "]";
+        res.DrawTextKR(keyBadge, sr.x + 9.0f, sr.y + 4.0f, 11.5f, accent);
+
         res.DrawTextKRFit(sk ? sk->name : data.GetText("action.empty_slot"),
-                          sr.x + 7.0f, sr.y + 26.0f, std::max(30.0f, sr.width - 14.0f), 13.0f,
+                          sr.x + 9.0f, sr.y + 22.0f, std::max(30.0f, sr.width - 16.0f), 12.5f,
                           sk ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted, 9.5f, 0);
 
         // Unequip mini button
         bool clickedUnequip = false;
         if (sk) {
-            Rectangle unqBtn{sr.x + sr.width - 42.0f, sr.y + 4.0f, 36.0f, 20.0f};
+            Rectangle unqBtn{sr.x + sr.width - 40.0f, sr.y + 3.0f, 35.0f, 18.0f};
             if (DrawButton(unqBtn, data.GetText("skill.btn_unequip"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
                 skills.UnequipSlot(i);
                 clickedUnequip = true;
@@ -1503,75 +1510,290 @@ void UIManager::RenderSkillPanel() {
         }
     }
 
-    // --- Bottom Section: All Composable Skills (2-column cards) ---
+    // --- School / Kind Filter Tab Strip ---
     int slotRows = (unlockedSlots + slotsPerRow - 1) / slotsPerRow;
-    float listStartY = slotsStartY + slotRows * (slotH + 6.0f) + 12.0f;
+    float tabY = slotsStartY + slotRows * (slotH + 5.0f) + 6.0f;
+    struct FilterTabDef {
+        int id;
+        const char* labelKey;
+        Color activeBg;
+        Color hoverBg;
+    };
+    const FilterTabDef tabs[4] = {
+        {0, "skill.tab_all",     HanjiTheme::kBronze,  HanjiTheme::kBronzeHover},
+        {1, "skill.tab_martial", HanjiTheme::kSealRed, HanjiTheme::kSealHover},
+        {2, "skill.tab_dosul",   HanjiTheme::kIndigo,  HanjiTheme::kIndigoHover},
+        {3, "skill.tab_passive", HanjiTheme::kJade,    HanjiTheme::kJadeHover},
+    };
+    float tabGap = 8.0f;
+    float tabW = (panel.width - 44.0f - tabGap * 3.0f) / 4.0f;
+    for (int t = 0; t < 4; ++t) {
+        Rectangle tr{panel.x + 22.0f + t * (tabW + tabGap), tabY, tabW, 28.0f};
+        bool active = (m_skillFilterTab == tabs[t].id);
+        Color tBg = active ? tabs[t].activeBg : Color{216, 204, 178, 245};
+        Color tHv = active ? tabs[t].hoverBg : Color{234, 222, 196, 255};
+        bool hover = !m_exitDialogOpen && CheckCollisionPointRec(mp, tr);
+        DrawRectangleRounded(tr, 0.16f, 4, hover ? tHv : tBg);
+        DrawRectangleRoundedLinesEx(tr, 0.16f, 4, active ? 1.8f : 1.0f, active ? HanjiTheme::kInkDark : HanjiTheme::kCardBorder);
+        res.DrawTextKRFit(data.GetText(tabs[t].labelKey), tr.x + 6.0f, tr.y + 6.0f, tr.width - 12.0f, 13.5f,
+                          active ? Color{252, 246, 234, 255} : HanjiTheme::kInkDark, 10.0f, 1);
+        if (hover && mouseClick) {
+            if (m_skillFilterTab != tabs[t].id) {
+                m_skillFilterTab = tabs[t].id;
+                m_skillBookScroll = 0;
+            }
+        }
+    }
+
+    // Collect & categorize skills by School (Martial vs Dosul), keeping Active first then Passive
     const auto& allSkills = data.GetAllSkills();
-    const int cols = 2;
-    const float colGap = 14.0f;
-    const float cardW = (panel.width - 44.0f - colGap) / static_cast<float>(cols);
-    const float cardH = 82.0f;
+    std::vector<const SkillSpec*> martialSkills;
+    std::vector<const SkillSpec*> dosulSkills;
+    std::vector<const SkillSpec*> filteredSkills;
+    int martialActiveCnt = 0, martialPassiveCnt = 0;
+    int dosulActiveCnt = 0, dosulPassiveCnt = 0;
 
-    for (size_t i = 0; i < allSkills.size(); ++i) {
-        const auto& sk = allSkills[i];
-        int col = static_cast<int>(i % cols);
-        int row = static_cast<int>(i / cols);
-        float cx = panel.x + 22.0f + col * (cardW + colGap);
-        float cy = listStartY + row * (cardH + 8.0f);
-        if (cy + cardH > panel.y + panel.height - 50.0f) break;
+    auto pushOrdered = [&](std::vector<const SkillSpec*>& out, auto pred) {
+        for (const auto& sk : allSkills) {
+            if (sk.kind == SkillKind::Active && pred(sk)) out.push_back(&sk);
+        }
+        for (const auto& sk : allSkills) {
+            if (sk.kind == SkillKind::Passive && pred(sk)) out.push_back(&sk);
+        }
+    };
 
-        Rectangle card{cx, cy, cardW, cardH};
-        bool unlocked = skills.IsSkillUnlocked(sk.id) || (player.level >= sk.unlockLevel);
-        int eqSlot = skills.FindEquippedSlot(sk.id);
+    pushOrdered(martialSkills, [](const SkillSpec& sk) { return sk.school == SkillSchool::Martial; });
+    pushOrdered(dosulSkills, [](const SkillSpec& sk) { return sk.school == SkillSchool::Dosul; });
+    for (const auto* sk : martialSkills) {
+        if (sk->kind == SkillKind::Passive) ++martialPassiveCnt;
+        else ++martialActiveCnt;
+    }
+    for (const auto* sk : dosulSkills) {
+        if (sk->kind == SkillKind::Passive) ++dosulPassiveCnt;
+        else ++dosulActiveCnt;
+    }
 
-        DrawHanjiCard(card, eqSlot >= 0, eqSlot >= 0 ? HanjiTheme::kJade : HanjiTheme::kCardBorder);
+    if (m_skillFilterTab == 1) {
+        filteredSkills = martialSkills;
+    } else if (m_skillFilterTab == 2) {
+        filteredSkills = dosulSkills;
+    } else if (m_skillFilterTab == 3) {
+        for (const auto& sk : allSkills) {
+            if (sk.kind == SkillKind::Passive && sk.school == SkillSchool::Martial) filteredSkills.push_back(&sk);
+        }
+        for (const auto& sk : allSkills) {
+            if (sk.kind == SkillKind::Passive && sk.school == SkillSchool::Dosul) filteredSkills.push_back(&sk);
+        }
+    }
+
+    // Helper: Render a single skill card (both Active & Passive, with School & Kind badges)
+    auto drawSkillCard = [&](const SkillSpec& sk, Rectangle card) {
+        bool isPassive = (sk.kind == SkillKind::Passive);
+        bool unlocked = isPassive ? skills.IsPassiveActive(sk.id)
+                                  : (skills.IsSkillUnlocked(sk.id) || (player.level >= sk.unlockLevel));
+        int eqSlot = isPassive ? -1 : skills.FindEquippedSlot(sk.id);
+        Color schoolCol = (sk.school == SkillSchool::Dosul) ? HanjiTheme::kIndigo : HanjiTheme::kSealRed;
+        Color cardBorder = isPassive
+            ? (unlocked ? HanjiTheme::kJade : HanjiTheme::kCardBorder)
+            : (eqSlot >= 0 ? HanjiTheme::kBronze : HanjiTheme::kCardBorder);
+
+        DrawHanjiCard(card, isPassive ? unlocked : (eqSlot >= 0), cardBorder);
+
+        // Left vertical school accent stripe
+        DrawRectangleRounded(Rectangle{card.x + 2.0f, card.y + 4.0f, 4.0f, card.height - 8.0f}, 0.5f, 2, schoolCol);
 
         // Icon
         const Texture2D& icon = res.GetTexture(sk.iconArtId);
         float srcW = (icon.width >= icon.height * 2) ? static_cast<float>(icon.height) : static_cast<float>(icon.width);
         DrawTexturePro(icon, Rectangle{0, 0, srcW, static_cast<float>(icon.height)},
-                       Rectangle{card.x + 8.0f, card.y + 8.0f, 30.0f, 30.0f}, Vector2{0, 0}, 0.0f, unlocked ? WHITE : GRAY);
+                       Rectangle{card.x + 10.0f, card.y + 8.0f, 28.0f, 28.0f}, Vector2{0, 0}, 0.0f, unlocked ? WHITE : GRAY);
 
-        // Name + Cost + Cooldown
-        float headMaxW = std::max(60.0f, card.width - 130.0f);
-        res.DrawTextKRFit(sk.name, card.x + 44.0f, card.y + 6.0f, headMaxW, 15.0f,
-                          unlocked ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted, 11.0f, 0);
-        char cdBuf[16];
-        std::snprintf(cdBuf, sizeof(cdBuf), "%.1f", sk.cooldown);
-        std::string meta = skills.FormatSkillCostText(sk) + "  |  " + data.FormatText("skill.cd_fmt", {cdBuf});
-        if (eqSlot >= 0) {
-            meta += "  [" + data.FormatText("skill.equipped_slot_fmt", {std::to_string(eqSlot + 1)}) + "]";
-        }
-        res.DrawTextKRFit(meta, card.x + 44.0f, card.y + 25.0f, headMaxW, 11.5f, HanjiTheme::kIndigo, 9.5f, 0);
+        // Badges + Name row
+        float badgeX = card.x + 43.0f;
+        float badgeY = card.y + 6.0f;
+        std::string schoolTxt = skills.FormatSkillSchoolText(sk.school);
+        float schoolW = std::clamp(res.MeasureTextKR(schoolTxt, 10.0f) + 10.0f, 32.0f, 48.0f);
+        DrawRectangleRounded(Rectangle{badgeX, badgeY, schoolW, 16.0f}, 0.3f, 4, schoolCol);
+        res.DrawTextKRFit(schoolTxt, badgeX + 2.0f, badgeY + 2.5f, schoolW - 4.0f, 10.0f,
+                          Color{252, 246, 234, 255}, 8.5f, 1);
 
-        // Composed Effect Tags (shows atomic building blocks from skills.json!)
-        std::vector<std::string> tags;
-        CollectEffectTags(sk.effects, tags);
-        std::string tagLine;
-        for (const auto& t : tags) {
-            if (!tagLine.empty()) tagLine += " ";
-            tagLine += "[" + data.GetText("skill.tag." + t) + "]";
-        }
-        float bodyMaxW = std::max(80.0f, card.width - 20.0f);
-        res.DrawTextKRFit(tagLine, card.x + 10.0f, card.y + 44.0f, bodyMaxW, 11.0f, HanjiTheme::kBronze, 9.0f, 0);
-        res.DrawTextKRFit(sk.description, card.x + 10.0f, card.y + 61.0f, bodyMaxW, 11.0f, HanjiTheme::kInkSub, 9.0f, 0);
+        float kindX = badgeX + schoolW + 4.0f;
+        std::string kindTxt = data.GetText(isPassive ? "skill.kind.passive" : "skill.kind.active");
+        Color kindBg = isPassive ? HanjiTheme::kJade : HanjiTheme::kWood;
+        float kindW = std::clamp(res.MeasureTextKR(kindTxt, 10.0f) + 10.0f, 32.0f, 48.0f);
+        DrawRectangleRounded(Rectangle{kindX, badgeY, kindW, 16.0f}, 0.3f, 4, kindBg);
+        res.DrawTextKRFit(kindTxt, kindX + 2.0f, badgeY + 2.5f, kindW - 4.0f, 10.0f,
+                          Color{252, 246, 234, 255}, 8.5f, 1);
 
-        // Equip / Locked button
-        Rectangle btnR{card.x + card.width - 78.0f, card.y + 8.0f, 70.0f, 28.0f};
-        if (unlocked) {
-            if (DrawButton(btnR, data.GetText("skill.btn_equip"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
-                skills.UnlockSkill(sk.id, false);
-                skills.EquipSkill(m_selectedSkillSlot, sk.id, true);
+        float nameX = kindX + kindW + 6.0f;
+        float rightBtnX = card.x + card.width - 78.0f;
+        float nameMaxW = std::max(40.0f, rightBtnX - nameX - 4.0f);
+        res.DrawTextKRFit(sk.name, nameX, card.y + 6.0f, nameMaxW, 14.5f,
+                          unlocked ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted, 10.5f, 0);
+
+        // Meta row (Cost/Cooldown for Active, Trigger/Internal CD for Passive)
+        float metaMaxW = std::max(60.0f, rightBtnX - (card.x + 43.0f) - 4.0f);
+        std::string meta;
+        Color metaCol = HanjiTheme::kIndigo;
+        if (isPassive) {
+            meta = skills.FormatPassiveTriggerText(sk);
+            metaCol = (sk.passiveTrigger == PassiveTrigger::Always) ? HanjiTheme::kJade : HanjiTheme::kBronze;
+            if (sk.passiveTrigger != PassiveTrigger::Always && sk.cooldown > 0.0f) {
+                char cdBuf[16];
+                std::snprintf(cdBuf, sizeof(cdBuf), "%.0f", sk.cooldown);
+                meta += "  |  " + data.FormatText("skill.cd_fmt", {cdBuf});
+                float rem = skills.GetPassiveCooldown(sk.id);
+                if (rem > 0.05f) {
+                    char remBuf[16];
+                    std::snprintf(remBuf, sizeof(remBuf), "%.1f", rem);
+                    meta += " (" + std::string(remBuf) + "s)";
+                }
             }
         } else {
+            char cdBuf[16];
+            std::snprintf(cdBuf, sizeof(cdBuf), "%.1f", sk.cooldown);
+            meta = skills.FormatSkillCostText(sk) + "  |  " + data.FormatText("skill.cd_fmt", {cdBuf});
+            if (eqSlot >= 0) {
+                meta += "  [" + data.FormatText("skill.equipped_slot_fmt", {std::to_string(eqSlot + 1)}) + "]";
+            }
+        }
+        res.DrawTextKRFit(meta, card.x + 43.0f, card.y + 24.5f, metaMaxW, 11.0f, metaCol, 9.0f, 0);
+
+        // Detail / Effect Tags row
+        float bodyMaxW = std::max(80.0f, card.width - 20.0f);
+        if (isPassive && !sk.passiveBonusStats.empty()) {
+            std::string statLine = ent.FormatBonusStatsSummary(sk.passiveBonusStats);
+            res.DrawTextKRFit(statLine, card.x + 10.0f, card.y + 42.5f, bodyMaxW, 11.0f, HanjiTheme::kJade, 9.0f, 0);
+        } else {
+            std::vector<std::string> tags;
+            CollectEffectTags(sk.effects, tags);
+            std::string tagLine;
+            for (const auto& t : tags) {
+                if (!tagLine.empty()) tagLine += " ";
+                tagLine += "[" + data.GetText("skill.tag." + t) + "]";
+            }
+            res.DrawTextKRFit(tagLine, card.x + 10.0f, card.y + 42.5f, bodyMaxW, 11.0f, HanjiTheme::kBronze, 9.0f, 0);
+        }
+        res.DrawTextKRFit(sk.description, card.x + 10.0f, card.y + 60.0f, bodyMaxW, 11.0f, HanjiTheme::kInkSub, 9.0f, 0);
+
+        // Right Action / Status pill
+        Rectangle btnR{rightBtnX, card.y + 7.0f, 70.0f, 27.0f};
+        if (!unlocked) {
             DrawRectangleRounded(btnR, 0.16f, 4, Color{200, 190, 168, 230});
             DrawRectangleRoundedLinesEx(btnR, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
             std::string lk = data.FormatText("skill.locked_lv_fmt", {std::to_string(sk.unlockLevel)});
-            res.DrawTextKRFit(lk, btnR.x + 4.0f, btnR.y + 8.0f, btnR.width - 8.0f, 11.0f, HanjiTheme::kSealRed, 9.0f, 1);
+            res.DrawTextKRFit(lk, btnR.x + 4.0f, btnR.y + 7.0f, btnR.width - 8.0f, 10.5f, HanjiTheme::kSealRed, 8.5f, 1);
+        } else if (isPassive) {
+            DrawSealBadge(btnR, data.GetText("skill.passive_active_badge"), HanjiTheme::kJade, 11.0f);
+        } else {
+            Color eqBg = (sk.school == SkillSchool::Dosul) ? HanjiTheme::kIndigo : HanjiTheme::kSealRed;
+            Color eqHv = (sk.school == SkillSchool::Dosul) ? HanjiTheme::kIndigoHover : HanjiTheme::kSealHover;
+            if (DrawButton(btnR, data.GetText("skill.btn_equip"), eqBg, eqHv)) {
+                skills.UnlockSkill(sk.id, false);
+                skills.EquipSkill(m_selectedSkillSlot, sk.id, true);
+            }
+        }
+    };
+
+    // --- Scrollable Skill List Geometry ---
+    float listHeaderY = tabY + 34.0f;
+    float listStartY = listHeaderY + 28.0f;
+    float footerY = panel.y + panel.height - 46.0f;
+    const float colGap = 14.0f;
+    const float cardW = (panel.width - 44.0f - colGap) / 2.0f;
+    const float cardH = 80.0f;
+    const float rowStep = cardH + 6.0f;
+    int visibleRows = std::max(1, static_cast<int>((footerY - 6.0f - listStartY) / rowStep));
+
+    int totalRows = 0;
+    if (m_skillFilterTab == 0) {
+        totalRows = static_cast<int>(std::max(martialSkills.size(), dosulSkills.size()));
+    } else {
+        totalRows = static_cast<int>((filteredSkills.size() + 1) / 2);
+    }
+    int maxScroll = std::max(0, totalRows - visibleRows);
+
+    float wheel = GetMouseWheelMove();
+    if (!m_exitDialogOpen && wheel != 0.0f) {
+        m_skillBookScroll -= (wheel > 0.0f) ? 1 : -1;
+    }
+    m_skillBookScroll = std::clamp(m_skillBookScroll, 0, maxScroll);
+
+    if (m_skillFilterTab == 0) {
+        // Side-by-side Split View: Left Column = 무술 (Martial), Right Column = 도술 (Dosul)
+        Rectangle leftHdr{panel.x + 22.0f, listHeaderY, cardW, 23.0f};
+        DrawRectangleRounded(leftHdr, 0.18f, 4, Color{244, 224, 214, 245});
+        DrawRectangleRoundedLinesEx(leftHdr, 0.18f, 4, 1.3f, HanjiTheme::kSealRed);
+        res.DrawTextKRFit(
+            data.FormatText("skill.section_martial_fmt", {std::to_string(martialActiveCnt), std::to_string(martialPassiveCnt)}),
+            leftHdr.x + 10.0f, leftHdr.y + 4.0f, leftHdr.width - 20.0f, 13.0f, HanjiTheme::kSealRed, 10.0f, 1);
+
+        Rectangle rightHdr{panel.x + 22.0f + cardW + colGap, listHeaderY, cardW, 23.0f};
+        DrawRectangleRounded(rightHdr, 0.18f, 4, Color{220, 232, 244, 245});
+        DrawRectangleRoundedLinesEx(rightHdr, 0.18f, 4, 1.3f, HanjiTheme::kIndigo);
+        res.DrawTextKRFit(
+            data.FormatText("skill.section_dosul_fmt", {std::to_string(dosulActiveCnt), std::to_string(dosulPassiveCnt)}),
+            rightHdr.x + 10.0f, rightHdr.y + 4.0f, rightHdr.width - 20.0f, 13.0f, HanjiTheme::kIndigo, 10.0f, 1);
+
+        for (int r = 0; r < visibleRows; ++r) {
+            int idx = m_skillBookScroll + r;
+            float cy = listStartY + r * rowStep;
+            if (idx < static_cast<int>(martialSkills.size())) {
+                drawSkillCard(*martialSkills[static_cast<size_t>(idx)], Rectangle{panel.x + 22.0f, cy, cardW, cardH});
+            }
+            if (idx < static_cast<int>(dosulSkills.size())) {
+                drawSkillCard(*dosulSkills[static_cast<size_t>(idx)], Rectangle{panel.x + 22.0f + cardW + colGap, cy, cardW, cardH});
+            }
+        }
+    } else {
+        // Focused 2-column grid for selected tab (Martial / Dosul / Passive)
+        Rectangle fullHdr{panel.x + 22.0f, listHeaderY, panel.width - 44.0f, 23.0f};
+        Color hdrTint = (m_skillFilterTab == 1) ? Color{244, 224, 214, 245}
+                      : (m_skillFilterTab == 2) ? Color{220, 232, 244, 245}
+                                                : Color{218, 238, 228, 245};
+        Color hdrLine = (m_skillFilterTab == 1) ? HanjiTheme::kSealRed
+                      : (m_skillFilterTab == 2) ? HanjiTheme::kIndigo
+                                                : HanjiTheme::kJade;
+        std::string hdrText = (m_skillFilterTab == 1)
+            ? data.FormatText("skill.section_martial_fmt", {std::to_string(martialActiveCnt), std::to_string(martialPassiveCnt)})
+            : (m_skillFilterTab == 2)
+                ? data.FormatText("skill.section_dosul_fmt", {std::to_string(dosulActiveCnt), std::to_string(dosulPassiveCnt)})
+                : data.FormatText("skill.section_passive_fmt", {std::to_string(filteredSkills.size())});
+        DrawRectangleRounded(fullHdr, 0.18f, 4, hdrTint);
+        DrawRectangleRoundedLinesEx(fullHdr, 0.18f, 4, 1.3f, hdrLine);
+        res.DrawTextKRFit(hdrText, fullHdr.x + 10.0f, fullHdr.y + 4.0f, fullHdr.width - 20.0f, 13.0f, hdrLine, 10.0f, 1);
+
+        for (int r = 0; r < visibleRows; ++r) {
+            int rowIdx = m_skillBookScroll + r;
+            float cy = listStartY + r * rowStep;
+            for (int c = 0; c < 2; ++c) {
+                size_t idx = static_cast<size_t>(rowIdx * 2 + c);
+                if (idx >= filteredSkills.size()) break;
+                float cx = panel.x + 22.0f + c * (cardW + colGap);
+                drawSkillCard(*filteredSkills[idx], Rectangle{cx, cy, cardW, cardH});
+            }
         }
     }
 
-    if (DrawButton(Rectangle{panel.x + panel.width - 132, panel.y + panel.height - 44, 110, 32},
+    // Bottom scroll controls + Close button
+    if (maxScroll > 0) {
+        std::string pageInfo = data.FormatText("ui.page_range_fmt", {
+            std::to_string(m_skillBookScroll + 1),
+            std::to_string(std::min(totalRows, m_skillBookScroll + visibleRows)),
+            std::to_string(totalRows)
+        });
+        res.DrawTextKR(pageInfo, panel.x + 178, footerY + 8.0f, 13.5f, HanjiTheme::kInkSub);
+        if (DrawButton(Rectangle{panel.x + 22, footerY, 70, 32},
+                       data.GetText("ui.btn_scroll_up"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+            m_skillBookScroll = std::max(0, m_skillBookScroll - 1);
+        }
+        if (DrawButton(Rectangle{panel.x + 100, footerY, 70, 32},
+                       data.GetText("ui.btn_scroll_down"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+            m_skillBookScroll = std::min(maxScroll, m_skillBookScroll + 1);
+        }
+    }
+
+    if (DrawButton(Rectangle{panel.x + panel.width - 132, footerY, 110, 32},
                    data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_skillBookOpen = false;
     }
@@ -1695,15 +1917,17 @@ void UIManager::RenderStatsPanel() {
     drawExtraRow("stats.extra.gold_bonus", fbuf, HanjiTheme::kBronze);
     drawExtraRow("stats.extra.armor_pen", std::to_string(player.armorPen), HanjiTheme::kJade);
 
-    // --- Bottom Section: Bonus Stat Sources (Quests & Special Equipment/Relics) ---
-    Rectangle srcBox{panel.x + 22.0f, panel.y + 414.0f, panel.width - 44.0f, 80.0f};
+    // --- Bottom Section: Bonus Stat Sources (Quests, Special Equipment/Relics & Always-On Passives) ---
+    Rectangle srcBox{panel.x + 22.0f, panel.y + 408.0f, panel.width - 44.0f, 90.0f};
     DrawHanjiCard(srcBox, false, HanjiTheme::kCardBorder);
     float srcW = std::max(100.0f, srcBox.width - 24.0f);
-    res.DrawTextKRFit(data.GetText("stats.sources_header"), srcBox.x + 12, srcBox.y + 8, srcW, 13.5f, accent, 10.0f, 0);
+    res.DrawTextKRFit(data.GetText("stats.sources_header"), srcBox.x + 12, srcBox.y + 6, srcW, 13.0f, accent, 10.0f, 0);
     res.DrawTextKRFit(data.FormatText("stats.source_quest_fmt", {ent.FormatBonusStatsSummary(player.permanentBonusStats)}),
-                      srcBox.x + 12, srcBox.y + 30, srcW, 12.5f, HanjiTheme::kIndigo, 9.5f, 0);
+                      srcBox.x + 12, srcBox.y + 26, srcW, 12.0f, HanjiTheme::kIndigo, 9.5f, 0);
     res.DrawTextKRFit(data.FormatText("stats.source_equip_fmt", {ent.FormatBonusStatsSummary(gm.Economy().GetEquipmentBonusStats())}),
-                      srcBox.x + 12, srcBox.y + 52, srcW, 12.5f, HanjiTheme::kJade, 9.5f, 0);
+                      srcBox.x + 12, srcBox.y + 46, srcW, 12.0f, HanjiTheme::kBronze, 9.5f, 0);
+    res.DrawTextKRFit(data.FormatText("stats.source_passive_fmt", {ent.FormatBonusStatsSummary(gm.Skills().GetPassiveBonusStats())}),
+                      srcBox.x + 12, srcBox.y + 66, srcW, 12.0f, HanjiTheme::kJade, 9.5f, 0);
 
     if (DrawButton(Rectangle{panel.x + panel.width - 132, panel.y + panel.height - 44, 110, 32},
                    data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {

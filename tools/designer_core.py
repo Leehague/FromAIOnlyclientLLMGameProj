@@ -52,6 +52,9 @@ DESIGN_DOCS: Dict[str, Dict[str, Any]] = {
 }
 
 SKILL_COST_TYPES: Tuple[str, ...] = ("mp", "energy", "hp", "none")
+SKILL_SCHOOLS: Tuple[str, ...] = ("martial", "dosul")
+SKILL_KINDS: Tuple[str, ...] = ("active", "passive")
+PASSIVE_TRIGGERS: Tuple[str, ...] = ("none", "always", "on_hit", "on_crit", "on_kill", "on_damaged", "on_low_hp")
 
 SKILL_TARGETS: Tuple[str, ...] = (
     "self",
@@ -1524,6 +1527,9 @@ class DesignerCore:
             out.append({
                 "id": s.get("id", ""),
                 "name": s.get("name", ""),
+                "school": s.get("school", "martial"),
+                "kind": s.get("kind", "active"),
+                "passive_trigger": s.get("passive_trigger", "none"),
                 "cost_type": s.get("cost_type", "none"),
                 "cost_amount": int(s.get("cost_amount", 0)),
                 "cooldown": float(s.get("cooldown", 3.0)),
@@ -1552,28 +1558,46 @@ class DesignerCore:
         cooldown: float = 4.0,
         unlock_level: int = 1,
         effects: Optional[List[Dict[str, Any]]] = None,
+        school: str = "martial",
+        kind: str = "active",
+        passive_trigger: str = "none",
+        passive_threshold: float = 0.35,
+        passive_bonus_stats: Optional[Dict[str, float]] = None,
     ) -> Dict[str, Any]:
         sid = skill_id.strip()
         if not re.match(r"^[a-zA-Z0-9_\-]+$", sid):
             raise ValueError("skill_id must contain only ASCII letters, digits, '_' or '-'")
         if cost_type not in SKILL_COST_TYPES:
             raise ValueError(f"Invalid cost_type '{cost_type}'. Valid: {SKILL_COST_TYPES}")
+        if school not in SKILL_SCHOOLS:
+            raise ValueError(f"Invalid school '{school}'. Valid: {SKILL_SCHOOLS}")
+        if kind not in SKILL_KINDS:
+            raise ValueError(f"Invalid kind '{kind}'. Valid: {SKILL_KINDS}")
+        if passive_trigger not in PASSIVE_TRIGGERS:
+            raise ValueError(f"Invalid passive_trigger '{passive_trigger}'. Valid: {PASSIVE_TRIGGERS}")
         d = self.load_skills_data()
         skills = d.setdefault("skills", [])
         if any(s.get("id") == sid for s in skills):
             raise ValueError(f"Duplicate skill ID: '{sid}'")
 
-        rec = {
+        rec: Dict[str, Any] = {
             "id": sid,
             "name": name.strip() or sid,
+            "school": school,
+            "kind": kind,
+            "passive_trigger": passive_trigger if kind == "passive" else "none",
             "description": description.strip(),
             "icon_art_id": int(icon_art_id),
-            "cost_type": cost_type,
-            "cost_amount": max(0, int(cost_amount)),
-            "cooldown": max(0.1, float(cooldown)),
+            "cost_type": "none" if kind == "passive" else cost_type,
+            "cost_amount": 0 if kind == "passive" else max(0, int(cost_amount)),
+            "cooldown": max(0.0, float(cooldown)) if kind == "passive" else max(0.1, float(cooldown)),
             "unlock_level": max(1, int(unlock_level)),
             "effects": copy.deepcopy(effects) if effects is not None else [],
         }
+        if kind == "passive" and passive_trigger == "on_low_hp":
+            rec["passive_threshold"] = max(0.05, min(0.95, float(passive_threshold)))
+        if passive_bonus_stats:
+            rec["passive_bonus_stats"] = {str(k): float(v) for k, v in passive_bonus_stats.items()}
         skills.append(rec)
         self.save_skills_data(d)
         return rec
@@ -1601,6 +1625,25 @@ class DesignerCore:
             sk["name"] = str(updates["name"]).strip()
         if "description" in updates and updates["description"] is not None:
             sk["description"] = str(updates["description"]).strip()
+        if "school" in updates and updates["school"] is not None:
+            sc = str(updates["school"]).strip()
+            if sc not in SKILL_SCHOOLS:
+                raise ValueError(f"Invalid school '{sc}'. Valid: {SKILL_SCHOOLS}")
+            sk["school"] = sc
+        if "kind" in updates and updates["kind"] is not None:
+            kd = str(updates["kind"]).strip()
+            if kd not in SKILL_KINDS:
+                raise ValueError(f"Invalid kind '{kd}'. Valid: {SKILL_KINDS}")
+            sk["kind"] = kd
+        if "passive_trigger" in updates and updates["passive_trigger"] is not None:
+            pt = str(updates["passive_trigger"]).strip()
+            if pt not in PASSIVE_TRIGGERS:
+                raise ValueError(f"Invalid passive_trigger '{pt}'. Valid: {PASSIVE_TRIGGERS}")
+            sk["passive_trigger"] = pt
+        if "passive_threshold" in updates and updates["passive_threshold"] is not None:
+            sk["passive_threshold"] = max(0.05, min(0.95, float(updates["passive_threshold"])))
+        if "passive_bonus_stats" in updates and updates["passive_bonus_stats"] is not None:
+            sk["passive_bonus_stats"] = {str(k): float(v) for k, v in updates["passive_bonus_stats"].items()}
         if "icon_art_id" in updates and updates["icon_art_id"] is not None:
             sk["icon_art_id"] = int(updates["icon_art_id"])
         if "cost_type" in updates and updates["cost_type"] is not None:
@@ -1611,7 +1654,7 @@ class DesignerCore:
         if "cost_amount" in updates and updates["cost_amount"] is not None:
             sk["cost_amount"] = max(0, int(updates["cost_amount"]))
         if "cooldown" in updates and updates["cooldown"] is not None:
-            sk["cooldown"] = max(0.1, float(updates["cooldown"]))
+            sk["cooldown"] = max(0.0, float(updates["cooldown"]))
         if "unlock_level" in updates and updates["unlock_level"] is not None:
             sk["unlock_level"] = max(1, int(updates["unlock_level"]))
         self.save_skills_data(d)
@@ -1799,6 +1842,9 @@ class DesignerCore:
 
         valid_effects = set(SKILL_EFFECT_CATALOG.keys())
         valid_costs = set(SKILL_COST_TYPES)
+        valid_schools = set(SKILL_SCHOOLS)
+        valid_kinds = set(SKILL_KINDS)
+        valid_triggers = set(PASSIVE_TRIGGERS)
 
         def _check_effects(sid: str, ef_list: List[Dict[str, Any]]) -> None:
             for ef in ef_list:
@@ -1812,17 +1858,25 @@ class DesignerCore:
                 if isinstance(ef.get("on_explode"), list):
                     _check_effects(sid, ef["on_explode"])
 
-        skill_ids = set()
+        skill_map: Dict[str, Dict[str, Any]] = {}
         for sk in sdata.get("skills", []):
             sid = sk.get("id", "")
-            skill_ids.add(sid)
+            skill_map[sid] = sk
             if sk.get("icon_art_id") not in art_ids:
                 issues.append(f"[skills.json] Skill '{sid}' references missing icon_art_id {sk.get('icon_art_id')}")
             if sk.get("cost_type", "none") not in valid_costs:
                 issues.append(f"[skills.json] Skill '{sid}' invalid cost_type '{sk.get('cost_type')}'")
+            if sk.get("school", "martial") not in valid_schools:
+                issues.append(f"[skills.json] Skill '{sid}' invalid school '{sk.get('school')}'")
+            if sk.get("kind", "active") not in valid_kinds:
+                issues.append(f"[skills.json] Skill '{sid}' invalid kind '{sk.get('kind')}'")
+            if sk.get("passive_trigger", "none") not in valid_triggers:
+                issues.append(f"[skills.json] Skill '{sid}' invalid passive_trigger '{sk.get('passive_trigger')}'")
             _check_effects(sid, sk.get("effects", []))
         for dsid in sdata.get("default_equipped", []):
-            if dsid not in skill_ids:
+            if dsid not in skill_map:
                 issues.append(f"[skills.json] default_equipped references unknown skill '{dsid}'")
+            elif skill_map[dsid].get("kind", "active") != "active":
+                issues.append(f"[skills.json] default_equipped cannot include passive skill '{dsid}'")
 
         return {"ok": len(issues) == 0, "issues": issues}

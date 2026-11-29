@@ -22,7 +22,16 @@ THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
-from designer_core import ART_CATEGORIES, DESIGN_DOCS, SKILL_COST_TYPES, SKILL_EFFECT_CATALOG, DesignerCore
+from designer_core import (
+    ART_CATEGORIES,
+    DESIGN_DOCS,
+    PASSIVE_TRIGGERS,
+    SKILL_COST_TYPES,
+    SKILL_EFFECT_CATALOG,
+    SKILL_KINDS,
+    SKILL_SCHOOLS,
+    DesignerCore,
+)
 
 
 def _configure_utf8_io() -> None:
@@ -315,9 +324,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", required=True, dest="skill_id")
     p.add_argument("--json", action="store_true", dest="as_json")
 
-    p = sk_sub.add_parser("create", help="Create a new skill in data/skills.json")
+    p = sk_sub.add_parser("create", help="Create a new active/passive skill in data/skills.json")
     p.add_argument("--id", required=True, dest="skill_id")
     p.add_argument("--name", required=True)
+    p.add_argument("--school", default="martial", choices=list(SKILL_SCHOOLS))
+    p.add_argument("--kind", default="active", choices=list(SKILL_KINDS))
+    p.add_argument("--passive-trigger", default="none", choices=list(PASSIVE_TRIGGERS), dest="passive_trigger")
+    p.add_argument("--passive-threshold", type=float, default=0.35, dest="passive_threshold")
+    p.add_argument("--passive-bonus-json", default=None, dest="passive_bonus_json", help="Optional JSON dict of always-on passive bonus_stats")
     p.add_argument("--desc", default="", dest="description")
     p.add_argument("--icon", type=int, default=602, dest="icon_art_id")
     p.add_argument("--cost-type", default="mp", choices=list(SKILL_COST_TYPES), dest="cost_type")
@@ -333,9 +347,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", default=None)
     p.add_argument("--json", action="store_true", dest="as_json")
 
-    p = sk_sub.add_parser("set-meta", help="Edit a skill's metadata (name, description, cost, cooldown, unlock_level)")
+    p = sk_sub.add_parser("set-meta", help="Edit a skill's metadata (name, school, kind, passive trigger, cost, cooldown)")
     p.add_argument("--id", required=True, dest="skill_id")
     p.add_argument("--name", default=None)
+    p.add_argument("--school", default=None, choices=list(SKILL_SCHOOLS))
+    p.add_argument("--kind", default=None, choices=list(SKILL_KINDS))
+    p.add_argument("--passive-trigger", default=None, choices=list(PASSIVE_TRIGGERS), dest="passive_trigger")
+    p.add_argument("--passive-threshold", type=float, default=None, dest="passive_threshold")
+    p.add_argument("--passive-bonus-json", default=None, dest="passive_bonus_json")
     p.add_argument("--desc", default=None, dest="description")
     p.add_argument("--icon", type=int, default=None, dest="icon_art_id")
     p.add_argument("--cost-type", default=None, choices=list(SKILL_COST_TYPES), dest="cost_type")
@@ -671,9 +690,12 @@ def main(argv=None) -> int:
                 _emit(sk, as_json, _show_skill)
             elif sc == "create":
                 efs = json.loads(args.effects_json) if args.effects_json else []
+                pbonus = json.loads(args.passive_bonus_json) if args.passive_bonus_json else None
                 res = core.create_skill(
                     args.skill_id, args.name, args.description, args.icon_art_id,
-                    args.cost_type, args.cost_amount, args.cooldown, args.unlock_level, efs
+                    args.cost_type, args.cost_amount, args.cooldown, args.unlock_level, efs,
+                    school=args.school, kind=args.kind, passive_trigger=args.passive_trigger,
+                    passive_threshold=args.passive_threshold, passive_bonus_stats=pbonus
                 )
                 _emit(res, as_json)
             elif sc == "duplicate":
@@ -681,10 +703,12 @@ def main(argv=None) -> int:
                 _emit(res, as_json)
             elif sc == "set-meta":
                 updates = {}
-                for k in ("name", "description", "icon_art_id", "cost_type", "cost_amount", "cooldown", "unlock_level"):
+                for k in ("name", "school", "kind", "passive_trigger", "passive_threshold", "description", "icon_art_id", "cost_type", "cost_amount", "cooldown", "unlock_level"):
                     v = getattr(args, k, None)
                     if v is not None:
                         updates[k] = v
+                if args.passive_bonus_json is not None:
+                    updates["passive_bonus_stats"] = json.loads(args.passive_bonus_json)
                 res = core.update_skill_meta(args.skill_id, updates)
                 _emit(res, as_json)
             elif sc == "delete":

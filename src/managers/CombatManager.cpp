@@ -174,6 +174,19 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
                           data.FormatText("combat.reward_float",
                               {std::to_string(goldGain), std::to_string(spec->expReward)}),
                           GOLD, 12.0f);
+
+        auto& skills = GameManager::Get().Skills();
+        skills.TriggerPassiveEvent(PassiveTrigger::OnHit, m.pos, m.instanceId, false);
+        if (isCrit) {
+            skills.TriggerPassiveEvent(PassiveTrigger::OnCrit, m.pos, m.instanceId, false);
+        }
+        skills.TriggerPassiveEvent(PassiveTrigger::OnKill, m.pos, m.instanceId, false);
+    } else {
+        auto& skills = GameManager::Get().Skills();
+        skills.TriggerPassiveEvent(PassiveTrigger::OnHit, m.pos, m.instanceId, false);
+        if (isCrit) {
+            skills.TriggerPassiveEvent(PassiveTrigger::OnCrit, m.pos, m.instanceId, false);
+        }
     }
 }
 
@@ -227,6 +240,19 @@ void CombatManager::ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 from
         }
         GameManager::Get().Quests().NotifyTargetKilled(spec->id);
         GameManager::Get().OnBossDefeated();
+
+        auto& skills = GameManager::Get().Skills();
+        skills.TriggerPassiveEvent(PassiveTrigger::OnHit, b.pos, -1, true);
+        if (isCrit) {
+            skills.TriggerPassiveEvent(PassiveTrigger::OnCrit, b.pos, -1, true);
+        }
+        skills.TriggerPassiveEvent(PassiveTrigger::OnKill, b.pos, -1, true);
+    } else {
+        auto& skills = GameManager::Get().Skills();
+        skills.TriggerPassiveEvent(PassiveTrigger::OnHit, b.pos, -1, true);
+        if (isCrit) {
+            skills.TriggerPassiveEvent(PassiveTrigger::OnCrit, b.pos, -1, true);
+        }
     }
 }
 
@@ -269,6 +295,10 @@ void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
 
     if (player.hp <= 0) {
         GameManager::Get().SetScreen(GameScreen::GameOver);
+    } else if (dmg > 0) {
+        auto& skills = GameManager::Get().Skills();
+        skills.TriggerPassiveEvent(PassiveTrigger::OnDamaged, player.pos);
+        skills.TriggerPassiveEvent(PassiveTrigger::OnLowHp, player.pos);
     }
 }
 

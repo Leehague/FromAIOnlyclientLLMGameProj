@@ -47,6 +47,8 @@ void SkillManager::Shutdown() {
     m_equippedSlots.clear();
     m_slotCooldowns.clear();
     m_unlockedSkills.clear();
+    m_passiveCooldowns.clear();
+    m_inPassiveTrigger = false;
 }
 
 void SkillManager::RegisterEffectHandler(const std::string& effectType, SkillEffectHandler handler) {
@@ -80,17 +82,21 @@ void SkillManager::Reset() {
     m_equippedSlots.assign(static_cast<size_t>(m_unlockedSlotCount), "");
     m_slotCooldowns.assign(static_cast<size_t>(m_unlockedSlotCount), 0.0f);
     m_unlockedSkills.clear();
+    m_passiveCooldowns.clear();
+    m_inPassiveTrigger = false;
 
     int startLvl = data.GetPlayerSpec().startLevel;
     RefreshUnlocksForLevel(startLvl, false);
 
     for (size_t i = 0; i < cfg.defaultEquipped.size() && i < m_equippedSlots.size(); ++i) {
         const std::string& sid = cfg.defaultEquipped[i];
-        if (data.GetSkillSpec(sid)) {
+        const SkillSpec* spec = data.GetSkillSpec(sid);
+        if (spec && spec->kind == SkillKind::Active) {
             UnlockSkill(sid, false);
             m_equippedSlots[i] = sid;
         }
     }
+    GameManager::Get().Entities().RecalculatePlayerStats();
 }
 
 int SkillManager::GetMaxSlotCount() const {
@@ -117,8 +123,13 @@ bool SkillManager::UnlockSkill(const std::string& skillId, bool showToast) {
     if (IsSkillUnlocked(skillId)) return false;
 
     m_unlockedSkills.push_back(skillId);
+    if (spec->kind == SkillKind::Passive && !spec->passiveBonusStats.empty()) {
+        GameManager::Get().Entities().RecalculatePlayerStats();
+    }
     if (showToast) {
-        GameManager::Get().AddToast(data.FormatText("toast.skill_unlocked", {spec->name}), SKYBLUE, 3.2f);
+        const char* toastKey = (spec->kind == SkillKind::Passive) ? "toast.passive_unlocked" : "toast.skill_unlocked";
+        GameManager::Get().AddToast(data.FormatText(toastKey, {spec->name}),
+                                    spec->kind == SkillKind::Passive ? GOLD : SKYBLUE, 3.2f);
     }
     return true;
 }
@@ -173,7 +184,7 @@ bool SkillManager::EquipSkill(int slotIdx, const std::string& skillId, bool show
     if (slotIdx < 0 || slotIdx >= m_unlockedSlotCount) return false;
     const auto& data = GameManager::Get().Data();
     const SkillSpec* spec = data.GetSkillSpec(skillId);
-    if (!spec || !IsSkillUnlocked(skillId)) return false;
+    if (!spec || spec->kind != SkillKind::Active || !IsSkillUnlocked(skillId)) return false;
 
     int existingSlot = FindEquippedSlot(skillId);
     if (existingSlot == slotIdx) return true;
@@ -283,7 +294,7 @@ bool SkillManager::TryCastSlot(int slotIdx) {
     if (m_slotCooldowns[static_cast<size_t>(slotIdx)] > 0.0f) return false;
 
     const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(sid);
-    if (!spec) return false;
+    if (!spec || spec->kind != SkillKind::Active) return false;
 
     auto& ent = GameManager::Get().Entities();
     auto& player = ent.GetPlayerMutable();
@@ -318,7 +329,7 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
         return TryCastSlot(slotIdx);
     }
     const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
-    if (!spec) return false;
+    if (!spec || spec->kind != SkillKind::Active) return false;
     auto& ent = GameManager::Get().Entities();
     const auto& player = ent.GetPlayer();
     if (player.hp <= 0 || player.status.IsStunned()) return false;
@@ -337,9 +348,117 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
     return true;
 }
 
+bool SkillManager::IsPassiveActive(const std::string& skillId) const {
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
+    if (!spec || spec->kind != SkillKind::Passive) return false;
+    if (IsSkillUnlocked(skillId)) return true;
+    return GameManager::Get().Entities().GetPlayer().level >= spec->unlockLevel;
+}
+
+std::unordered_map<std::string, float> SkillManager::GetPassiveBonusStats() const {
+    std::unordered_map<std::string, float> total;
+    const auto& data = GameManager::Get().Data();
+    for (const auto& sk : data.GetAllSkills()) {
+        if (sk.kind != SkillKind::Passive || sk.passiveBonusStats.empty()) continue;
+        if (!IsPassiveActive(sk.id)) continue;
+        for (const auto& kv : sk.passiveBonusStats) {
+            total[kv.first] += kv.second;
+        }
+    }
+    return total;
+}
+
+float SkillManager::GetPassiveCooldown(const std::string& skillId) const {
+    auto it = m_passiveCooldowns.find(skillId);
+    return it != m_passiveCooldowns.end() ? std::max(0.0f, it->second) : 0.0f;
+}
+
+void SkillManager::ResetPassiveCooldowns() {
+    m_passiveCooldowns.clear();
+}
+
+int SkillManager::TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, int hitMonsterId, bool hitBoss) {
+    if (trigger == PassiveTrigger::None || trigger == PassiveTrigger::Always) return 0;
+    if (m_inPassiveTrigger) return 0;
+
+    auto& gm = GameManager::Get();
+    const auto& data = gm.Data();
+    auto& ent = gm.Entities();
+    const auto& player = ent.GetPlayer();
+    if (player.hp <= 0) return 0;
+
+    m_inPassiveTrigger = true;
+    int triggeredCount = 0;
+
+    for (const auto& sk : data.GetAllSkills()) {
+        if (sk.kind != SkillKind::Passive || sk.passiveTrigger != trigger) continue;
+        if (!IsPassiveActive(sk.id)) continue;
+        if (GetPassiveCooldown(sk.id) > 0.0f) continue;
+
+        if (trigger == PassiveTrigger::OnLowHp) {
+            float hpRatio = static_cast<float>(player.hp) / static_cast<float>(std::max(1, player.maxHp));
+            if (hpRatio > sk.passiveThreshold) continue;
+        }
+
+        if (sk.passiveChance < 99.99f) {
+            int roll = GetRandomValue(1, 1000);
+            if (roll > static_cast<int>(std::round(sk.passiveChance * 10.0f))) continue;
+        }
+
+        if (sk.cooldown > 0.0f) {
+            m_passiveCooldowns[sk.id] = sk.cooldown;
+        }
+
+        SkillExecContext ctx;
+        bool useEventOrigin = (trigger == PassiveTrigger::OnHit || trigger == PassiveTrigger::OnCrit);
+        ctx.origin = useEventOrigin ? eventPos : player.pos;
+        ctx.direction = SafeNorm(player.facingVec);
+        ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
+        ctx.fromPlayer = true;
+        ctx.hitMonsterId = hitMonsterId;
+        ctx.hitBoss = hitBoss;
+
+        ExecuteEffects(sk.effects, ctx);
+
+        gm.Combat().SpawnFloatingText(
+            Vector2{player.pos.x, player.pos.y - 44.0f},
+            data.FormatText("combat.passive_proc_float", {sk.name}),
+            sk.school == SkillSchool::Martial ? GOLD : Color{110, 220, 255, 255}, 14.0f);
+        ++triggeredCount;
+    }
+
+    m_inPassiveTrigger = false;
+    return triggeredCount;
+}
+
+std::string SkillManager::FormatSkillSchoolText(SkillSchool school) const {
+    const auto& data = GameManager::Get().Data();
+    return data.GetText(school == SkillSchool::Dosul ? "skill.school.dosul" : "skill.school.martial");
+}
+
+std::string SkillManager::FormatPassiveTriggerText(const SkillSpec& spec) const {
+    const auto& data = GameManager::Get().Data();
+    switch (spec.passiveTrigger) {
+        case PassiveTrigger::Always:    return data.GetText("skill.trigger.always");
+        case PassiveTrigger::OnHit:     return data.GetText("skill.trigger.on_hit");
+        case PassiveTrigger::OnCrit:    return data.GetText("skill.trigger.on_crit");
+        case PassiveTrigger::OnKill:    return data.GetText("skill.trigger.on_kill");
+        case PassiveTrigger::OnDamaged: return data.GetText("skill.trigger.on_damaged");
+        case PassiveTrigger::OnLowHp: {
+            int pct = static_cast<int>(std::round(spec.passiveThreshold * 100.0f));
+            return data.FormatText("skill.trigger.on_low_hp_fmt", {std::to_string(pct)});
+        }
+        case PassiveTrigger::None:      break;
+    }
+    return "";
+}
+
 void SkillManager::Update(float dt) {
     for (float& cd : m_slotCooldowns) {
         if (cd > 0.0f) cd = std::max(0.0f, cd - dt);
+    }
+    for (auto& kv : m_passiveCooldowns) {
+        if (kv.second > 0.0f) kv.second = std::max(0.0f, kv.second - dt);
     }
 
     auto& gm = GameManager::Get();
@@ -625,11 +744,13 @@ void SkillManager::Deserialize(const nlohmann::json& j) {
         for (const auto& sidJson : j["equipped_slots"]) {
             if (idx >= m_equippedSlots.size()) break;
             std::string sid = sidJson.get<std::string>();
-            if (!sid.empty() && data.GetSkillSpec(sid)) {
+            const SkillSpec* spec = sid.empty() ? nullptr : data.GetSkillSpec(sid);
+            if (spec && spec->kind == SkillKind::Active) {
                 UnlockSkill(sid, false);
                 m_equippedSlots[idx] = sid;
             }
             ++idx;
         }
     }
+    GameManager::Get().Entities().RecalculatePlayerStats();
 }

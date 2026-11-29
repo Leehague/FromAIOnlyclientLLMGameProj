@@ -122,8 +122,8 @@ void GameManager::StartNewGame(const std::string& customPlayerName) {
     m_questManager->Reset();
     m_combatManager->ClearTransientEffects();
     std::string chosenName = customPlayerName.empty() ? m_uiManager->GetLobbyPlayerName() : customPlayerName;
-    m_entityManager->ResetPlayerFromSpec(chosenName);
     m_skillManager->Reset();
+    m_entityManager->ResetPlayerFromSpec(chosenName);
     m_saveManager->ResetPlayTime();
     m_uiManager->CloseAllPanels();
 
@@ -558,13 +558,72 @@ int GameManager::RunSmokeTestVerification() {
             return 29;
         }
 
-        // Test shield absorption on DamagePlayer
+        // Test shield absorption on DamagePlayer (disable evasion momentarily for deterministic verification)
         int hpBeforeHit = m_entityManager->GetPlayer().hp;
         int shBeforeHit = m_entityManager->GetPlayer().status.shieldHp;
+        m_entityManager->GetPlayerMutable().evasionPct = 0.0f;
         m_combatManager->DamagePlayer(20, m_entityManager->GetPlayer().pos);
+        m_entityManager->RecalculatePlayerStats();
         if (m_entityManager->GetPlayer().status.shieldHp >= shBeforeHit || m_entityManager->GetPlayer().hp < hpBeforeHit) {
             std::cerr << "[SmokeTest] FAIL: Shield failed to absorb incoming damage\n";
             return 30;
+        }
+
+        // Test Martial/Dosul school classification & Always-on / Conditional Passive Skills
+        {
+            const SkillSpec* skMartial = m_dataManager->GetSkillSpec("whirlwind_slash");
+            const SkillSpec* skDosul = m_dataManager->GetSkillSpec("aegis_heal");
+            const SkillSpec* skAlways = m_dataManager->GetSkillSpec("iron_sword_mind");
+            const SkillSpec* skLowHp = m_dataManager->GetSkillSpec("talisman_aegis");
+            const SkillSpec* skOnKill = m_dataManager->GetSkillSpec("tiger_blood_surge");
+            if (!skMartial || skMartial->school != SkillSchool::Martial || skMartial->kind != SkillKind::Active ||
+                !skDosul || skDosul->school != SkillSchool::Dosul || skDosul->kind != SkillKind::Active ||
+                !skAlways || skAlways->kind != SkillKind::Passive || skAlways->passiveTrigger != PassiveTrigger::Always ||
+                !skLowHp || skLowHp->kind != SkillKind::Passive || skLowHp->passiveTrigger != PassiveTrigger::OnLowHp ||
+                !skOnKill || skOnKill->kind != SkillKind::Passive || skOnKill->passiveTrigger != PassiveTrigger::OnKill) {
+                std::cerr << "[SmokeTest] FAIL: Skill school/kind/passive_trigger metadata mismatch\n";
+                return 53;
+            }
+            // Passives must never occupy active cast slots
+            if (m_skillManager->EquipSkill(0, "iron_sword_mind", false)) {
+                std::cerr << "[SmokeTest] FAIL: Passive skill was wrongly equipped into an active slot\n";
+                return 54;
+            }
+            // Always-on Lv.1 passives (iron_sword_mind + blue_cloud_breath) apply bonus stats automatically
+            auto pBonus = m_skillManager->GetPassiveBonusStats();
+            const auto& pRef = m_entityManager->GetPlayer();
+            if (pBonus["atk"] < 4.0f || pBonus["int"] < 3.0f || pRef.armorPen < 2 || pRef.totalInt <= pRef.baseInt) {
+                std::cerr << "[SmokeTest] FAIL: Always-on passive bonus stats not applied\n";
+                return 55;
+            }
+            // Level up to Lv.2 -> unlock conditional passives (tiger_blood_surge & talisman_aegis)
+            m_entityManager->GainExp(120);
+            if (!m_skillManager->IsPassiveActive("tiger_blood_surge") || !m_skillManager->IsPassiveActive("talisman_aegis")) {
+                std::cerr << "[SmokeTest] FAIL: Level 2 conditional passives did not unlock\n";
+                return 56;
+            }
+            // Conditional OnLowHp passive triggers shield & starts internal cooldown
+            auto& pMut = m_entityManager->GetPlayerMutable();
+            pMut.status.Clear();
+            pMut.hp = std::max(1, static_cast<int>(pMut.maxHp * 0.30f));
+            int lowProcs = m_skillManager->TriggerPassiveEvent(PassiveTrigger::OnLowHp, pMut.pos);
+            if (lowProcs < 1 || pMut.status.shieldHp < 70 || m_skillManager->GetPassiveCooldown("talisman_aegis") <= 0.0f) {
+                std::cerr << "[SmokeTest] FAIL: OnLowHp conditional passive failed to trigger\n";
+                return 57;
+            }
+            // Must not double-trigger while on internal cooldown
+            if (m_skillManager->TriggerPassiveEvent(PassiveTrigger::OnLowHp, pMut.pos) != 0) {
+                std::cerr << "[SmokeTest] FAIL: Conditional passive bypassed internal cooldown\n";
+                return 58;
+            }
+            // Conditional OnKill passive restores energy & grants combat buff
+            pMut.energy = 10.0f;
+            int killProcs = m_skillManager->TriggerPassiveEvent(PassiveTrigger::OnKill, pMut.pos);
+            if (killProcs < 1 || pMut.energy <= 10.0f || pMut.status.atkBuffMult < 1.15f) {
+                std::cerr << "[SmokeTest] FAIL: OnKill conditional passive failed to trigger\n";
+                return 59;
+            }
+            std::cout << "[SmokeTest] Martial/Dosul schools & Always-On / Conditional Passive Skills verified\n";
         }
 
         // Test SaveManager round-trip for expanded skill slots & equipped skills

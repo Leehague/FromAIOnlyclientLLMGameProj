@@ -78,6 +78,8 @@ private:
     bool m_exitDialogOpen = false;
 
     int m_selectedSkillSlot = 0;
+    int m_skillFilterTab = 0; // 0=All (2-col Martial|Dosul), 1=Martial, 2=Dosul, 3=Passive
+    int m_skillBookScroll = 0;
     int m_questLogScroll = 0;
 
     bool m_waitingRebind = false;
