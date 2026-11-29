@@ -1,11 +1,11 @@
-# Project Context & Workspace Rules — Chronicle of the Ashen Crown
+# Project Context & Workspace Rules — 산중비록: 도깨비 숲의 검객 (Joseon Mountain Chronicle)
 
 이 파일(`AGENTS.md`)은 Antigravity가 이 프로젝트의 **모든 프롬프트 요청**에서 자동으로 로드하는 상시 컨텍스트 및 작업 규칙입니다.
 
 ---
 
 ## 1. 프로젝트 개요 및 기술 환경
-- **프로젝트**: 《잿빛 왕관의 연대기 (Chronicle of the Ashen Crown)》 — 클라이언트 온리 솔로 2D 탑뷰 타일맵 RPG
+- **프로젝트**: 《산중비록: 도깨비 숲의 검객 (Joseon Mountain Chronicle)》 — 조선시대 산중 배경 클라이언트 온리 솔로 2D 탑뷰 타일맵 RPG
 - **기술 스택**: C++17, `raylib 5.5`, `nlohmann/json 3.11.3`, CMake (Windows Visual Studio 2022 MSVC x64, `/utf-8`)
 - **빌드 및 자동 검증**:
   - 빌드 & 스모크 테스트: `powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest`
@@ -41,7 +41,7 @@
    - 사용자가 **`[아트 모드]`**를 명시한 경우, 역할을 **아트 리소스 관리(아트 에셋 요구사항 확인 → 신규 아트 리소스 생성, 또는 기존 아트 리소스 수정·교체)**로만 엄격히 제한한다.
    - **필수 참조 문서 (순서대로 확인)**:
      1. [data/art_requests.json](data/art_requests.json) (또는 `python tools/designer_tool.py art-req list --status pending --json`): 생성 대상 `pending` 항목의 `request_id`, `category`, `size`, `suggested_art_id`, `target_path`, `prompt`, `notes` 확인
-     2. [docs/art_resources.md](docs/art_resources.md): 프로젝트 아트 컨셉(중세 다크 판타지 2D 픽셀아트), Art ID 번호 대역(`1~99` 타일 / `101~199` 플레이어 8방향 / `201~299` 몬스터 / `301~399` 보스 / `401~499` NPC / `501~599` 아이템 / `601~699` 이펙트), 스프라이트 시트 프레임 규격(`32×32`, `40×40×4`, `48×48×4×8`, `80×80×4×2` 등) 확인
+     2. [docs/art_resources.md](docs/art_resources.md): 프로젝트 아트 컨셉(조선시대 산중 판타지 2D 픽셀아트), Art ID 번호 대역(`1~99` 타일 / `101~199` 플레이어 8방향 / `201~299` 몬스터 / `301~399` 보스 / `401~499` NPC / `501~599` 아이템 / `601~699` 이펙트), 스프라이트 시트 프레임 규격(`32×32`, `40×40×4`, `48×48×4×8`, `80×80×4×2` 등) 확인
      3. [data/art_mapping.txt](data/art_mapping.txt): 기존 등록된 Art ID 및 파일 경로 충돌 여부 확인
      4. [docs/designer_tool_cli.md](docs/designer_tool_cli.md): 업로드·교체·완료 처리(`art upload --fulfill-request` / `--overwrite`) 및 `art_id` 연결(`doc set`) CLI 명령 확인
    - **허용 작업 및 절차**:

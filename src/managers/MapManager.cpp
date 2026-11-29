@@ -285,11 +285,13 @@ const WarpSpec* MapManager::FindWarpAtWorldPos(Vector2 worldPos) const {
     return nullptr;
 }
 
-bool MapManager::IsNearSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles) const {
+bool MapManager::FindNearestSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles, int& outTx, int& outTy) const {
     int cx = static_cast<int>(std::floor(worldPos.x / static_cast<float>(m_tileSize)));
     int cy = static_cast<int>(std::floor(worldPos.y / static_cast<float>(m_tileSize)));
     float maxDistPx = rangeTiles * static_cast<float>(m_tileSize);
+    float bestDistSq = maxDistPx * maxDistPx;
     int r = static_cast<int>(std::ceil(rangeTiles)) + 1;
+    bool found = false;
 
     for (int ty = cy - r; ty <= cy + r; ++ty) {
         for (int tx = cx - r; tx <= cx + r; ++tx) {
@@ -300,13 +302,22 @@ bool MapManager::IsNearSpecialTile(Vector2 worldPos, const std::string& specialT
                 Vector2 c = TileToWorldCenter(tx, ty);
                 float dx = c.x - worldPos.x;
                 float dy = c.y - worldPos.y;
-                if (dx * dx + dy * dy <= maxDistPx * maxDistPx) {
-                    return true;
+                float d2 = dx * dx + dy * dy;
+                if (d2 <= bestDistSq) {
+                    bestDistSq = d2;
+                    outTx = tx;
+                    outTy = ty;
+                    found = true;
                 }
             }
         }
     }
-    return false;
+    return found;
+}
+
+bool MapManager::IsNearSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles) const {
+    int tx = 0, ty = 0;
+    return FindNearestSpecialTile(worldPos, specialType, rangeTiles, tx, ty);
 }
 
 void MapManager::Render() {
@@ -349,6 +360,12 @@ void MapManager::Render() {
                                 static_cast<int>(py + m_tileSize * 0.5f),
                                 18.0f + pulse * 5.0f,
                                 Color{100, 230, 255, static_cast<unsigned char>(40 + 40 * pulse)});
+            } else if (ts->special == "herb") {
+                float pulse = 0.5f + 0.5f * std::sin(m_animTime * 2.8f + tx * 1.3f + ty * 0.9f);
+                DrawCircle(static_cast<int>(px + m_tileSize * 0.5f),
+                           static_cast<int>(py + m_tileSize * 0.5f - 2.0f),
+                           2.2f + pulse * 1.4f,
+                           Color{185, 255, 130, static_cast<unsigned char>(65 + 95 * pulse)});
             }
         }
     }

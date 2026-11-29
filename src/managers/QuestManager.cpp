@@ -68,6 +68,40 @@ bool QuestManager::NpcHasAvailableOffer(const std::string& npcId) const {
     return false;
 }
 
+bool QuestManager::NpcIsActiveTalkTarget(const std::string& npcId) const {
+    const auto& data = GameManager::Get().Data();
+    for (const auto& qp : m_progress) {
+        if (qp.status != QuestStatus::Active) continue;
+        const QuestSpec* spec = data.GetQuestSpec(qp.questId);
+        if (!spec) continue;
+        for (size_t i = 0; i < spec->objectives.size() && i < qp.counts.size(); ++i) {
+            if (spec->objectives[i].type == "talk" &&
+                spec->objectives[i].targetId == npcId &&
+                qp.counts[i] < spec->objectives[i].requiredCount) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool QuestManager::HasActiveGatherObjective(const std::string& gatherKey) const {
+    const auto& data = GameManager::Get().Data();
+    for (const auto& qp : m_progress) {
+        if (qp.status != QuestStatus::Active) continue;
+        const QuestSpec* spec = data.GetQuestSpec(qp.questId);
+        if (!spec) continue;
+        for (size_t i = 0; i < spec->objectives.size() && i < qp.counts.size(); ++i) {
+            if (spec->objectives[i].type == "gather" &&
+                spec->objectives[i].targetId == gatherKey &&
+                qp.counts[i] < spec->objectives[i].requiredCount) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 std::string QuestManager::FindRelevantQuestForNpc(const std::string& npcId) const {
     const auto& data = GameManager::Get().Data();
     // 1. Ready to turn in
@@ -101,6 +135,7 @@ bool QuestManager::AcceptQuest(const std::string& questId) {
 
     qp->status = QuestStatus::Active;
     GameManager::Get().AddToast(data.FormatText("toast.quest_accepted", {spec->title}), GOLD, 2.8f);
+    SyncItemObjectives();
     GameManager::Get().Save().TriggerAutoSave();
     return true;
 }
@@ -111,10 +146,25 @@ bool QuestManager::CompleteQuest(const std::string& questId) {
     QuestProgress* qp = FindProgressMutable(questId);
     if (!spec || !qp || qp->status != QuestStatus::ReadyToTurnIn) return false;
 
-    qp->status = QuestStatus::Completed;
-
     auto& eco = GameManager::Get().Economy();
     auto& ent = GameManager::Get().Entities();
+
+    // Verify and consume any "deliver" item objectives before completing
+    for (const auto& obj : spec->objectives) {
+        if (obj.type == "deliver" && eco.GetItemCount(obj.targetId) < obj.requiredCount) {
+            SyncItemObjectives();
+            GameManager::Get().AddToast(data.FormatText("toast.quest_deliver_missing", {obj.targetName}), RED, 2.6f);
+            return false;
+        }
+    }
+    for (const auto& obj : spec->objectives) {
+        if (obj.type == "deliver") {
+            eco.RemoveItem(obj.targetId, obj.requiredCount);
+        }
+    }
+
+    qp->status = QuestStatus::Completed;
+
     if (spec->rewardGold > 0) eco.AddGold(spec->rewardGold);
     if (spec->rewardExp > 0) ent.GainExp(spec->rewardExp);
     if (!spec->rewardItemId.empty() && spec->rewardItemCount > 0) {
@@ -130,11 +180,13 @@ bool QuestManager::CompleteQuest(const std::string& questId) {
     GameManager::Get().AddToast(
         data.FormatText("toast.quest_completed", {spec->title, std::to_string(spec->rewardGold)}),
         GOLD, 3.2f);
+    SyncItemObjectives();
     GameManager::Get().Save().TriggerAutoSave();
     return true;
 }
 
-void QuestManager::NotifyTargetKilled(const std::string& targetId) {
+void QuestManager::NotifyObjectiveProgress(const std::string& objType, const std::string& targetId, int delta) {
+    if (delta <= 0) return;
     const auto& data = GameManager::Get().Data();
     for (auto& qp : m_progress) {
         if (qp.status != QuestStatus::Active) continue;
@@ -143,12 +195,22 @@ void QuestManager::NotifyTargetKilled(const std::string& targetId) {
 
         bool changed = false;
         bool allDone = true;
-        for (size_t i = 0; i < spec->objectives.size(); ++i) {
-            if (spec->objectives[i].targetId == targetId && qp.counts[i] < spec->objectives[i].requiredCount) {
-                qp.counts[i]++;
+        for (size_t i = 0; i < spec->objectives.size() && i < qp.counts.size(); ++i) {
+            const auto& obj = spec->objectives[i];
+            if (obj.type == objType && obj.targetId == targetId && qp.counts[i] < obj.requiredCount) {
+                qp.counts[i] = std::min(obj.requiredCount, qp.counts[i] + delta);
                 changed = true;
+                if (objType == "talk") {
+                    GameManager::Get().AddToast(
+                        data.FormatText("toast.quest_talk_progress", {obj.targetName}), SKYBLUE, 2.4f);
+                } else if (objType == "gather") {
+                    GameManager::Get().AddToast(
+                        data.FormatText("toast.quest_gather_progress", {
+                            obj.targetName, std::to_string(qp.counts[i]), std::to_string(obj.requiredCount)
+                        }), LIME, 2.2f);
+                }
             }
-            if (qp.counts[i] < spec->objectives[i].requiredCount) {
+            if (qp.counts[i] < obj.requiredCount) {
                 allDone = false;
             }
         }
@@ -156,6 +218,49 @@ void QuestManager::NotifyTargetKilled(const std::string& targetId) {
         if (changed && allDone) {
             qp.status = QuestStatus::ReadyToTurnIn;
             GameManager::Get().AddToast(data.FormatText("toast.quest_ready", {spec->title}), LIME, 3.5f);
+        }
+    }
+}
+
+void QuestManager::NotifyTargetKilled(const std::string& targetId) {
+    NotifyObjectiveProgress("kill", targetId, 1);
+}
+
+void QuestManager::NotifyNpcTalked(const std::string& npcId) {
+    NotifyObjectiveProgress("talk", npcId, 1);
+}
+
+void QuestManager::NotifyGathered(const std::string& gatherKey) {
+    NotifyObjectiveProgress("gather", gatherKey, 1);
+}
+
+void QuestManager::SyncItemObjectives() {
+    const auto& data = GameManager::Get().Data();
+    const auto& eco = GameManager::Get().Economy();
+    for (auto& qp : m_progress) {
+        if (qp.status != QuestStatus::Active && qp.status != QuestStatus::ReadyToTurnIn) continue;
+        const QuestSpec* spec = data.GetQuestSpec(qp.questId);
+        if (!spec) continue;
+
+        bool hasDeliver = false;
+        bool allDone = true;
+        for (size_t i = 0; i < spec->objectives.size() && i < qp.counts.size(); ++i) {
+            const auto& obj = spec->objectives[i];
+            if (obj.type == "deliver") {
+                hasDeliver = true;
+                qp.counts[i] = std::min(obj.requiredCount, eco.GetItemCount(obj.targetId));
+            }
+            if (qp.counts[i] < obj.requiredCount) {
+                allDone = false;
+            }
+        }
+        if (!hasDeliver) continue;
+
+        if (qp.status == QuestStatus::Active && allDone) {
+            qp.status = QuestStatus::ReadyToTurnIn;
+            GameManager::Get().AddToast(data.FormatText("toast.quest_ready", {spec->title}), LIME, 3.5f);
+        } else if (qp.status == QuestStatus::ReadyToTurnIn && !allDone) {
+            qp.status = QuestStatus::Active;
         }
     }
 }

@@ -222,6 +222,77 @@
       "dialogue_offer": "쇠방망이를 든 도깨비들이 마을 근처까지 내려오고 있네. 방망이 도깨비 3마리를 물리쳐 주게.",
       "dialogue_progress": "방망이 도깨비는 태백 산길 북쪽과 화귀 용암동굴에 나타나네.",
       "dialogue_complete": "청운골의 큰 시름을 덜었네! 청운 도사복과 영구 운·치명타 축복을 받게나."
+    },
+    {
+      "id": "q9_village_tour",
+      "title": "청운골 마을 순례 (비전투 의뢰)",
+      "description": "청운골 마을의 대장장이 쇠돌이, 주모 월향, 청운 도사를 차례로 찾아 인사(E)하고 이장 최노인에게 보고하세요.",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_elder",
+      "objectives": [
+        {
+          "type": "talk",
+          "target_id": "npc_blacksmith",
+          "target_name": "대장장이 쇠돌이 방문",
+          "required_count": 1
+        },
+        {
+          "type": "talk",
+          "target_id": "npc_innkeeper",
+          "target_name": "주모 월향 방문",
+          "required_count": 1
+        },
+        {
+          "type": "talk",
+          "target_id": "npc_dosa",
+          "target_name": "청운 도사 방문",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 100,
+      "reward_exp": 70,
+      "reward_item_id": "rice_cake",
+      "reward_item_count": 2,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "move_speed_pct": 5.0
+      },
+      "dialogue_offer": "산으로 떠나기 전에 청운골 대장장이·주모·도사님께 인사부터 나누고 오시게. 전투 없이 마을 시설을 익힐 수 있소!",
+      "dialogue_progress": "서남쪽 대장간(쇠돌이), 동남쪽 주막(월향), 서북쪽 도당(청운 도사)을 방문해 E키로 말을 걸어보시오.",
+      "dialogue_complete": "마을 분들과 잘 통성명하셨구려! 도깨비 쑥떡 2개와 영구 이동속도 +5% 축복을 드리겠소."
+    },
+    {
+      "id": "q10_herb_gathering",
+      "title": "청운골 산약초 채집과 쑥떡 전달 (비전투 의뢰)",
+      "description": "청운골 약초 꽃밭에서 E키로 산약초 4포기를 채집하고, 도깨비 쑥떡 1개를 준비해 의원 허준서에게 전달하세요.",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_healer",
+      "objectives": [
+        {
+          "type": "gather",
+          "target_id": "herb",
+          "target_name": "산약초 채집",
+          "required_count": 4
+        },
+        {
+          "type": "deliver",
+          "target_id": "rice_cake",
+          "target_name": "도깨비 쑥떡 전달",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 150,
+      "reward_exp": 90,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 1,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "int": 1.0,
+        "lifesteal": 2.0
+      },
+      "dialogue_offer": "탕약 재료가 떨어졌소. 마을 약초 꽃밭에서 E키로 산약초 4포기를 캐고, 도깨비 쑥떡 1개를 가져다주겠소?",
+      "dialogue_progress": "마을 광장 주변이나 동쪽 약초 꽃밭 위에서 E키를 누르면 산약초를 채집할 수 있고, 쑥떡은 보부상이나 마을 의뢰로 구할 수 있소.",
+      "dialogue_complete": "신선한 산약초와 쑥떡 덕분에 귀한 탕약을 달일 수 있겠소! 천년 산삼고와 영구 지능·흡혈 비방을 드리리다."
     }
   ]
 }

@@ -1,13 +1,7 @@
-이 프로젝트는 넷마블네오 2026 AI 인턴십 지원을 위해 AI를 활용하여 제작된 프로젝트입니다.
+# 산중비록: 도깨비 숲의 검객 (Joseon Mountain Chronicle)
 
-
-
-# 잿빛 왕관의 연대기 (Chronicle of the Ashen Crown)
-
-
-
-C++17과 `raylib`(+ `nlohmann/json`)으로 제작된 **클라이언트 온리(Client-Only) 2D 탑뷰 타일맵 솔로 RPG**입니다.  
-모든 게임 스펙·문자열·맵·아트 리소스를 외부 데이터 파일에서 동적으로 읽어 구동되는 완전 데이터 드리븐 구조로 설계되었습니다.
+C++17과 `raylib`(+ `nlohmann/json`)으로 제작된 **조선시대 깊은 산속 마을 배경의 클라이언트 온리(Client-Only) 2D 탑뷰 타일맵 솔로 RPG**입니다.  
+모든 게임 스펙·문자열·맵·UI 레이아웃·스킬·아트 리소스를 외부 데이터 파일에서 동적으로 읽어 구동되는 완전 데이터 드리븐 구조로 설계되었습니다.
 
 ### 빠른 시작 (Windows + Visual Studio 2022)
 ```powershell
@@ -46,14 +40,14 @@ flowchart TD
     IM --> DM["DataManager (JSON 스펙 & strings.json)"]
     IM --> RM["ResourceManager (art_mapping.txt & 동적 TTF 폰트)"]
     IM --> InM["InputManager (커스텀 키 매핑 · saves/keybindings.json)"]
-    IM --> MM["MapManager (TXT 타일맵 · 충돌 · 8방향 A*)"]
-    IM --> EcoM["EconomyManager (골드 · 인벤토리 · 장비 · 상점)"]
-    IM --> QM["QuestManager (퀘스트 상태 머신)"]
-    IM --> EM["EntityManager (플레이어 8방 · NPC · 몬스터 · 보스 AI)"]
+    IM --> MM["MapManager (TXT 타일맵 · 특수 타일 · 8방향 A*)"]
+    IM --> EcoM["EconomyManager (골드 · 인벤토리 · 장비 · 대장간 강화)"]
+    IM --> QM["QuestManager (전투·대화·채집·전달 퀘스트 상태 머신)"]
+    IM --> EM["EntityManager (플레이어 8방 · NPC 6종 역할 · 몬스터 · 보스 AI)"]
     IM --> CM["CombatManager (검격 · 투사체 · 예고 장판 · 상태이상)"]
     IM --> SkM["SkillManager (조합형 Effect 레지스트리 · 코스트 · 3~10슬롯)"]
     IM --> SM["SaveManager (JSON 세이브 · Memento 스냅샷 · Atomic Write)"]
-    IM --> UIM["UIManager (로비 이름입력 · 스킬북 · 설정창 · 종료/저장 모달 · HUD)"]
+    IM --> UIM["UIManager (로비 · NPC 서비스창 · 스킬북 · 스탯창 · 설정 · 종료 모달)"]
 ```
 
 * **초기화 순서 보장**: `Data → Resource → Input → Map → Economy → Quest → Entity → Combat → Skill → Save → UI` 순서로 초기화하고 종료 시 역순으로 해제하여, 다중 싱글톤 사용 시 발생하는 초기화 순서 꼬임(Static Initialization Order Fiasco)과 순환 참조를 방지합니다.
@@ -62,35 +56,32 @@ flowchart TD
 ### 1.3 주요 시스템 구현 방식
 
 1. **100% 데이터 드리븐 로딩 & 자동 한글 폰트 글리프 수집**
-   * [DataManager](src/managers/DataManager.cpp)가 `data/*.json`(플레이어·아이템·몬스터·보스·NPC·퀘스트·맵·타일·문자열 테이블)을 파싱하고, 소스 코드 내 하드코딩 문자열 없이 `GetText(key)` / `FormatText(key, args)`로 모든 UI·알림 문구를 제공합니다.
+   * [DataManager](src/managers/DataManager.cpp)가 `data/*.json`(플레이어·아이템·스킬·몬스터·보스·NPC·퀘스트·맵·타일·UI 레이아웃·문자열 테이블)을 파싱하고, 소스 코드 내 하드코딩 문자열 없이 `GetText(key)` / `FormatText(key, args)`로 모든 UI·알림 문구를 제공합니다.
    * [ResourceManager](src/managers/ResourceManager.cpp)는 오직 [data/art_mapping.txt](data/art_mapping.txt)(`ArtID ↔ RelativePath`)만 읽어 `std::unordered_map<int, Texture2D>`에 `TEXTURE_FILTER_POINT`로 캐싱합니다.
-   * `LoadUIFont()`는 `data/strings.json`의 고가시성 볼드 폰트 후보(`NotoSansKR-Bold.ttf` → `NanumGothicBold.ttf` → `malgunbd.ttf` → `malgun.ttf`, 36px)와 모든 로드된 JSON 파일에서 고유 UTF-8 코드포인트를 **자동 추출**해 `LoadFontEx` + 밉맵/트릴리니어 필터(`TEXTURE_FILTER_TRILINEAR`) + 픽셀 스냅 드롭 섀도우로 선명하게 렌더링합니다.
+   * `LoadUIFont()`는 `data/strings.json`의 고가시성 볼드 폰트 후보(`NotoSansKR-Bold.ttf` → `NanumGothicBold.ttf` → `malgunbd.ttf` → `malgun.ttf`, 36px)와 모든 로드된 JSON 파일에서 고유 UTF-8 코드포인트를 **자동 추출**해 `LoadFontEx` + 트릴리니어 필터 + 드롭 섀도우로 선명하게 렌더링합니다.
 2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션**
    * [Types.h](src/core/Types.h)의 `Direction8`(`0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE`)과 정규화 벡터($1/\sqrt{2}$)로 8방향 동일 속도를 구현했습니다.
-   * [EntityManager](src/managers/EntityManager.cpp)의 `MoveEntityWithCollision()`은 X축과 Y축 충돌을 분리 검사해 벽면을 부드럽게 슬라이딩하며, 렌더링 시 스프라이트 시트의 `Row = Direction8`, `Col = animFrame`으로 8방향 `Idle / Walk / Attack` 애니메이션을 재생합니다.
-   * 모든 엔티티(플레이어·NPC·몬스터·보스)는 매 프레임 Y좌표 기준 정렬(Y-Sorting) 후 렌더링되어 탑뷰 원근감을 유지합니다.
+   * [EntityManager](src/managers/EntityManager.cpp)의 `MoveEntityWithCollision()`은 X축과 Y축 충돌을 분리 검사해 벽면을 부드럽게 슬라이딩하며, Y좌표 기준 정렬(Y-Sorting)로 탑뷰 원근감을 유지합니다.
 3. **8방향 타일 기반 A\* 길찾기 (몬스터 & 보스 AI)**
-   * [MapManager::FindPath](src/managers/MapManager.cpp)에 정수 비용(직교 `10`, 대각선 `14`)과 **Octile 휴리스틱** 기반 8방향 A\*를 구현했습니다.
-   * 대각선 이동 시 인접 직교 타일 2칸이 모두 통행 가능해야 통과하도록 **코너 끼임 방지**를 적용했고, 보스처럼 반경이 큰 개체(`radius = 26px`)는 `IsCircleWalkable` 여유 반경(Clearance) 탐색 후 필요 시 단일 타일 경로로 폴백합니다.
-   * 몬스터와 보스 AI는 매 프레임 탐색 대신 **약 `0.25초` 주기(ID별 분산 오프셋)**로 경로를 캐싱·재탐색(Repath Throttling)하여 프레임 저하 없이 다리·기둥을 우회합니다.
-4. **전투 · 조합형 스킬 시스템 · 퀘스트 · 경제 · UI & 자동 스모크 테스트**
-   * [CombatManager](src/managers/CombatManager.cpp): 8방향 전방 부채꼴 검격, 무적 대시, 넉백, 아군/적군 투사체(`on_hit` 체이닝) 및 예고 원형 장판(`on_explode` 체이닝), 보호막 피해 흡수, 기절(스턴) CC, 보스 2페이즈 패턴 처리.
-   * [SkillManager](src/managers/SkillManager.cpp): **Data-Driven Composite + Atomic Effect Registry 패턴**으로 구현. 11종 공용 원자 효과 핸들러(`damage_aoe`, `damage_target`, `stun`, `heal`, `shield`, `buff_stat`, `dash_impulse`, `spawn_projectile`, `spawn_zone`, `vfx`, `restore_resource`)를 레지스트리에 등록해 두어, 기획자가 [data/skills.json](data/skills.json)에서 효과 블록을 자유롭게 조합(중첩 `on_hit`/`on_explode` 포함)하는 것만으로 재컴파일 없이 신규 스킬을 제작할 수 있습니다. **자원 코스트(MP·기력·HP)** 및 **확장 가능한 장착 슬롯(기본 3개, 최대 10개, 기본 키 `1~0`)**과 스킬북 UI(`K`)를 제공합니다.
-   * [QuestManager](src/managers/QuestManager.cpp) / [EconomyManager](src/managers/EconomyManager.cpp) / [UIManager](src/managers/UIManager.cpp): 퀘스트 상태 머신(`NotStarted → Active → ReadyToTurnIn → Completed`), 골드/장비 스탯 합산, 상점·인벤토리·스킬북·대화창·미니맵·보스 체력바 구현.
-   * [SaveManager](src/managers/SaveManager.cpp): **Memento / Snapshot 패턴**으로 `EntityManager`(캐릭터 이름·MP·기력 포함), `EconomyManager`, `QuestManager`, `SkillManager`(확장 슬롯 수·장착 스킬·해금 목록)의 상태를 JSON(`saves/slot1.json`)으로 직렬화·복원하며, `.tmp → .bak → rename` **원자적 저장(Atomic Write)**과 손상 시 백업 자동 복구, 자동 저장, `F5` 수동 빠른 저장, 로비 `이어하기(C)`, **창 닫기(`X`) / `ESC` 시 `종료 및 저장` 확인 모달(`exit_panel`)**을 지원합니다.
-   * [InputManager](src/managers/InputManager.cpp): [data/keybindings.json](data/keybindings.json)에서 25개 기본 키 매핑(스킬 슬롯 `1~0`, 스탯창 `C` 포함)을 로드하고, 로비 및 인플레이 설정창(`O` 키)에서 실시간 재지정(충돌 키 자동 스왑)하여 `saves/keybindings.json`에 영구 저장합니다. 로비에서 입력한 캐릭터 이름에 새로운 한글이 포함되면 `ResourceManager::EnsureGlyphsForText()`가 폰트 아틀라스를 동적 확장합니다.
-   * `AshenCrownRPG.exe --smoke-test`: 숨김 윈도우로 전체 JSON(스킬 8종·230+ 문자열 포함)·41개 PNG 텍스처·4종 타일맵·A\* 강 다리/보스 기둥 우회·8방향·상점·퀘스트·`SkillManager`(3→10 슬롯 확장·코스트 소모/거부·보호막 흡수)·**4대 기본 스탯(힘/민첩/지능/운) 및 퀘스트/특수 장비 추가 스탯**·`SaveManager`·`InputManager`·종료 모달 흐름을 자동 검증합니다.
+   * [MapManager::FindPath](src/managers/MapManager.cpp)에 정수 비용(직교 `10`, 대각선 `14`)과 **Octile 휴리스틱** 기반 8방향 A\*를 구현했습니다. 대각선 코너 끼임 방지, 대형 보스 여유 반경(Clearance) 탐색, `0.25초` 분산 재탐색(Repath Throttling)을 지원합니다.
+4. **전투 · 조합형 무술/도술 스킬 · 비전투/전투 퀘스트 · 6종 NPC 역할 · 저장 & 자동 검증**
+   * [CombatManager](src/managers/CombatManager.cpp): 8방향 전방 부채꼴 검격, 무적 대시, 넉백, 아군/적군 투사체(`on_hit` 체이닝) 및 예고 장판(`on_explode` 체이닝), 보호막 피해 흡수, 기절(스턴) CC, 보스 2페이즈 패턴 처리.
+   * [SkillManager](src/managers/SkillManager.cpp): **Data-Driven Composite + Atomic Effect Registry 패턴**으로 11종 공용 원자 효과(`damage_aoe`, `damage_target`, `stun`, `heal`, `shield`, `buff_stat`, `dash_impulse`, `spawn_projectile`, `spawn_zone`, `vfx`, `restore_resource`)를 조합해 [data/skills.json](data/skills.json)에서 재컴파일 없이 신규 무술/도술 스킬을 제작합니다. **자원 코스트(MP·기력·HP)** 및 **확장 장착 슬롯(기본 3개, 최대 10개, 기본 키 `1~0`)**을 지원합니다.
+   * [QuestManager](src/managers/QuestManager.cpp): 기존 처치(`kill`) 외에 **비전투 목표 3종 — NPC 방문 대화(`talk`), 특수 타일 채집(`gather`: 약초 꽃밭 `special:"herb"` + 타일별 8초 쿨타임), 아이템 전달(`deliver`: 완료 시 인벤토리 소모 검증)**을 데이터 드리븐으로 통합 지원합니다.
+   * [EconomyManager](src/managers/EconomyManager.cpp) / [EntityManager](src/managers/EntityManager.cpp) / [UIManager](src/managers/UIManager.cpp): **6종 NPC 역할**(`quest`, `shop`, `healer`, **`blacksmith`(무기/방어구 `+0~+5` 연마 강화 + 무구 상점)**, **`innkeeper`(전통 음식 버프 + 휴식)**, **`dosa`(기본 스탯 초기화 + 도술 보호막 축복)**)을 전용 서비스 UI와 퀘스트 전환 버튼으로 통합 제공하며, 스크롤 퀘스트 일지(`Q`)와 미니맵 약초 타일 표시를 지원합니다.
+   * [SaveManager](src/managers/SaveManager.cpp): **Memento / Snapshot 패턴**으로 캐릭터 이름·스탯·자원·장비·대장간 강화 단계·퀘스트 진행·확장 스킬 슬롯을 JSON(`saves/slot1.json`)으로 `.tmp → .bak → rename` **원자적 저장**하며, 창 닫기(`X`) / `ESC` 시 `종료 및 저장` 확인 모달(`exit_panel`)을 띄웁니다.
+   * [InputManager](src/managers/InputManager.cpp): [data/keybindings.json](data/keybindings.json)의 25개 키 매핑을 로비/인플레이 설정창(`O`)에서 실시간 재지정(충돌 키 자동 스왑)하여 `saves/keybindings.json`에 영구 저장합니다.
+   * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(275+ 문자열, 10종 스킬, 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 퀘스트, 4종 맵)·41개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·4대 기본/추가 스탯·**비전투 마을 퀘스트(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)**·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
 5. **데이터 드리븐 UI 레이아웃 (`data/ui_layout.json`) & 기획자용 통합 툴 (UI + CLI)**
-   * [data/ui_layout.json](data/ui_layout.json)으로 로비 화면과 인플레이 UI 15종(상태창·지역 배너·보스바·퀘스트 트래커·미니맵·동적 스킬 액션바·토스트·대화/상점/인벤/퀘스트/스킬북/스탯/설정/종료·저장 팝업)의 위치·크기·표시 여부·색상을 완전히 데이터화하여 `DataManager`와 `UIManager`가 재컴파일 없이 동적 렌더링합니다.
-   * [tools/designer_core.py](tools/designer_core.py)에 모든 비즈니스 로직(맵 편집·아트 업로드·아트 요구사항 큐·JSON 파싱/검색/편집·로비/인플레이 UI WYSIWYG 편집·**스킬 파이프라인 조합/검증**·교차 무결성 검증)을 분리하고, 7개 탭 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py), `tkinter + PIL.ImageTk`)와 CLI([tools/designer_tool.py](tools/designer_tool.py), `--json` 출력 지원)가 동일한 코어를 호출하도록 설계했습니다. 전체 기능 목록은 [docs/designer_tool_cli.md](docs/designer_tool_cli.md)에 정의되어 있습니다.
+   * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/designer_tool_cli.md](docs/designer_tool_cli.md)를 참조합니다.
 
 ### 1.4 프로젝트 디렉토리 구조
 ```text
-├── AGENTS.md                 # Antigravity 상시 프로젝트 컨텍스트 및 규칙
+├── AGENTS.md                 # Antigravity 상시 프로젝트 컨텍스트 및 모드 규칙 ([에이전트]/[기획자]/[아트]/[조언])
 ├── CMakeLists.txt / build.ps1 # CMake 빌드 설정 및 Windows 자동 빌드 스크립트
 ├── launch_designer_tool.ps1  # 기획자용 통합 툴(UI/CLI) 원클릭 실행 스크립트
 ├── docs/                     # 기획 문서 (game_design.md, tile_design.md, art_resources.md, designer_tool_cli.md)
-├── data/                     # JSON 스펙(12종: skills.json, ui_layout.json, keybindings.json 포함), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(4종)
+├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(4종)
 ├── assets/                   # PNG 아트 리소스 41종 (tiles, characters, monsters, boss, npcs, items, effects)
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)
 └── src/
@@ -106,41 +97,28 @@ flowchart TD
 상세 명세는 [종합 게임 기획 문서](docs/game_design.md) 및 [타일·맵 설계 문서](docs/tile_design.md)에 정리되어 있습니다.
 
 ### 2.1 세계관 및 코어 게임 루프
-어둠에 잠식된 **잿빛 군주 말라코르**가 고대 성채 알현실을 점령한 세계에서, 방랑 기사 아론이 **마을(정비) → 필드(전투·성장) → 보스 룸(보스 토벌)** 루프를 거쳐 잿빛 왕관을 되찾는 솔로 액션 RPG입니다.
+조선시대 깊은 태백산 속 가상 마을 **청운골**을 배경으로, 산중 검객 **이도**가 **청운골 마을(비전투 순례·약초 채집·뒷산 입문 의뢰·대장간/주막/도술 정비) → 태백 산길 숲(산짐승·도깨비 전투·성장) → 도깨비굴 알현실(대도깨비 왕 쇠뿔) & 화귀 용암동굴** 루프를 탐험하는 솔로 액션 RPG입니다.
 
-### 2.2 조작키 · 자원 코스트 · 스킬 슬롯 및 성장 (`data/player.json`, `data/skills.json`)
+### 2.2 조작키 · 스탯 · 무술/도술 스킬 (`data/player.json`, `data/skills.json`)
 * **이동**: `WASD` / 방향키 (8방향 이동)
-* **전투 & 스킬**: `J` / `Space` / 좌클릭(기본 검격), **`1~0` 키**(장착 스킬 슬롯 1~10 — 기본 3슬롯, 최대 10슬롯 확장 가능), 우클릭(1번 스킬 빠른 시전), `Left Shift`(회피 대시)
-* **상호작용 / UI / 저장 / 설정 / 종료**: `E`(NPC 대화·상점·치유), `C`(캐릭터 스탯창 — 힘/민첩/지능/운 포인트 투자 및 추가 스탯 확인), `K`(스킬북·장착·슬롯 확장), `R`/`T`(체력/상급 포션), `I`(인벤토리·장비), `Q`(퀘스트 일지), `F5`(빠른 저장), `O`(조작키 설정창 — 25개 키 자유 재지정), `ESC`(열린 창 닫기 / 없을 시 종료·저장 메뉴 열기), 창 닫기(`X`) 클릭 시 즉시 종료 대신 `종료 및 저장` 확인 화면 표시.
-* **4대 기본 스탯 & 추가 스탯 성장**:
-  * **기본 스탯**: **힘(STR)**(공격력·최대HP), **민첩(AGI)**(이동속도·치명타·기력·방어력), **지능(INT)**(최대MP·MP회복·스킬위력), **운(LUK)**(치명타·치명타피해·회피·골드보너스) — 시작 시 3포인트 및 레벨업당 5포인트 지급, `C` 스탯창에서 자유 투자.
-  * **추가 스탯**: 치명타 확률/피해·회피율·생명력 흡수·스킬 위력·방어 관통·골드 보너스 등 — **퀘스트 영구 보상(`reward_bonus_stats`, `reward_stat_points`)** 및 **특수 장비/보유 유물(`bonus_stats`, `passive_relic`)**을 통해 추가 획득하며 실제 전투에 반영됩니다.
-* **자원(Cost) & 조합형 스킬**: 플레이어는 **HP**, **MP(마나)**, **기력(Energy)**을 보유하며 자동 회복·레벨업 성장·치유 회복을 지원합니다. 스킬은 `data/skills.json`에서 공용 효과(`damage_aoe`, `stun`, `heal`, `shield`, `buff_stat`, `dash_impulse`, `spawn_projectile`, `spawn_zone`, `restore_resource`, `vfx`)를 조합해 정의합니다.
-* **성장**: 최대 Lv.10, 레벨업 시 최대 HP·MP·기력·공격력·방어력 상승, 스탯 포인트 +5 지급, 모든 자원 완전 회복 및 신규 스킬 해금.
+* **전투 & 무술/도술**: `J` / `Space` / 좌클릭(기본 검격), **`1~0` 키**(장착 무술·도술 슬롯 1~10 — 기본 3슬롯, 최대 10슬롯 확장), 우클릭(1번 스킬 빠른 시전), `Left Shift`(회피 대시)
+* **상호작용 / UI / 저장 / 설정 / 종료**: `E`(NPC 대화·대장간·주막·도술 수련·상점·치유 / 약초 꽃밭 산약초 채집), `C`(스탯창), `K`(스킬북), `R`/`T`(산삼 달임물/천년 산삼고), `I`(인벤토리·장비), `Q`(스크롤 퀘스트 일지), `F5`(빠른 저장), `O`(조작키 설정), `ESC` / 창 닫기(`X`)(종료·저장 확인 화면)
+* **4대 기본 스탯 & 추가 스탯**: 힘(STR)·민첩(AGI)·지능(INT)·운(LUK) 포인트 투자(청운 도사에게 100G 초기화 가능) + 퀘스트 영구 보상 및 특수 장비/유물 추가 스탯.
+* **무술·도술 스킬 10종**: `회풍참`, `청심 호신부`, `도깨비불 부적`, `벽력장`, `축지보`, `삼매진화부`, `팔괘 천뢰진`, `혈기전환술`, `맹호 연격`, `산신령의 가호`.
 
 ### 2.3 맵 구성 및 타일 데이터 규칙 (`data/maps.json`, `data/maps/*.txt`)
 | 맵 ID | 지역명 | 크기 | 역할 및 주요 요소 |
 | :--- | :--- | :---: | :--- |
-| `town` | 에쉬우드 마을 | `24×18` | 안전지대, NPC 3명(촌장 엘드릭·상인 마라·치유사 세라), 치유의 분수, 동쪽 필드행 포탈 |
-| `field` | 저주받은 황야 | `32×24` | 전투지대, 강과 나무 다리 2개, 슬라임·고블린·해골 리스폰, 서쪽 마을 포탈 & 북쪽 보스 포탈 & 동쪽 지하묘지 포탈 |
-| `boss_room` | 잿빛 성채 알현실 | `24×18` | 보스 아레나, 흑요석 기둥 4개 & 외곽 용암, 보스 '잿빛 군주 말라코르', 남쪽 퇴각 포탈 |
-| `lava_crypt` | 용암 지하묘지 | `24×18` | 확장 던전 필드, 중앙 용암 해자와 나무 다리 2개, 잿불 망령·해골 배치, 서쪽 황야 복귀 포탈 |
+| `town` | 청운골 산중 마을 | **`36×24`** | 안전지대 + 동쪽 뒷산 구역, 한옥 7채, 청운 약수 우물, 계곡물·다리 3개, 약초 꽃밭(`herb`), NPC 8명, 뒷산 산꿩·산다람쥐, 동쪽 장승 관문 |
+| `field` | 태백 산길 숲 | `32×24` | 전투지대, 강·다리 2개, 산짐승(다람쥐·꿩·여우·늑대·호랑이) 및 도깨비(불도깨비·방망이 도깨비) 리스폰, 마을·도깨비굴·용암동굴 포탈 |
+| `boss_room` | 도깨비굴 알현실 | `24×18` | 보스 아레나, 산성 돌기둥 4개 & 외곽 용암, 보스 **대도깨비 왕 쇠뿔**, 남쪽 퇴각 포탈 |
+| `lava_crypt` | 화귀 용암동굴 | `24×18` | 확장 던전 필드, 중앙 용암 해자와 나무 다리 2개, 화귀·불도깨비·방망이 도깨비 배치, 서쪽 복귀 포탈 |
 
-* **TXT 타일맵 규격**: `#` 주석 무시, Y행(위→아래) × X열(좌→우) 공백 구분 2자리 정수 타일 ID(`00`~`15`) 나열.
-
-### 2.4 오브젝트 · 퀘스트 · 경제 시스템
-* **NPC (`data/npcs.json`)**: 촌장 엘드릭(메인/확장 퀘스트 4종), 상인 마라(포션·무기·방어구 상점), 치유사 세라(무료 100% 회복).
-* **필드 몬스터 (`data/monsters.json`)**: 잿빛 슬라임(근접), 고블린 약탈자(고속 추적), 해골 파수꾼(근접 + 원거리 투사체), 잿불 망령(용암 지하묘지 원거리 화염 유령).
-* **보스 몬스터 (`data/bosses.json`)**: **잿빛 군주 말라코르** — 1페이즈(근접 참격 · 8방향 화염 탄막 · 예고 장판) / HP 50% 이하 2페이즈 광폭화(이동속도 상승 · 12방향 회전 탄막 · 3연쇄 장판 · 예고 고속 돌진).
-* **퀘스트 체인 (`data/quests.json`)**: `마을 외곽 정화`(슬라임 4) → `황야의 약탈자 소탕`(고블린 3 + 해골 2, 보상 강철 장검) → `잿빛 군주 토벌`(말라코르 격파, 보상 잿빛 왕관 — 완료 후 게임 중단 없이 계속 진행) → `용암 지하묘지의 재앙`(잿불 망령 4, 보상 잿불의 대검).
-* **아이템 & 재화 (`data/items.json`)**: 소비 아이템 2종, 무기 4티어(철제 단검 → 강철 장검 → 룬의 성검 → 잿불의 대검), 방어구 3티어(가죽 → 판금 → 잿빛 수호갑옷), 퀘스트 아이템 1종(잿빛 왕관).
-
-### 2.5 기획자용 툴 지원 기능 (UI & CLI 동시 지원)
-* **맵 제작 및 수정**: PNG 타일 팔레트 기반 브러시·Flood Fill·크기 조절·신규 맵 생성(`data/maps/*.txt` + `maps.json` 동기화).
-* **기획 문서(JSON) 편집 및 검색**: 9종 기획 JSON을 파싱해 구조화 폼 UI로 표시하고, 단일 문서 및 전체 문서 통합 검색·추가·복제·삭제·교차 참조 검증 지원.
-* **로비 화면 & 인플레이 UI 편집**: `data/ui_layout.json` 기반 1280×720 WYSIWYG 드래그 이동·리사이즈·색상/표시여부·커스텀 요소 편집 및 즉시 게임 반영.
-* **스킬 파이프라인 빌더 (탭 7 / `skill` CLI)**: 11종 공용 원자 효과를 시각적 플로우 캔버스·계층 트리(`on_hit` / `on_explode` 중첩 연쇄)·동적 속성 인스펙터로 조합해 `data/skills.json`에 신규 스킬 생성·복제·편집·순서 변경·전역 슬롯 설정(`3~10`)·무결성 검증.
-* 상세 기능 및 CLI 명령 목록: [docs/designer_tool_cli.md](docs/designer_tool_cli.md)
+### 2.4 NPC · 몬스터 · 퀘스트 · 아이템 요약
+* **마을 NPC 8명 (`data/npcs.json`)**: 청운골 이장 최노인(`quest`), 보부상 박서방(`shop`), 의원 허준서(`healer`+비전투 채집 의뢰), 산포수 김덕수(`quest`), **청운 도사(`dosa`: 스탯 초기화·도술 보호막·의뢰)**, **대장장이 쇠돌이(`blacksmith`: 무기/방어구 `+0~+5` 연마 강화·무구 상점)**, 산사 노승(`healer`), **주모 월향(`innkeeper`: 산채 국밥/쑥떡 약주 버프·마을 의뢰)**.
+* **몬스터 8종 + 보스 1종**: 산다람쥐, 산꿩, 구미 산여우, 산늑대, 불도깨비, 백두 산군 호랑이, 방망이 도깨비, 화귀 + 보스 **대도깨비 왕 쇠뿔**.
+* **퀘스트 10종 (`data/quests.json`)**: **비전투 마을 의뢰 2종**(`청운골 마을 순례`, `청운골 산약초 채집과 쑥떡 전달`) + 마을 뒷산 의뢰 2종 + 메인 산중/도깨비굴/용암동굴 체인 4종 + 청운 도사 산중 맹수/방망이 도깨비 의뢰 2종.
+* **아이템 13종 (`data/items.json`)**: 소비 3종(`산삼 달임물`, `도깨비 쑥떡`, `천년 산삼고`), 무기 5종(`단도`·`환도`·`태을 목검`·`사인참사검`·`적염 칠지도`), 방어구 4종(`무명 도포`·`청운 도사복`·`두정갑`·`흑철 용린갑`), 유물 1종(`산신령의 옥패`).
 
 ---
 
@@ -149,26 +127,20 @@ flowchart TD
 전체 리소스 목록·프레임 규격·아트 컨셉은 [아트 리소스 명세서](docs/art_resources.md)에 정의되어 있습니다.
 
 ### 3.1 아트 컨셉 및 리소스 매핑 체계
-* **비주얼 스타일**: 중세 다크 판타지 2D 픽셀아트 (마을의 따뜻한 석재·녹지, 필드의 황야·강·폐허, 보스 룸의 흑요석·진홍 카펫·용암 대비).
 * **번호-경로 매핑 분리**: 모든 리소스는 고유 정수 ID와 상대 경로가 기록된 [data/art_mapping.txt](data/art_mapping.txt)로 관리되며, 게임 로직은 파일 경로를 직접 하드코딩하지 않고 Art ID만으로 텍스처를 조회합니다.
+* **조선시대 에셋 교체·신규 제작 대기 큐 (`data/art_requests.json`)**: 조선 산중 검객 8방향, 산짐승·도깨비 몬스터(201~208), 대도깨비 왕 쇠뿔(301), 신규 마을 NPC 5종(404~408), 조선 아이템 아이콘(511~513), 한옥·소나무·장승 관문 타일셋에 대한 13건(`REQ-003`~`REQ-015`)이 `pending` 상태로 등록되어 있습니다.
 
-### 3.2 리소스 대역 및 규격 요약 (총 41종 PNG)
+### 3.2 현재 등록 리소스 대역 및 규격 요약 (41종 PNG)
 | Art ID 대역 | 카테고리 | 수량 | 규격 / 프레임 구조 | 저장 경로 |
 | :---: | :--- | :---: | :--- | :--- |
-| `1 ~ 16` | 지형 타일 (초원·흙길·석재·성채·카펫·다리·나무·건물·성벽·물·용암·꽃·분수·포탈) | 16 | `32×32` 단일 타일 | `assets/tiles/` |
-| `101 ~ 103` | 플레이어 기사 (`Idle`, `Walk`, `Attack`) | 3 | `192×384` (`48×48` × 4프레임 × **8방향 행**) | `assets/characters/` |
-| `201 ~ 204` | 필드 몬스터 (슬라임·고블린·해골·잿불 망령) | 4 | `160×40` (`40×40` × 4프레임) | `assets/monsters/` |
-| `301` | 보스 '잿빛 군주 말라코르' | 1 | `320×160` (`80×80` × 4프레임 × 2행: 1페이즈/광폭화) | `assets/boss/` |
-| `401 ~ 403` | 마을 NPC (촌장·상인·치유사) | 3 | `160×40` (`40×40` × 4프레임) | `assets/npcs/` |
-| `501 ~ 510` | 아이템 아이콘 (포션·무기·방어구·잿빛 왕관·잿불의 대검) | 10 | `32×32` 아이콘 | `assets/items/` |
+| `1 ~ 16` | 지형 타일 (초원·흙길·돌마당·동굴·융단·다리·소나무·한옥·성벽·계곡·용암·약초꽃밭·우물·관문) | 16 | `32×32` 단일 타일 | `assets/tiles/` |
+| `101 ~ 103` | 플레이어 (`Idle`, `Walk`, `Attack`) | 3 | `192×384` (`48×48` × 4프레임 × **8방향 행**) | `assets/characters/` |
+| `201 ~ 204` | 필드 몬스터 (신규 205~208은 `REQ-008~011` 대기 중 임시 매핑) | 4 | `160×40` (`40×40` × 4프레임) | `assets/monsters/` |
+| `301` | 보스 시트 (`REQ-012` 조선화 교체 대기) | 1 | `320×160` (`80×80` × 4프레임 × 2행: 1페이즈/광폭화) | `assets/boss/` |
+| `401 ~ 403` | 마을 NPC (신규 404~408은 `REQ-013` 대기 중 임시 매핑) | 3 | `160×40` (`40×40` × 4프레임) | `assets/npcs/` |
+| `501 ~ 510` | 아이템 아이콘 (신규 511~513은 `REQ-014` 대기 중 임시 매핑) | 10 | `32×32` 아이콘 | `assets/items/` |
 | `601 ~ 604` | 전투 이펙트 & UI (참격·회오리·화염구·금화) | 4 | `128×32` (4프레임) / `32×32` | `assets/effects/` |
 
-### 3.3 플레이어 8방향 스프라이트 시트 행(Row) 규격
-| Row | `0` | `1` | `2` | `3` | `4` | `5` | `6` | `7` |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **방향** | 하 (S) | 좌하 (SW) | 좌 (W) | 좌상 (NW) | 상 (N) | 우상 (NE) | 우 (E) | 우하 (SE) |
-
-### 3.4 아트 에셋 생성 · 업로드 · 요구사항 큐 파이프라인
-* **일괄 픽셀아트 생성**: [tools/generate_art.py](tools/generate_art.py)가 [data/art_mapping.txt](data/art_mapping.txt)를 파싱해 41종 PNG 에셋을 일괄 생성합니다.
-* **아트 업로드 & 자동 매핑**: 기획자용 툴(`art upload` / UI 탭 2)로 외부 이미지를 업로드하면 PNG 변환·리사이즈 후 `assets/` 배치, `data/art_mapping.txt` 등록, `docs/art_resources.md` 기록까지 자동 갱신됩니다.
-* **아트 요구사항 기록 및 `[아트 모드]` 전담 워크플로우**: 아직 제작되지 않은 리소스를 `pending` 상태로 [data/art_requests.json](data/art_requests.json)에 저장해 두면, [AGENTS.md](AGENTS.md)에 정의된 **`[아트 모드]`** 절차(`art_requests.json` → `docs/art_resources.md` → `data/art_mapping.txt` → `docs/designer_tool_cli.md`)에 따라 코드/기획을 건드리지 않고 신규 에셋 생성·기존 에셋 수정(`--overwrite`)·업로드(`--fulfill-request`)·검증만 안전하게 수행할 수 있습니다.
+### 3.3 아트 에셋 생성 · 업로드 · `[아트 모드]` 전담 워크플로우
+* **일괄 생성 및 업로드**: [tools/generate_art.py](tools/generate_art.py) 및 기획자 툴(`art upload`)로 PNG 리소스 등록과 `data/art_mapping.txt`·`docs/art_resources.md` 자동 동기화를 지원합니다.
+* **`[아트 모드]` 전담 작업**: [AGENTS.md](AGENTS.md)에 정의된 `[아트 모드]`로 전환하면 [data/art_requests.json](data/art_requests.json)의 `pending` 요구사항(`REQ-003`~`REQ-015`)을 기반으로 코드/기획을 건드리지 않고 신규 조선시대 PNG 에셋 생성·기존 에셋 교체(`--overwrite`)·완료 처리(`--fulfill-request`)·검증만 안전하게 수행할 수 있습니다.

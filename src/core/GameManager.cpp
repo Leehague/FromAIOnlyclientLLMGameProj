@@ -651,6 +651,89 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Primary Stats (STR/AGI/INT/LUK), Level-up Points, Quest/Gear Additional Stats & Save/Load verified\n";
     }
 
+    // Test Non-Combat Village Quests (talk / gather / deliver) & Specialized NPC Roles (blacksmith / innkeeper / dosa)
+    {
+        constexpr int kVillageTestSlot = 96;
+        m_saveManager->DeleteSave(kVillageTestSlot);
+        StartNewGame("JoseonHero");
+
+        // 1. Non-combat Talk quest (q9_village_tour)
+        if (!m_questManager->AcceptQuest("q9_village_tour")) {
+            std::cerr << "[SmokeTest] FAIL: Accept q9_village_tour failed\n";
+            return 42;
+        }
+        m_questManager->NotifyNpcTalked("npc_blacksmith");
+        m_questManager->NotifyNpcTalked("npc_innkeeper");
+        m_questManager->NotifyNpcTalked("npc_dosa");
+        if (m_questManager->GetQuestStatus("q9_village_tour") != QuestStatus::ReadyToTurnIn ||
+            !m_questManager->CompleteQuest("q9_village_tour") ||
+            m_economyManager->GetItemCount("rice_cake") < 2) {
+            std::cerr << "[SmokeTest] FAIL: Non-combat talk quest q9_village_tour failed\n";
+            return 43;
+        }
+
+        // 2. Non-combat Gather + Deliver quest (q10_herb_gathering)
+        int cakesBefore = m_economyManager->GetItemCount("rice_cake");
+        if (!m_questManager->AcceptQuest("q10_herb_gathering")) {
+            std::cerr << "[SmokeTest] FAIL: Accept q10_herb_gathering failed\n";
+            return 44;
+        }
+        for (int i = 0; i < 4; ++i) m_questManager->NotifyGathered("herb");
+        if (m_questManager->GetQuestStatus("q10_herb_gathering") != QuestStatus::ReadyToTurnIn ||
+            !m_questManager->CompleteQuest("q10_herb_gathering") ||
+            m_economyManager->GetItemCount("rice_cake") != cakesBefore - 1) {
+            std::cerr << "[SmokeTest] FAIL: Non-combat gather/deliver quest q10_herb_gathering failed\n";
+            return 45;
+        }
+
+        // 3. Blacksmith Enhancement (+ATK/+DEF/+HP) & Save/Load persistence
+        m_economyManager->AddGold(1000);
+        int atkBeforeEnh = m_entityManager->GetPlayer().atk;
+        int defBeforeEnh = m_entityManager->GetPlayer().def;
+        if (!m_economyManager->EnhanceWeapon() || !m_economyManager->EnhanceArmor() ||
+            m_entityManager->GetPlayer().atk <= atkBeforeEnh ||
+            m_entityManager->GetPlayer().def <= defBeforeEnh) {
+            std::cerr << "[SmokeTest] FAIL: Blacksmith enhancement failed\n";
+            return 46;
+        }
+
+        // 4. Innkeeper Meal Buff & Dosa Stat Reset / Blessing
+        if (!m_entityManager->ApplyInnkeeperMeal(2) ||
+            m_entityManager->GetPlayer().status.atkBuffMult <= 1.2f ||
+            m_entityManager->GetPlayer().status.shieldHp < 60) {
+            std::cerr << "[SmokeTest] FAIL: Innkeeper meal buff failed\n";
+            return 47;
+        }
+        m_entityManager->AllocateStatPoint(PrimaryStat::Strength);
+        m_entityManager->AllocateStatPoint(PrimaryStat::Agility);
+        int investedBefore = m_entityManager->GetInvestedStatPoints();
+        int ptsBeforeReset = m_entityManager->GetPlayer().statPoints;
+        if (investedBefore < 2 || !m_entityManager->ResetAllocatedStats(100) ||
+            m_entityManager->GetInvestedStatPoints() != 0 ||
+            m_entityManager->GetPlayer().statPoints != ptsBeforeReset + investedBefore ||
+            !m_entityManager->ApplyDosaBlessing(50)) {
+            std::cerr << "[SmokeTest] FAIL: Dosa stat reset or blessing failed\n";
+            return 48;
+        }
+
+        // Save/Load enhancement levels round-trip
+        if (!m_saveManager->SaveGame(kVillageTestSlot, true)) {
+            std::cerr << "[SmokeTest] FAIL: SaveGame for village/enhance state failed\n";
+            return 49;
+        }
+        StartNewGame("ResetVillage");
+        if (!ContinueSavedGame(kVillageTestSlot, true) ||
+            m_economyManager->GetWeaponEnhanceLevel() != 1 ||
+            m_economyManager->GetArmorEnhanceLevel() != 1 ||
+            m_questManager->GetQuestStatus("q10_herb_gathering") != QuestStatus::Completed) {
+            m_saveManager->DeleteSave(kVillageTestSlot);
+            std::cerr << "[SmokeTest] FAIL: SaveManager failed to restore enhance levels / village quests\n";
+            return 50;
+        }
+        m_saveManager->DeleteSave(kVillageTestSlot);
+        std::cout << "[SmokeTest] Non-combat village quests (talk/gather/deliver) & NPC roles (blacksmith/innkeeper/dosa) verified\n";
+    }
+
     // Test Exit & Save confirmation UI flow (window-close interception -> save & quit on isolated slot 99)
     {
         constexpr int kExitTestSlot = 99;

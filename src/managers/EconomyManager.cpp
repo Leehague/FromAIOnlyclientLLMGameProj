@@ -1,6 +1,7 @@
 #include "managers/EconomyManager.h"
 #include "managers/DataManager.h"
 #include "managers/EntityManager.h"
+#include "managers/QuestManager.h"
 #include "managers/SaveManager.h"
 #include "core/GameManager.h"
 
@@ -21,6 +22,8 @@ void EconomyManager::Reset() {
     m_inventory.clear();
     m_equippedWeaponId.clear();
     m_equippedArmorId.clear();
+    m_weaponEnhanceLevel = 0;
+    m_armorEnhanceLevel = 0;
 
     for (const auto& entry : pSpec.startItems) {
         AddItem(entry.itemId, entry.count);
@@ -56,6 +59,7 @@ void EconomyManager::AddItem(const std::string& itemId, int count) {
             GameManager::Get().Entities().RecalculatePlayerStats();
         }
     }
+    GameManager::Get().Quests().SyncItemObjectives();
 }
 
 bool EconomyManager::RemoveItem(const std::string& itemId, int count) {
@@ -67,6 +71,7 @@ bool EconomyManager::RemoveItem(const std::string& itemId, int count) {
             if (it->count <= 0) {
                 m_inventory.erase(it);
             }
+            GameManager::Get().Quests().SyncItemObjectives();
             return true;
         }
     }
@@ -145,8 +150,52 @@ bool EconomyManager::UseOrEquipItem(const std::string& itemId) {
     return false;
 }
 
+bool EconomyManager::EnhanceWeapon() {
+    const auto& data = GameManager::Get().Data();
+    if (m_weaponEnhanceLevel >= kMaxEnhanceLevel) {
+        GameManager::Get().AddToast(data.GetText("toast.enhance_max"), GOLD, 2.0f);
+        return false;
+    }
+    int cost = GetWeaponEnhanceCost();
+    if (!SpendGold(cost)) {
+        GameManager::Get().AddToast(data.FormatText("toast.gold_insufficient", {std::to_string(cost)}), RED, 2.0f);
+        return false;
+    }
+    m_weaponEnhanceLevel++;
+    GameManager::Get().Entities().RecalculatePlayerStats();
+    GameManager::Get().AddToast(
+        data.FormatText("toast.enhance_weapon_ok", {std::to_string(m_weaponEnhanceLevel), std::to_string(m_weaponEnhanceLevel * 4)}),
+        GOLD, 2.6f);
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
+bool EconomyManager::EnhanceArmor() {
+    const auto& data = GameManager::Get().Data();
+    if (m_armorEnhanceLevel >= kMaxEnhanceLevel) {
+        GameManager::Get().AddToast(data.GetText("toast.enhance_max"), GOLD, 2.0f);
+        return false;
+    }
+    int cost = GetArmorEnhanceCost();
+    if (!SpendGold(cost)) {
+        GameManager::Get().AddToast(data.FormatText("toast.gold_insufficient", {std::to_string(cost)}), RED, 2.0f);
+        return false;
+    }
+    m_armorEnhanceLevel++;
+    GameManager::Get().Entities().RecalculatePlayerStats();
+    GameManager::Get().AddToast(
+        data.FormatText("toast.enhance_armor_ok", {
+            std::to_string(m_armorEnhanceLevel),
+            std::to_string(m_armorEnhanceLevel * 2),
+            std::to_string(m_armorEnhanceLevel * 15)
+        }),
+        SKYBLUE, 2.6f);
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
 int EconomyManager::GetEquipmentAtkBonus() const {
-    int total = 0;
+    int total = m_weaponEnhanceLevel * 4;
     const auto& data = GameManager::Get().Data();
     if (!m_equippedWeaponId.empty()) {
         if (const auto* w = data.GetItemSpec(m_equippedWeaponId)) total += w->atkBonus;
@@ -158,7 +207,7 @@ int EconomyManager::GetEquipmentAtkBonus() const {
 }
 
 int EconomyManager::GetEquipmentDefBonus() const {
-    int total = 0;
+    int total = m_armorEnhanceLevel * 2;
     const auto& data = GameManager::Get().Data();
     if (!m_equippedWeaponId.empty()) {
         if (const auto* w = data.GetItemSpec(m_equippedWeaponId)) total += w->defBonus;
@@ -170,7 +219,7 @@ int EconomyManager::GetEquipmentDefBonus() const {
 }
 
 int EconomyManager::GetEquipmentHpBonus() const {
-    int total = 0;
+    int total = m_armorEnhanceLevel * 15;
     const auto& data = GameManager::Get().Data();
     if (!m_equippedWeaponId.empty()) {
         if (const auto* w = data.GetItemSpec(m_equippedWeaponId)) total += w->hpBonus;
@@ -207,6 +256,8 @@ nlohmann::json EconomyManager::Serialize() const {
     j["gold"] = m_gold;
     j["equipped_weapon_id"] = m_equippedWeaponId;
     j["equipped_armor_id"] = m_equippedArmorId;
+    j["weapon_enhance_level"] = m_weaponEnhanceLevel;
+    j["armor_enhance_level"] = m_armorEnhanceLevel;
     nlohmann::json inv = nlohmann::json::array();
     for (const auto& slot : m_inventory) {
         inv.push_back({{"item_id", slot.itemId}, {"count", slot.count}});
@@ -221,6 +272,8 @@ void EconomyManager::Deserialize(const nlohmann::json& j) {
     m_inventory.clear();
     m_equippedWeaponId.clear();
     m_equippedArmorId.clear();
+    m_weaponEnhanceLevel = std::clamp(j.value("weapon_enhance_level", 0), 0, kMaxEnhanceLevel);
+    m_armorEnhanceLevel = std::clamp(j.value("armor_enhance_level", 0), 0, kMaxEnhanceLevel);
 
     if (j.contains("inventory") && j["inventory"].is_array()) {
         for (const auto& entry : j["inventory"]) {

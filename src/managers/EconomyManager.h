@@ -32,6 +32,15 @@ public:
     const std::string& GetEquippedWeaponId() const { return m_equippedWeaponId; }
     const std::string& GetEquippedArmorId() const { return m_equippedArmorId; }
 
+    // Blacksmith equipment enhancement (+0 .. +5, persisted in save)
+    static constexpr int kMaxEnhanceLevel = 5;
+    int GetWeaponEnhanceLevel() const { return m_weaponEnhanceLevel; }
+    int GetArmorEnhanceLevel() const { return m_armorEnhanceLevel; }
+    int GetWeaponEnhanceCost() const { return 80 + m_weaponEnhanceLevel * 60; }
+    int GetArmorEnhanceCost() const { return 80 + m_armorEnhanceLevel * 60; }
+    bool EnhanceWeapon();
+    bool EnhanceArmor();
+
     int GetEquipmentAtkBonus() const;
     int GetEquipmentDefBonus() const;
     int GetEquipmentHpBonus() const;
@@ -46,4 +55,6 @@ private:
     std::vector<InventorySlot> m_inventory;
     std::string m_equippedWeaponId;
     std::string m_equippedArmorId;
+    int m_weaponEnhanceLevel = 0;
+    int m_armorEnhanceLevel = 0;
 };

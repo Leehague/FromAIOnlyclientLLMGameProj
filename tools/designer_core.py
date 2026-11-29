@@ -1120,13 +1120,27 @@ class DesignerCore:
             for sid in n.get("shop_items", []):
                 if sid not in items:
                     issues.append(f"[npcs.json] NPC '{n['id']}' sells unknown item '{sid}'")
+        tile_specials = {t.get("special", "none") for t in tiles}
         for q in quests:
             if q.get("giver_npc_id") not in npcs:
                 issues.append(f"[quests.json] Quest '{q['id']}' unknown giver_npc_id '{q.get('giver_npc_id')}'")
             for obj in q.get("objectives", []):
+                otype = obj.get("type", "kill")
                 tid = obj.get("target_id")
-                if tid not in monsters and tid not in bosses:
-                    issues.append(f"[quests.json] Quest '{q['id']}' unknown target_id '{tid}'")
+                if otype == "kill":
+                    if tid not in monsters and tid not in bosses:
+                        issues.append(f"[quests.json] Quest '{q['id']}' unknown kill target_id '{tid}'")
+                elif otype == "talk":
+                    if tid not in npcs:
+                        issues.append(f"[quests.json] Quest '{q['id']}' unknown talk npc target_id '{tid}'")
+                elif otype == "deliver":
+                    if tid not in items:
+                        issues.append(f"[quests.json] Quest '{q['id']}' unknown deliver item target_id '{tid}'")
+                elif otype == "gather":
+                    if tid not in tile_specials:
+                        issues.append(f"[quests.json] Quest '{q['id']}' unknown gather tile special '{tid}'")
+                else:
+                    issues.append(f"[quests.json] Quest '{q['id']}' unknown objective type '{otype}'")
             if q.get("reward_item_id") and q["reward_item_id"] not in items:
                 issues.append(f"[quests.json] Quest '{q['id']}' unknown reward_item_id '{q['reward_item_id']}'")
 

@@ -152,6 +152,106 @@ bool EntityManager::AllocateStatPoint(PrimaryStat stat) {
     return true;
 }
 
+int EntityManager::GetInvestedStatPoints() const {
+    const auto& spec = GameManager::Get().Data().GetPlayerSpec();
+    return std::max(0, m_player.baseStr - spec.baseStr) +
+           std::max(0, m_player.baseAgi - spec.baseAgi) +
+           std::max(0, m_player.baseInt - spec.baseInt) +
+           std::max(0, m_player.baseLuk - spec.baseLuk);
+}
+
+bool EntityManager::ResetAllocatedStats(int goldCost) {
+    const auto& data = GameManager::Get().Data();
+    const auto& spec = data.GetPlayerSpec();
+    int invested = GetInvestedStatPoints();
+    if (invested <= 0) {
+        GameManager::Get().AddToast(data.GetText("toast.dosa_reset_none"), ORANGE, 2.2f);
+        return false;
+    }
+    if (goldCost > 0 && !GameManager::Get().Economy().SpendGold(goldCost)) {
+        GameManager::Get().AddToast(data.FormatText("toast.gold_insufficient", {std::to_string(goldCost)}), RED, 2.0f);
+        return false;
+    }
+    m_player.baseStr = spec.baseStr;
+    m_player.baseAgi = spec.baseAgi;
+    m_player.baseInt = spec.baseInt;
+    m_player.baseLuk = spec.baseLuk;
+    m_player.statPoints += invested;
+    RecalculatePlayerStats();
+    GameManager::Get().AddToast(
+        data.FormatText("toast.dosa_reset_ok", {std::to_string(invested)}), SKYBLUE, 3.0f);
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
+bool EntityManager::ApplyInnkeeperMeal(int tier) {
+    const auto& data = GameManager::Get().Data();
+    int cost = (tier >= 2) ? 70 : 40;
+    if (!GameManager::Get().Economy().SpendGold(cost)) {
+        GameManager::Get().AddToast(data.FormatText("toast.gold_insufficient", {std::to_string(cost)}), RED, 2.0f);
+        return false;
+    }
+    m_player.hp = m_player.maxHp;
+    m_player.mp = static_cast<float>(m_player.maxMp);
+    m_player.energy = static_cast<float>(m_player.maxEnergy);
+    if (tier >= 2) {
+        m_player.status.atkBuffMult = std::max(m_player.status.atkBuffMult, 1.25f);
+        m_player.status.speedBuffMult = std::max(m_player.status.speedBuffMult, 1.15f);
+        m_player.status.buffTimer = std::max(m_player.status.buffTimer, 120.0f);
+        m_player.status.shieldHp = std::max(m_player.status.shieldHp, 60);
+        m_player.status.shieldMaxHp = std::max(m_player.status.shieldMaxHp, 60);
+        m_player.status.shieldTimer = std::max(m_player.status.shieldTimer, 120.0f);
+        GameManager::Get().AddToast(data.GetText("toast.inn_meal2_ok"), GOLD, 3.0f);
+    } else {
+        m_player.status.atkBuffMult = std::max(m_player.status.atkBuffMult, 1.15f);
+        m_player.status.speedBuffMult = std::max(m_player.status.speedBuffMult, 1.10f);
+        m_player.status.buffTimer = std::max(m_player.status.buffTimer, 90.0f);
+        GameManager::Get().AddToast(data.GetText("toast.inn_meal1_ok"), LIME, 2.8f);
+    }
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
+bool EntityManager::ApplyDosaBlessing(int goldCost) {
+    const auto& data = GameManager::Get().Data();
+    if (goldCost > 0 && !GameManager::Get().Economy().SpendGold(goldCost)) {
+        GameManager::Get().AddToast(data.FormatText("toast.gold_insufficient", {std::to_string(goldCost)}), RED, 2.0f);
+        return false;
+    }
+    m_player.mp = static_cast<float>(m_player.maxMp);
+    m_player.energy = static_cast<float>(m_player.maxEnergy);
+    m_player.status.shieldHp = std::max(m_player.status.shieldHp, 60);
+    m_player.status.shieldMaxHp = std::max(m_player.status.shieldMaxHp, 60);
+    m_player.status.shieldTimer = std::max(m_player.status.shieldTimer, 120.0f);
+    GameManager::Get().AddToast(data.GetText("toast.dosa_blessing_ok"), SKYBLUE, 2.8f);
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
+bool EntityManager::TryGatherNearHerb() {
+    auto& mapMgr = GameManager::Get().Map();
+    const auto& data = GameManager::Get().Data();
+    int tx = 0, ty = 0;
+    if (!mapMgr.FindNearestSpecialTile(m_player.pos, "herb", 1.35f, tx, ty)) {
+        return false;
+    }
+    int key = ty * 1000 + tx;
+    auto it = m_gatherCooldowns.find(key);
+    if (it != m_gatherCooldowns.end() && it->second > 0.0f) {
+        GameManager::Get().AddToast(data.GetText("toast.herb_cooldown"), ORANGE, 1.8f);
+        return false;
+    }
+    m_gatherCooldowns[key] = 8.0f;
+    Vector2 tileCenter = mapMgr.TileToWorldCenter(tx, ty);
+    GameManager::Get().Combat().SpawnFloatingText(
+        Vector2{tileCenter.x, tileCenter.y - 14.0f}, data.GetText("combat.herb_gather_float"), LIME, 16.0f);
+    GameManager::Get().Quests().NotifyGathered("herb");
+    // Bonus small HP/MP recovery from fresh mountain herb fragrance
+    m_player.hp = std::min(m_player.maxHp, m_player.hp + 8);
+    m_player.mp = std::min(static_cast<float>(m_player.maxMp), m_player.mp + 10.0f);
+    return true;
+}
+
 void EntityManager::GrantStatPoints(int points, bool showToast) {
     if (points <= 0) return;
     m_player.statPoints += points;
@@ -251,6 +351,7 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
     m_player.pos = mapMgr.TileToWorldCenter(spawnTileX, spawnTileY);
     m_player.warpCooldownTimer = 0.65f;
     m_player.dashTimer = 0.0f;
+    m_gatherCooldowns.clear();
 
     // Populate NPCs for this map
     m_npcs.clear();
@@ -351,6 +452,13 @@ void EntityManager::UpdatePlayer(float dt) {
     if (m_player.dashCooldownTimer > 0.0f) m_player.dashCooldownTimer -= dt;
     if (m_player.warpCooldownTimer > 0.0f) m_player.warpCooldownTimer -= dt;
 
+    // Tick herb gather tile cooldowns
+    for (auto it = m_gatherCooldowns.begin(); it != m_gatherCooldowns.end();) {
+        it->second -= dt;
+        if (it->second <= 0.0f) it = m_gatherCooldowns.erase(it);
+        else ++it;
+    }
+
     // Passive MP & Energy regeneration (INT scales MP regen) + status effect timers
     m_player.mp = std::min(static_cast<float>(m_player.maxMp), m_player.mp + m_player.mpRegenPerSec * dt);
     m_player.energy = std::min(static_cast<float>(m_player.maxEnergy), m_player.energy + spec.energyRegenPerSec * dt);
@@ -367,10 +475,13 @@ void EntityManager::UpdatePlayer(float dt) {
         if (input.IsActionPressed(InputAction::Potion2)) GameManager::Get().Economy().UseOrEquipItem("potion_hi");
     }
 
-    // Interact with NPC
+    // Interact with NPC or gather nearby herb tile
     if (!uiBlocking && !stunned && input.IsActionPressed(InputAction::Interact)) {
         if (const NpcSpec* npc = FindNearestInteractableNpc(54.0f)) {
             ui.InteractWithNpc(*npc);
+            return;
+        }
+        if (TryGatherNearHerb()) {
             return;
         }
     }
@@ -756,6 +867,21 @@ void EntityManager::RenderPlayer() const {
     }
 
     DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, tint);
+
+    // Show herb gather prompt when standing on/near an available herb patch with active gather quest
+    if (GameManager::Get().Quests().HasActiveGatherObjective("herb") && !FindNearestInteractableNpc(54.0f)) {
+        int htx = 0, hty = 0;
+        if (GameManager::Get().Map().FindNearestSpecialTile(m_player.pos, "herb", 1.35f, htx, hty)) {
+            int key = hty * 1000 + htx;
+            if (m_gatherCooldowns.find(key) == m_gatherCooldowns.end()) {
+                const std::string& hint = GameManager::Get().Data().GetText("world.hint_gather_herb");
+                float hw = res.MeasureTextKR(hint, 10.0f);
+                DrawRectangleRounded(Rectangle{m_player.pos.x - hw * 0.5f - 4.0f, m_player.pos.y - 42.0f, hw + 8.0f, 14.0f},
+                                     0.3f, 4, Color{12, 24, 16, 210});
+                res.DrawTextKR(hint, m_player.pos.x - hw * 0.5f, m_player.pos.y - 40.0f, 10.0f, LIME);
+            }
+        }
+    }
 }
 
 void EntityManager::RenderNpc(const NpcEntity& npc) const {
@@ -777,13 +903,13 @@ void EntityManager::RenderNpc(const NpcEntity& npc) const {
     float nameW = res.MeasureTextKR(spec->name, 10.0f);
     res.DrawTextKR(spec->name, npc.pos.x - nameW * 0.5f, npc.pos.y - 34.0f, 10.0f, Color{255, 240, 180, 255});
 
-    // Quest badge above Quest NPC
-    if (spec->role == "quest") {
-        if (quests.NpcHasReadyTurnIn(spec->id)) {
-            res.DrawTextKR("?", npc.pos.x - 4.0f, npc.pos.y - 50.0f, 16.0f, GOLD);
-        } else if (quests.NpcHasAvailableOffer(spec->id)) {
-            res.DrawTextKR("!", npc.pos.x - 3.0f, npc.pos.y - 50.0f, 16.0f, YELLOW);
-        }
+    // Quest badge above ANY NPC who has turn-in, available offer, or active talk objective
+    if (quests.NpcHasReadyTurnIn(spec->id)) {
+        res.DrawTextKR("?", npc.pos.x - 4.0f, npc.pos.y - 50.0f, 16.0f, GOLD);
+    } else if (quests.NpcHasAvailableOffer(spec->id)) {
+        res.DrawTextKR("!", npc.pos.x - 3.0f, npc.pos.y - 50.0f, 16.0f, YELLOW);
+    } else if (quests.NpcIsActiveTalkTarget(spec->id)) {
+        res.DrawTextKR("★", npc.pos.x - 6.0f, npc.pos.y - 50.0f, 14.0f, SKYBLUE);
     }
 
     // Proximity interact hint
@@ -793,6 +919,9 @@ void EntityManager::RenderNpc(const NpcEntity& npc) const {
         std::string hintKey = "npc.hint_talk";
         if (spec->role == "shop") hintKey = "npc.hint_shop";
         else if (spec->role == "healer") hintKey = "npc.hint_heal";
+        else if (spec->role == "blacksmith") hintKey = "npc.hint_blacksmith";
+        else if (spec->role == "innkeeper") hintKey = "npc.hint_innkeeper";
+        else if (spec->role == "dosa") hintKey = "npc.hint_dosa";
         const std::string& hint = data.GetText(hintKey);
         float hw = res.MeasureTextKR(hint, 10.0f);
         DrawRectangleRounded(Rectangle{npc.pos.x - hw * 0.5f - 4, npc.pos.y + 12, hw + 8, 14}, 0.3f, 4, Color{10, 12, 20, 200});

@@ -334,7 +334,7 @@ struct BossSpec {
 struct NpcSpec {
     std::string id;
     std::string name;
-    std::string role; // "quest", "shop", "healer"
+    std::string role; // "quest", "shop", "healer", "blacksmith", "innkeeper", "dosa"
     std::string mapId;
     int tileX = 0;
     int tileY = 0;
@@ -346,6 +346,7 @@ struct NpcSpec {
 };
 
 struct QuestObjectiveSpec {
+    std::string type = "kill"; // "kill", "talk", "gather", "deliver"
     std::string targetId;
     std::string targetName;
     int requiredCount = 1;

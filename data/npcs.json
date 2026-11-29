@@ -69,7 +69,7 @@
     {
       "id": "npc_dosa",
       "name": "청운 도사",
-      "role": "quest",
+      "role": "dosa",
       "map_id": "town",
       "tile": [
         6,
@@ -78,12 +78,12 @@
       "art_id": 403,
       "frame_size": 40,
       "frames": 4,
-      "greeting": "산중의 요기가 깊어지고 있네. 도술을 갈고닦아 호랑이와 방망이 도깨비를 다스려 주게."
+      "greeting": "기혈 재정립(스탯 초기화)과 도술 가호, 산중 의뢰까지 모두 도와주겠네."
     },
     {
       "id": "npc_blacksmith",
       "name": "대장장이 쇠돌이",
-      "role": "shop",
+      "role": "blacksmith",
       "map_id": "town",
       "tile": [
         6,
@@ -92,7 +92,7 @@
       "art_id": 402,
       "frame_size": 40,
       "frames": 4,
-      "greeting": "태백산 무쇠로 두드려 만든 환도와 사인참사검, 두정갑을 구경해 보시게!",
+      "greeting": "태백산 무쇠로 장비 연마(강화)도 해주고, 환도·사인참사검·두정갑도 팔고 있네!",
       "shop_items": [
         "sword_iron",
         "sword_steel",
@@ -118,7 +118,7 @@
     {
       "id": "npc_innkeeper",
       "name": "주모 월향",
-      "role": "quest",
+      "role": "innkeeper",
       "map_id": "town",
       "tile": [
         21,
@@ -127,7 +127,7 @@
       "art_id": 402,
       "frame_size": 40,
       "frames": 4,
-      "greeting": "어머나 검객 나리! 마을 뒷산 약초밭에 산꿩이 날뛰어 쑥떡 재료를 못 캐고 있어요!"
+      "greeting": "따끈한 산채 국밥과 도깨비 쑥떡 약주로 기운을 북돋우고 가세요! 마을 의뢰도 있답니다."
     }
   ]
 }

@@ -48,6 +48,7 @@ size_t UIManager::CountUtf8Chars(const std::string& s) {
 void UIManager::CloseAllPanels() {
     m_dialogueOpen = false;
     m_shopOpen = false;
+    m_serviceOpen = false;
     m_inventoryOpen = false;
     m_questLogOpen = false;
     m_skillBookOpen = false;
@@ -68,7 +69,7 @@ void UIManager::CloseExitDialog() {
 }
 
 bool UIManager::IsBlockingGameplayInput() const {
-    return m_dialogueOpen || m_shopOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_settingsOpen || m_exitDialogOpen;
+    return m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_settingsOpen || m_exitDialogOpen;
 }
 
 void UIManager::PushToast(const std::string& text, Color color, float duration) {
@@ -78,32 +79,10 @@ void UIManager::PushToast(const std::string& text, Color color, float duration) 
     }
 }
 
-void UIManager::InteractWithNpc(const NpcSpec& npc) {
-    CloseAllPanels();
+void UIManager::OpenQuestDialogueForNpc(const NpcSpec& npc) {
     const auto& data = GameManager::Get().Data();
-
-    if (npc.role == "healer") {
-        auto& player = GameManager::Get().Entities().GetPlayerMutable();
-        player.hp = player.maxHp;
-        player.mp = static_cast<float>(player.maxMp);
-        player.energy = static_cast<float>(player.maxEnergy);
-        m_dialogueOpen = true;
-        m_dialogueNpcName = npc.name;
-        m_dialogueText = npc.greeting;
-        m_dialogueQuestId.clear();
-        m_dialogueQuestAction = 0;
-        PushToast(data.FormatText("toast.healer_blessing", {npc.name}), LIME, 2.4f);
-        GameManager::Get().Save().TriggerAutoSave();
-        return;
-    }
-
-    if (npc.role == "shop") {
-        m_shopOpen = true;
-        m_activeShopNpcId = npc.id;
-        return;
-    }
-
-    // Quest NPC dialogue flow
+    m_serviceOpen = false;
+    m_shopOpen = false;
     m_dialogueOpen = true;
     m_dialogueNpcName = npc.name;
     m_dialogueQuestId.clear();
@@ -134,6 +113,50 @@ void UIManager::InteractWithNpc(const NpcSpec& npc) {
         m_dialogueText = data.FormatText("npc.quest_ready_fmt", {qSpec->title, qSpec->dialogueComplete});
         m_dialogueQuestAction = 2;
     }
+}
+
+void UIManager::InteractWithNpc(const NpcSpec& npc) {
+    CloseAllPanels();
+    const auto& data = GameManager::Get().Data();
+    auto& quests = GameManager::Get().Quests();
+
+    // Advance any active non-combat "talk" objectives targeting this NPC
+    quests.NotifyNpcTalked(npc.id);
+
+    if (npc.role == "healer") {
+        auto& player = GameManager::Get().Entities().GetPlayerMutable();
+        player.hp = player.maxHp;
+        player.mp = static_cast<float>(player.maxMp);
+        player.energy = static_cast<float>(player.maxEnergy);
+        PushToast(data.FormatText("toast.healer_blessing", {npc.name}), LIME, 2.4f);
+        GameManager::Get().Save().TriggerAutoSave();
+
+        if (!quests.FindRelevantQuestForNpc(npc.id).empty()) {
+            OpenQuestDialogueForNpc(npc);
+        } else {
+            m_dialogueOpen = true;
+            m_dialogueNpcName = npc.name;
+            m_dialogueText = npc.greeting;
+            m_dialogueQuestId.clear();
+            m_dialogueQuestAction = 0;
+        }
+        return;
+    }
+
+    if (npc.role == "shop") {
+        m_shopOpen = true;
+        m_activeShopNpcId = npc.id;
+        return;
+    }
+
+    if (npc.role == "blacksmith" || npc.role == "innkeeper" || npc.role == "dosa") {
+        m_serviceOpen = true;
+        m_activeServiceNpcId = npc.id;
+        return;
+    }
+
+    // Quest NPC dialogue flow
+    OpenQuestDialogueForNpc(npc);
 }
 
 void UIManager::UpdateLobbyNameInput(float dt) {
@@ -213,7 +236,7 @@ void UIManager::Update(float dt) {
     if (gm.GetScreen() != GameScreen::Playing) return;
 
     if (IsKeyPressed(KEY_ESCAPE)) {
-        if (m_dialogueOpen || m_shopOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_settingsOpen) {
+        if (m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_settingsOpen) {
             CloseAllPanels();
         } else {
             OpenExitDialog();
@@ -221,7 +244,7 @@ void UIManager::Update(float dt) {
         return;
     }
 
-    if (!m_dialogueOpen && !m_shopOpen) {
+    if (!m_dialogueOpen && !m_shopOpen && !m_serviceOpen) {
         if (input.IsActionPressed(InputAction::Inventory)) {
             m_inventoryOpen = !m_inventoryOpen;
             if (m_inventoryOpen) { m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_settingsOpen = false; }
@@ -616,6 +639,7 @@ void UIManager::RenderMinimap() const {
             else if (tid == 6 || tid == 7 || tid == 8 || tid == 9) c = Color{35, 38, 46, 255};
             else if (tid == 10) c = Color{45, 120, 175, 255};
             else if (tid == 11) c = Color{215, 75, 25, 255};
+            else if (tid == 12) c = Color{110, 185, 82, 255};
             else if (tid == 13) c = Color{80, 195, 235, 255};
             else if (tid == 14) c = Color{70, 200, 255, 255};
             else if (tid == 15) c = Color{255, 50, 55, 255};
@@ -894,6 +918,152 @@ void UIManager::RenderShopPanel() {
     }
 }
 
+void UIManager::RenderNpcServicePanel() {
+    if (!m_serviceOpen) return;
+    auto& gm = GameManager::Get();
+    const auto& res = gm.Resources();
+    const auto& data = gm.Data();
+    auto& eco = gm.Economy();
+    auto& ent = gm.Entities();
+    auto& quests = gm.Quests();
+    const NpcSpec* npc = data.GetNpcSpec(m_activeServiceNpcId);
+    if (!npc) return;
+
+    const HudWidgetSpec* spec = data.GetHudWidget("shop_panel");
+    Rectangle panel = WidgetRect(spec, Rectangle{310.0f, 120.0f, 660.0f, 460.0f});
+    panel.height = std::min(panel.height, 440.0f);
+    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 246};
+    Color border = spec ? spec->borderColor : GOLD;
+    Color accent = spec ? spec->accentColor : GOLD;
+
+    DrawRectangleRounded(panel, 0.08f, 8, bg);
+    DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
+
+    std::string roleTitleKey = "npc.service_title_blacksmith";
+    if (npc->role == "innkeeper") roleTitleKey = "npc.service_title_innkeeper";
+    else if (npc->role == "dosa") roleTitleKey = "npc.service_title_dosa";
+
+    res.DrawTextKR(data.FormatText(roleTitleKey, {npc->name, std::to_string(eco.GetGold())}),
+                   panel.x + 22, panel.y + 16, 20.0f, accent);
+    res.DrawTextKR(npc->greeting, panel.x + 22, panel.y + 46, 14.0f, LIGHTGRAY);
+
+    float y = panel.y + 82.0f;
+    auto drawServiceCard = [&](const std::string& title, const std::string& desc,
+                               const std::string& btnText, bool enabled, Color btnBg, Color btnHv) -> bool {
+        Rectangle card{panel.x + 20, y, panel.width - 40, 72};
+        DrawRectangleRounded(card, 0.14f, 4, Color{25, 28, 42, 255});
+        DrawRectangleRoundedLinesEx(card, 0.14f, 4, 1.0f, Color{95, 102, 126, 200});
+        res.DrawTextKR(title, card.x + 14, card.y + 10, 16.5f, WHITE);
+        res.DrawTextKR(desc, card.x + 14, card.y + 38, 13.0f, Color{190, 202, 222, 255});
+        Rectangle btnR{card.x + card.width - 148, card.y + 18, 134, 36};
+        bool clicked = false;
+        if (enabled) {
+            clicked = DrawButton(btnR, btnText, btnBg, btnHv);
+        } else {
+            DrawRectangleRounded(btnR, 0.2f, 4, Color{52, 56, 68, 210});
+            float tw = res.MeasureTextKR(btnText, 14.5f);
+            res.DrawTextKR(btnText, btnR.x + (btnR.width - tw) * 0.5f, btnR.y + 10.0f, 14.5f, GRAY);
+        }
+        y += 82.0f;
+        return clicked;
+    };
+
+    if (npc->role == "blacksmith") {
+        int wLv = eco.GetWeaponEnhanceLevel();
+        int aLv = eco.GetArmorEnhanceLevel();
+        int wCost = eco.GetWeaponEnhanceCost();
+        int aCost = eco.GetArmorEnhanceCost();
+        bool wMax = (wLv >= EconomyManager::kMaxEnhanceLevel);
+        bool aMax = (aLv >= EconomyManager::kMaxEnhanceLevel);
+
+        if (drawServiceCard(
+                data.FormatText("npc.bs_weapon_title", {std::to_string(wLv), std::to_string(EconomyManager::kMaxEnhanceLevel)}),
+                data.FormatText("npc.bs_weapon_desc", {std::to_string(wLv * 4)}),
+                wMax ? data.GetText("npc.bs_btn_max") : data.FormatText("npc.bs_btn_enhance_fmt", {std::to_string(wCost)}),
+                !wMax, Color{150, 82, 34, 255}, Color{192, 108, 46, 255})) {
+            eco.EnhanceWeapon();
+        }
+        if (drawServiceCard(
+                data.FormatText("npc.bs_armor_title", {std::to_string(aLv), std::to_string(EconomyManager::kMaxEnhanceLevel)}),
+                data.FormatText("npc.bs_armor_desc", {std::to_string(aLv * 2), std::to_string(aLv * 15)}),
+                aMax ? data.GetText("npc.bs_btn_max") : data.FormatText("npc.bs_btn_enhance_fmt", {std::to_string(aCost)}),
+                !aMax, Color{48, 102, 148, 255}, Color{68, 134, 192, 255})) {
+            eco.EnhanceArmor();
+        }
+        if (!npc->shopItems.empty()) {
+            if (drawServiceCard(
+                    data.GetText("npc.bs_shop_title"),
+                    data.GetText("npc.bs_shop_desc"),
+                    data.GetText("npc.bs_btn_shop"),
+                    true, Color{48, 118, 68, 255}, Color{68, 152, 92, 255})) {
+                m_serviceOpen = false;
+                m_shopOpen = true;
+                m_activeShopNpcId = npc->id;
+                return;
+            }
+        }
+    } else if (npc->role == "innkeeper") {
+        if (drawServiceCard(
+                data.GetText("npc.inn_meal1_title"),
+                data.GetText("npc.inn_meal1_desc"),
+                data.FormatText("npc.service_cost_fmt", {"40"}),
+                true, Color{48, 118, 68, 255}, Color{68, 152, 92, 255})) {
+            ent.ApplyInnkeeperMeal(1);
+        }
+        if (drawServiceCard(
+                data.GetText("npc.inn_meal2_title"),
+                data.GetText("npc.inn_meal2_desc"),
+                data.FormatText("npc.service_cost_fmt", {"70"}),
+                true, Color{158, 108, 32, 255}, Color{198, 138, 46, 255})) {
+            ent.ApplyInnkeeperMeal(2);
+        }
+    } else if (npc->role == "dosa") {
+        int invested = ent.GetInvestedStatPoints();
+        if (drawServiceCard(
+                data.FormatText("npc.dosa_reset_title", {std::to_string(invested)}),
+                data.GetText("npc.dosa_reset_desc"),
+                data.FormatText("npc.service_cost_fmt", {"100"}),
+                invested > 0, Color{140, 62, 54, 255}, Color{178, 82, 72, 255})) {
+            ent.ResetAllocatedStats(100);
+        }
+        if (drawServiceCard(
+                data.GetText("npc.dosa_blessing_title"),
+                data.GetText("npc.dosa_blessing_desc"),
+                data.FormatText("npc.service_cost_fmt", {"50"}),
+                true, Color{46, 98, 152, 255}, Color{68, 134, 198, 255})) {
+            ent.ApplyDosaBlessing(50);
+        }
+    }
+
+    // Optional Quest switch button if this specialized NPC also gives quests
+    std::string qid = quests.FindRelevantQuestForNpc(npc->id);
+    if (!qid.empty()) {
+        QuestStatus qst = quests.GetQuestStatus(qid);
+        std::string qBtnKey = "npc.service_btn_quest_active";
+        Color qBg{55, 88, 132, 255};
+        Color qHv{76, 118, 175, 255};
+        if (qst == QuestStatus::ReadyToTurnIn) {
+            qBtnKey = "npc.service_btn_quest_ready";
+            qBg = Color{168, 120, 30, 255};
+            qHv = Color{208, 154, 46, 255};
+        } else if (qst == QuestStatus::NotStarted) {
+            qBtnKey = "npc.service_btn_quest_offer";
+            qBg = Color{44, 118, 66, 255};
+            qHv = Color{62, 152, 88, 255};
+        }
+        if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 46, 210, 34},
+                       data.GetText(qBtnKey), qBg, qHv)) {
+            OpenQuestDialogueForNpc(*npc);
+            return;
+        }
+    }
+
+    if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 46, 110, 34},
+                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+        m_serviceOpen = false;
+    }
+}
+
 void UIManager::RenderInventoryPanel() {
     if (!m_inventoryOpen) return;
     auto& gm = GameManager::Get();
@@ -914,8 +1084,10 @@ void UIManager::RenderInventoryPanel() {
 
     std::string eqW = eco.GetEquippedWeaponId().empty() ? data.GetText("ui.inv_none")
                       : data.GetItemSpec(eco.GetEquippedWeaponId())->name;
+    if (eco.GetWeaponEnhanceLevel() > 0) eqW += " (+" + std::to_string(eco.GetWeaponEnhanceLevel()) + ")";
     std::string eqA = eco.GetEquippedArmorId().empty() ? data.GetText("ui.inv_none")
                       : data.GetItemSpec(eco.GetEquippedArmorId())->name;
+    if (eco.GetArmorEnhanceLevel() > 0) eqA += " (+" + std::to_string(eco.GetArmorEnhanceLevel()) + ")";
     res.DrawTextKR(data.FormatText("ui.inv_equip_status_fmt", {eqW, eqA}),
                    panel.x + 22, panel.y + 46, 15.0f, GOLD);
 
@@ -977,8 +1149,18 @@ void UIManager::RenderQuestLogPanel() {
 
     res.DrawTextKR(data.GetText("ui.quest_log_title"), panel.x + 22, panel.y + 16, 20.0f, accent);
 
+    const auto& allProgress = quests.GetAllProgress();
+    const int kPerPage = 3;
+    int maxScroll = std::max(0, static_cast<int>(allProgress.size()) - kPerPage);
+    float wheel = GetMouseWheelMove();
+    if (!m_exitDialogOpen && wheel != 0.0f) {
+        m_questLogScroll -= (wheel > 0.0f) ? 1 : -1;
+    }
+    m_questLogScroll = std::clamp(m_questLogScroll, 0, maxScroll);
+
     float y = panel.y + 56.0f;
-    for (const auto& qp : quests.GetAllProgress()) {
+    for (int idx = m_questLogScroll; idx < static_cast<int>(allProgress.size()) && idx < m_questLogScroll + kPerPage; ++idx) {
+        const auto& qp = allProgress[static_cast<size_t>(idx)];
         const QuestSpec* qs = data.GetQuestSpec(qp.questId);
         if (!qs) continue;
 
@@ -1011,8 +1193,22 @@ void UIManager::RenderQuestLogPanel() {
             });
         }
         res.DrawTextKR(rewardLine, card.x + 14, card.y + 64, 12.0f, accent);
-        y += 92.0f;
-        if (y > panel.y + panel.height - 62.0f) break;
+        y += 94.0f;
+    }
+
+    if (maxScroll > 0) {
+        std::string pageInfo = std::to_string(m_questLogScroll + 1) + "-" +
+                               std::to_string(std::min(static_cast<int>(allProgress.size()), m_questLogScroll + kPerPage)) +
+                               " / " + std::to_string(allProgress.size());
+        res.DrawTextKR(pageInfo, panel.x + 178, panel.y + panel.height - 36, 14.0f, LIGHTGRAY);
+        if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 70, 32},
+                       "▲", Color{48, 56, 76, 255}, Color{68, 82, 112, 255})) {
+            m_questLogScroll = std::max(0, m_questLogScroll - 1);
+        }
+        if (DrawButton(Rectangle{panel.x + 98, panel.y + panel.height - 44, 70, 32},
+                       "▼", Color{48, 56, 76, 255}, Color{68, 82, 112, 255})) {
+            m_questLogScroll = std::min(maxScroll, m_questLogScroll + 1);
+        }
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 44, 110, 32},
@@ -1547,6 +1743,7 @@ void UIManager::Render() {
 
     RenderDialoguePanel();
     RenderShopPanel();
+    RenderNpcServicePanel();
     RenderInventoryPanel();
     RenderQuestLogPanel();
     RenderSkillPanel();

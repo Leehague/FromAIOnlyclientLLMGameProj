@@ -112,11 +112,11 @@
     {
       "id": 12,
       "key": "flower_grass",
-      "name": "꽃밭 초원",
+      "name": "약초 꽃밭",
       "art_id": 13,
       "walkable": true,
-      "special": "none",
-      "concept": "야생화가 흩뿌려진 초원"
+      "special": "herb",
+      "concept": "산약초와 야생화가 흩뿌려진 채집 가능 초원"
     },
     {
       "id": 13,

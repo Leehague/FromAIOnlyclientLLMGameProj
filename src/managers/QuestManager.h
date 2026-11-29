@@ -25,16 +25,22 @@ public:
     std::string FindRelevantQuestForNpc(const std::string& npcId) const;
     bool NpcHasReadyTurnIn(const std::string& npcId) const;
     bool NpcHasAvailableOffer(const std::string& npcId) const;
+    bool NpcIsActiveTalkTarget(const std::string& npcId) const;
+    bool HasActiveGatherObjective(const std::string& gatherKey) const;
 
     bool AcceptQuest(const std::string& questId);
     bool CompleteQuest(const std::string& questId);
     void NotifyTargetKilled(const std::string& targetId);
+    void NotifyNpcTalked(const std::string& npcId);
+    void NotifyGathered(const std::string& gatherKey);
+    void SyncItemObjectives();
 
     // Memento / Snapshot serialization (ID-keyed for forward compatibility)
     nlohmann::json Serialize() const;
     void Deserialize(const nlohmann::json& j);
 
 private:
+    void NotifyObjectiveProgress(const std::string& objType, const std::string& targetId, int delta = 1);
     QuestProgress* FindProgressMutable(const std::string& questId);
     std::vector<QuestProgress> m_progress;
 };

@@ -472,6 +472,7 @@ bool DataManager::LoadQuests() {
             spec.giverNpcId = q.value("giver_npc_id", "npc_elder");
             for (const auto& obj : q.at("objectives")) {
                 QuestObjectiveSpec os;
+                os.type = obj.value("type", "kill");
                 os.targetId = obj.at("target_id").get<std::string>();
                 os.targetName = obj.value("target_name", os.targetId);
                 os.requiredCount = obj.value("required_count", 1);

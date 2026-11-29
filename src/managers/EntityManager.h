@@ -21,6 +21,11 @@ public:
     void RecalculatePlayerStats();
     void GainExp(int amount);
     bool AllocateStatPoint(PrimaryStat stat);
+    bool ResetAllocatedStats(int goldCost = 100);
+    int GetInvestedStatPoints() const;
+    bool ApplyInnkeeperMeal(int tier);
+    bool ApplyDosaBlessing(int goldCost = 50);
+    bool TryGatherNearHerb();
     void GrantStatPoints(int points, bool showToast = true);
     void GrantPermanentBonusStats(const std::unordered_map<std::string, float>& bonusStats, bool showToast = true);
     std::string FormatBonusStatsSummary(const std::unordered_map<std::string, float>& bonusStats) const;
@@ -61,4 +66,5 @@ private:
     std::vector<MonsterEntity> m_monsters;
     BossEntity m_boss;
     int m_nextMonsterInstanceId = 1;
+    std::unordered_map<int, float> m_gatherCooldowns;
 };

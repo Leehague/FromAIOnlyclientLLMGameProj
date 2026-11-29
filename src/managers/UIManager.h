@@ -46,6 +46,7 @@ private:
 
     void RenderDialoguePanel();
     void RenderShopPanel();
+    void RenderNpcServicePanel();
     void RenderInventoryPanel();
     void RenderQuestLogPanel();
     void RenderSkillPanel();
@@ -55,12 +56,14 @@ private:
     void RenderGameOverOverlay() const;
     void RenderVictoryOverlay() const;
 
+    void OpenQuestDialogueForNpc(const NpcSpec& npc);
     bool DrawButton(Rectangle rect, const std::string& label, Color bg, Color hoverBg, bool ignoreExitModal = false) const;
     static void PopLastUtf8Char(std::string& s);
     static size_t CountUtf8Chars(const std::string& s);
 
     bool m_dialogueOpen = false;
     bool m_shopOpen = false;
+    bool m_serviceOpen = false;
     bool m_inventoryOpen = false;
     bool m_questLogOpen = false;
     bool m_skillBookOpen = false;
@@ -69,6 +72,7 @@ private:
     bool m_exitDialogOpen = false;
 
     int m_selectedSkillSlot = 0;
+    int m_questLogScroll = 0;
 
     bool m_waitingRebind = false;
     InputAction m_rebindTargetAction = InputAction::MoveUp;
@@ -82,6 +86,7 @@ private:
     std::string m_dialogueQuestId;
     int m_dialogueQuestAction = 0; // 0=none, 1=accept, 2=complete
     std::string m_activeShopNpcId;
+    std::string m_activeServiceNpcId;
 
     std::vector<ToastMessage> m_toasts;
 };
