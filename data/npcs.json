@@ -40,7 +40,7 @@
     },
     {
       "id": "npc_healer",
-      "name": "의원 허준서",
+      "name": "신비의 연못",
       "role": "healer",
       "map_id": "town",
       "tile": [
@@ -50,7 +50,7 @@
       "art_id": 403,
       "frame_size": 40,
       "frames": 4,
-      "greeting": "산중 상처에 특효인 탕약과 침술로 기혈을 온전히 회복해 드렸소! (HP/MP/기력 100% 회복)"
+      "greeting": "맑은 물결이 고요히 일렁인다. 왜인지 곁에 서서 손을 담그기만 해도 지친 몸과 기혈이 온전히 회복될 것만 같은 신비한 연못이다. (HP/MP/기력 100% 회복)"
     },
     {
       "id": "npc_hunter",

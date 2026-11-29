@@ -26,8 +26,8 @@
 103 assets/characters/player_attack.png
 
 # --- Field Monsters (201..299) ---
-201 assets/monsters/slime.png
-202 assets/monsters/goblin.png
+201 assets/monsters/squirrel.png
+202 assets/monsters/fox.png
 203 assets/monsters/skeleton.png
 204 assets/monsters/ember_wraith.png
 205 assets/monsters/pheasant.png
