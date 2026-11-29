@@ -24,6 +24,9 @@ if (-not (Test-Path "build\CMakeCache.txt")) {
 }
 
 & $cmake --build build --config $Config --parallel
+if ($LASTEXITCODE -ne 0) {
+    throw "CMake build failed with exit code $LASTEXITCODE"
+}
 
 $exe = Join-Path (Get-Location) "build\$Config\AshenCrownRPG.exe"
 Write-Host "[Build] Executable ready: $exe" -ForegroundColor Green

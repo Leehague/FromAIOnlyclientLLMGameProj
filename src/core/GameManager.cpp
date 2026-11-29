@@ -77,6 +77,16 @@ void GameManager::ResolveProjectBasePath() {
         fs::path(GetApplicationDirectory()).parent_path().parent_path()
     };
 
+    // Prefer the live source workspace root if running from build/<Config> inside the repo,
+    // so art/data edits made without re-copying build/Release are always reflected immediately.
+    for (const auto& dir : candidates) {
+        if (fs::exists(dir / "CMakeLists.txt") && fs::exists(dir / "data" / "art_mapping.txt")) {
+            m_basePath = dir.string();
+            return;
+        }
+    }
+
+    // Standalone distribution fallback: use data/ and assets/ alongside the executable.
     for (const auto& dir : candidates) {
         if (fs::exists(dir / "data" / "art_mapping.txt")) {
             m_basePath = dir.string();

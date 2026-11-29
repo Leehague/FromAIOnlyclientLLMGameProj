@@ -60,13 +60,17 @@ else()
     target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra)
 endif()
 
-# Copy data and assets alongside the built executable for standalone launching
-add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+# Always mirror data/ and assets/ cleanly alongside the built executable on EVERY build
+# (even when only art/data changed and C++ binary did not re-link; also removes deleted/renamed files)
+add_custom_target(SyncRuntimeAssets ALL
+    COMMAND ${CMAKE_COMMAND} -E remove_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/data"
+    COMMAND ${CMAKE_COMMAND} -E remove_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/data"
         "$<TARGET_FILE_DIR:${PROJECT_NAME}>/data"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets"
-    COMMENT "Syncing data/ and assets/ to executable directory"
+    COMMENT "Clean-syncing data/ and assets/ to executable directory"
 )
+add_dependencies(SyncRuntimeAssets ${PROJECT_NAME})
