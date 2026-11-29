@@ -241,7 +241,7 @@
     {
       "id": "sanctuary_nova",
       "name": "팔괘 천뢰진",
-      "description": "[도술] 전방에 팔괘 마법진을 펼쳐 잠시 후 천둥 벼락 광역 피해와 기절을 내립니다.",
+      "description": "[도술] 전방에 팔괘 진법을 펼쳐 잠시 후 천둥 벼락 광역 피해와 기절을 내립니다.",
       "icon_art_id": 505,
       "cost_type": "mp",
       "cost_amount": 40,
@@ -329,7 +329,7 @@
     {
       "id": "tiger_claw_slash",
       "name": "맹호 연격",
-      "description": "[무술] 호랑이 발톱처럼 전방 부채꼴을 강하게 베어 넉백과 기절을 가합니다.",
+      "description": "[무술] 호랑이 발톱처럼 전방 부채꼴을 강하게 베어 밀쳐냄과 기절을 가합니다.",
       "icon_art_id": 601,
       "cost_type": "energy",
       "cost_amount": 30,

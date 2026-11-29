@@ -24,7 +24,7 @@
       },
       "dialogue_offer": "요즘 산기운이 이상해져 산다람쥐들이 곡간을 습격하고 있소. 산다람쥐 4마리를 진압해 주겠소?",
       "dialogue_progress": "마을 동쪽 다리 너머 뒷산이나 산길 입구에 산다람쥐가 많소.",
-      "dialogue_complete": "훌륭하오! 곡간이 무사해졌소. 보수 골드와 산삼 달임물, 영구 회피·골드 축복을 받으시오."
+      "dialogue_complete": "훌륭하오! 곡간이 무사해졌소. 보수 엽전과 산삼 달임물, 영구 회피·엽전 축복을 받으시오."
     },
     {
       "id": "q2_ruin_patrol",
@@ -86,7 +86,7 @@
     {
       "id": "q4_lava_crypt",
       "title": "화귀 용암동굴 정화",
-      "description": "태백 산길 동쪽 끝 포탈 너머 화귀 용암동굴에서 화귀 4마리를 정화하고 이장에게 보고하세요.",
+      "description": "태백 산길 동쪽 끝 관문 너머 화귀 용암동굴에서 화귀 4마리를 정화하고 이장에게 보고하세요.",
       "prereq_quest_id": "q3_ashen_lord",
       "giver_npc_id": "npc_elder",
       "objectives": [
