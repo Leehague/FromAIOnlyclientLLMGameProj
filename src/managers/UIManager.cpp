@@ -286,8 +286,8 @@ bool UIManager::DrawButton(Rectangle rect, const std::string& label, Color bg, C
     DrawRectangleRoundedLinesEx(rect, 0.22f, 6, 1.5f, Color{200, 185, 145, 220});
 
     const auto& res = GameManager::Get().Resources();
-    float tw = res.MeasureTextKR(label, 16.0f);
-    res.DrawTextKR(label, rect.x + (rect.width - tw) * 0.5f, rect.y + (rect.height - 16.0f) * 0.5f, 16.0f, WHITE);
+    res.DrawTextKRFit(label, rect.x + 6.0f, rect.y + (rect.height - 16.0f) * 0.5f,
+                      std::max(12.0f, rect.width - 12.0f), 16.0f, WHITE, 10.5f, 1);
 
     return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
@@ -327,11 +327,8 @@ void UIManager::RenderTitleScreen() {
             DrawRectangleRoundedLinesEx(r, 0.1f, 8, 1.5f, elem.borderColor);
         } else if (elem.type == "text") {
             std::string txt = resolveElemText(elem);
-            float tw = res.MeasureTextKR(txt, elem.fontSize);
-            float drawX = r.x;
-            if (elem.align == "center") drawX = r.x + (r.width - tw) * 0.5f;
-            else if (elem.align == "right") drawX = r.x + r.width - tw;
-            res.DrawTextKR(txt, drawX, r.y, elem.fontSize, elem.color);
+            int alignCode = (elem.align == "center") ? 1 : (elem.align == "right" ? 2 : 0);
+            res.DrawTextKRFit(txt, r.x, r.y, r.width, elem.fontSize, elem.color, 11.0f, alignCode);
         } else if (elem.type == "guide_card") {
             DrawRectangleRounded(r, 0.1f, 8, elem.bgColor);
             DrawRectangleRoundedLinesEx(r, 0.1f, 8, 1.5f, elem.borderColor);
@@ -342,7 +339,8 @@ void UIManager::RenderTitleScreen() {
                 Color lineCol = elem.color;
                 if (i == 3) lineCol = Color{180, 225, 255, 255};
                 else if (i >= 4) lineCol = Color{190, 210, 180, 255};
-                res.DrawTextKR(data.GetText(elem.textKeys[i]), r.x + 22.0f, lineY, elem.fontSize, lineCol);
+                res.DrawTextKRFit(data.GetText(elem.textKeys[i]), r.x + 18.0f, lineY,
+                                  std::max(60.0f, r.width - 36.0f), elem.fontSize, lineCol, 10.5f, 0);
                 lineY += stepY;
             }
         } else if (elem.type == "name_input") {
@@ -358,18 +356,19 @@ void UIManager::RenderTitleScreen() {
             DrawRectangleRounded(inputBox, 0.18f, 6, elem.bgColor);
             DrawRectangleRoundedLinesEx(inputBox, 0.18f, 6, m_nameInputFocused ? 2.0f : 1.5f, boxBorder);
 
+            float textMaxW = std::max(40.0f, inputBox.width - 20.0f);
             if (m_lobbyPlayerName.empty()) {
-                res.DrawTextKR(data.GetText("title.name_placeholder"),
-                               inputBox.x + 10.0f, inputBox.y + (inputBox.height - elem.fontSize) * 0.5f,
-                               elem.fontSize, GRAY);
+                res.DrawTextKRFit(data.GetText("title.name_placeholder"),
+                                  inputBox.x + 10.0f, inputBox.y + (inputBox.height - elem.fontSize) * 0.5f,
+                                  textMaxW, elem.fontSize, GRAY, 11.0f, 0);
             } else {
-                res.DrawTextKR(m_lobbyPlayerName,
-                               inputBox.x + 10.0f, inputBox.y + (inputBox.height - elem.fontSize) * 0.5f,
-                               elem.fontSize, elem.color);
+                res.DrawTextKRFit(m_lobbyPlayerName,
+                                  inputBox.x + 10.0f, inputBox.y + (inputBox.height - elem.fontSize) * 0.5f,
+                                  textMaxW, elem.fontSize, elem.color, 11.0f, 0);
             }
 
             if (m_nameInputFocused && static_cast<int>(m_cursorBlinkTimer * 2.2f) % 2 == 0) {
-                float cw = res.MeasureTextKR(m_lobbyPlayerName, elem.fontSize);
+                float cw = std::min(textMaxW, res.MeasureTextKR(m_lobbyPlayerName, elem.fontSize));
                 float cx = inputBox.x + 11.0f + cw;
                 DrawLineEx(Vector2{cx, inputBox.y + 7.0f}, Vector2{cx, inputBox.y + inputBox.height - 7.0f}, 2.0f, GOLD);
             }
@@ -388,8 +387,8 @@ void UIManager::RenderTitleScreen() {
 
             DrawRectangleRounded(r, 0.22f, 6, bgCol);
             DrawRectangleRoundedLinesEx(r, 0.22f, 6, 1.5f, bdCol);
-            float tw = res.MeasureTextKR(label, elem.fontSize);
-            res.DrawTextKR(label, r.x + (r.width - tw) * 0.5f, r.y + (r.height - elem.fontSize) * 0.5f, elem.fontSize, txtCol);
+            res.DrawTextKRFit(label, r.x + 6.0f, r.y + (r.height - elem.fontSize) * 0.5f,
+                              std::max(20.0f, r.width - 12.0f), elem.fontSize, txtCol, 11.0f, 1);
             if (!disabled && hover && mousePressed) {
                 if (elem.action == "start_game") {
                     gm.StartNewGame();
@@ -436,7 +435,7 @@ void UIManager::RenderHUD() const {
         float innerW = std::max(120.0f, card.width - 24.0f);
         std::string displayName = player.name.empty() ? data.GetPlayerSpec().name : player.name;
         std::string header = "Lv." + std::to_string(player.level) + "  " + displayName;
-        res.DrawTextKR(header, card.x + 12, card.y + 8, 17.5f, accent);
+        res.DrawTextKRFit(header, card.x + 12, card.y + 8, innerW, 17.5f, accent, 12.0f, 0);
 
         // HP Bar (+ Shield overlay)
         float hpRatio = std::clamp(static_cast<float>(player.hp) / static_cast<float>(std::max(1, player.maxHp)), 0.0f, 1.0f);
@@ -450,43 +449,45 @@ void UIManager::RenderHUD() const {
         if (player.status.shieldHp > 0) {
             hpLabel += "  (+" + std::to_string(player.status.shieldHp) + ")";
         }
-        res.DrawTextKR(hpLabel, card.x + 18, card.y + 33, 13.5f, WHITE);
+        res.DrawTextKRFit(hpLabel, card.x + 18, card.y + 33, innerW - 12.0f, 13.5f, WHITE, 10.0f, 0);
 
         // MP Bar (Mana)
         float mpRatio = std::clamp(player.mp / static_cast<float>(std::max(1, player.maxMp)), 0.0f, 1.0f);
         DrawRectangleRounded(Rectangle{card.x + 12, card.y + 53, innerW, 15}, 0.25f, 4, Color{18, 28, 52, 255});
         DrawRectangleRounded(Rectangle{card.x + 12, card.y + 53, innerW * mpRatio, 15}, 0.25f, 4, Color{58, 135, 235, 255});
-        res.DrawTextKR(data.GetText("hud.mp_label") + " " + std::to_string(static_cast<int>(player.mp)) + " / " + std::to_string(player.maxMp),
-                       card.x + 18, card.y + 54, 12.5f, WHITE);
+        res.DrawTextKRFit(data.GetText("hud.mp_label") + " " + std::to_string(static_cast<int>(player.mp)) + " / " + std::to_string(player.maxMp),
+                          card.x + 18, card.y + 54, innerW - 12.0f, 12.5f, WHITE, 10.0f, 0);
 
         // Energy Bar (Stamina / 기력)
         float enRatio = std::clamp(player.energy / static_cast<float>(std::max(1, player.maxEnergy)), 0.0f, 1.0f);
         DrawRectangleRounded(Rectangle{card.x + 12, card.y + 72, innerW, 15}, 0.25f, 4, Color{48, 36, 16, 255});
         DrawRectangleRounded(Rectangle{card.x + 12, card.y + 72, innerW * enRatio, 15}, 0.25f, 4, Color{225, 168, 42, 255});
-        res.DrawTextKR(data.GetText("hud.energy_label") + " " + std::to_string(static_cast<int>(player.energy)) + " / " + std::to_string(player.maxEnergy),
-                       card.x + 18, card.y + 73, 12.5f, WHITE);
+        res.DrawTextKRFit(data.GetText("hud.energy_label") + " " + std::to_string(static_cast<int>(player.energy)) + " / " + std::to_string(player.maxEnergy),
+                          card.x + 18, card.y + 73, innerW - 12.0f, 12.5f, WHITE, 10.0f, 0);
 
         // EXP Bar
         int needExp = ent.GetExpToNextLevel();
         float expRatio = std::clamp(static_cast<float>(player.exp) / static_cast<float>(std::max(1, needExp)), 0.0f, 1.0f);
         DrawRectangleRounded(Rectangle{card.x + 12, card.y + 92, innerW, 13}, 0.25f, 4, Color{24, 30, 48, 255});
         DrawRectangleRounded(Rectangle{card.x + 12, card.y + 92, innerW * expRatio, 13}, 0.25f, 4, Color{110, 195, 130, 255});
-        res.DrawTextKR("EXP " + std::to_string(player.exp) + " / " + std::to_string(needExp), card.x + 18, card.y + 92, 11.5f, WHITE);
+        res.DrawTextKRFit("EXP " + std::to_string(player.exp) + " / " + std::to_string(needExp),
+                          card.x + 18, card.y + 92, innerW - 12.0f, 11.5f, WHITE, 9.5f, 0);
 
         // Stats & Gold
         int effAtk = ent.GetEffectivePlayerAtk();
         std::string statLine = "ATK " + std::to_string(effAtk) + "   DEF " + std::to_string(player.def);
-        res.DrawTextKR(statLine, card.x + 12, card.y + 114, 15.0f, player.status.buffTimer > 0.0f ? GOLD : RAYWHITE);
-
         const Texture2D& coinTex = res.GetTexture(604);
         float goldX = card.x + card.width - 110.0f;
+        res.DrawTextKRFit(statLine, card.x + 12, card.y + 114, std::max(60.0f, goldX - (card.x + 18.0f)), 15.0f,
+                          player.status.buffTimer > 0.0f ? GOLD : RAYWHITE, 11.0f, 0);
+
         DrawTexturePro(coinTex, Rectangle{0, 0, (float)coinTex.width, (float)coinTex.height},
                        Rectangle{goldX, card.y + 112, 18, 18}, Vector2{0, 0}, 0.0f, WHITE);
-        res.DrawTextKR(std::to_string(eco.GetGold()) + " G", goldX + 23.0f, card.y + 113, 16.0f, accent);
+        res.DrawTextKRFit(std::to_string(eco.GetGold()) + " G", goldX + 23.0f, card.y + 113, 82.0f, 16.0f, accent, 11.0f, 0);
 
         // 8-Direction Live Compass Indicator
         std::string dirLine = data.FormatText("hud.direction_fmt", {data.GetDirectionName(player.dir)});
-        res.DrawTextKR(dirLine, card.x + 12, card.y + 142, 14.0f, SKYBLUE);
+        res.DrawTextKRFit(dirLine, card.x + 12, card.y + 142, std::max(80.0f, card.width - 66.0f), 14.0f, SKYBLUE, 10.5f, 0);
         Vector2 cc{card.x + card.width - 33.0f, card.y + 150.0f};
         DrawCircleLines(static_cast<int>(cc.x), static_cast<int>(cc.y), 11.0f, Color{120, 160, 210, 180});
         DrawCircle(static_cast<int>(cc.x + player.facingVec.x * 8.0f),
@@ -538,7 +539,8 @@ void UIManager::RenderBossBar() const {
 
     std::string label = data.FormatText("hud.boss_label_fmt", {spec->name, spec->title}) +
                         (boss.enraged ? data.GetText("hud.boss_enraged_tag") : "");
-    res.DrawTextKR(label, box.x + 10.0f, box.y + 4.0f, 16.0f, boss.enraged ? ORANGE : Color{255, 210, 190, 255});
+    res.DrawTextKRFit(label, box.x + 10.0f, box.y + 4.0f, std::max(60.0f, box.width - 20.0f), 16.0f,
+                      boss.enraged ? ORANGE : Color{255, 210, 190, 255}, 11.0f, 0);
 
     float barW = std::max(80.0f, box.width - 20.0f);
     float ratio = std::clamp(static_cast<float>(boss.hp) / static_cast<float>(std::max(1, boss.maxHp)), 0.0f, 1.0f);
@@ -567,9 +569,11 @@ void UIManager::RenderQuestTracker() const {
     DrawRectangleRounded(box, 0.12f, 8, bg);
     DrawRectangleRoundedLinesEx(box, 0.12f, 8, 1.5f, border);
 
-    res.DrawTextKR(data.GetText("hud.quest_tracker_title"), box.x + 12, box.y + 8, 16.0f, accent);
+    float contentW = std::max(80.0f, box.width - 24.0f);
+    res.DrawTextKRFit(data.GetText("hud.quest_tracker_title"), box.x + 12, box.y + 8, contentW, 16.0f, accent, 11.0f, 0);
 
     float y = box.y + 32;
+    float maxBottom = box.y + box.height - 6.0f;
     bool shown = false;
     for (const auto& qp : quests.GetAllProgress()) {
         if (qp.status == QuestStatus::Active || qp.status == QuestStatus::ReadyToTurnIn) {
@@ -578,24 +582,28 @@ void UIManager::RenderQuestTracker() const {
             shown = true;
             std::string title = qs->title +
                                 (qp.status == QuestStatus::ReadyToTurnIn ? data.GetText("hud.quest_ready_tag") : "");
-            res.DrawTextKR(title, box.x + 12, y, 15.0f, qp.status == QuestStatus::ReadyToTurnIn ? LIME : WHITE);
-            y += 22;
+            res.DrawTextKRFit(title, box.x + 12, y, contentW, 14.5f,
+                              qp.status == QuestStatus::ReadyToTurnIn ? LIME : WHITE, 10.5f, 0);
+            y += 21.0f;
             for (size_t i = 0; i < qs->objectives.size(); ++i) {
+                if (y + 15.0f > maxBottom) break;
                 std::string obj = " - " + qs->objectives[i].targetName + ": " +
                                   std::to_string(qp.counts[i]) + " / " + std::to_string(qs->objectives[i].requiredCount);
-                res.DrawTextKR(obj, box.x + 14, y, 14.0f, Color{205, 220, 240, 255});
-                y += 20;
+                res.DrawTextKRFit(obj, box.x + 12, y, contentW, 13.5f, Color{205, 220, 240, 255}, 10.0f, 0);
+                y += 19.0f;
             }
-            if (qp.status == QuestStatus::ReadyToTurnIn) {
-                res.DrawTextKR(data.GetText("hud.quest_turnin_hint"), box.x + 14, y, 13.0f, accent);
+            if (qp.status == QuestStatus::ReadyToTurnIn && y + 13.0f <= maxBottom) {
+                res.DrawTextKRFit(data.GetText("hud.quest_turnin_hint"), box.x + 12, y, contentW, 12.5f, accent, 10.0f, 0);
             }
             break;
         }
     }
 
     if (!shown) {
-        res.DrawTextKR(data.GetText("hud.quest_none"), box.x + 12, y, 14.0f, LIGHTGRAY);
-        res.DrawTextKR(data.GetText("hud.quest_none_hint"), box.x + 12, y + 22, 13.0f, SKYBLUE);
+        res.DrawTextKRFit(data.GetText("hud.quest_none"), box.x + 12, y, contentW, 14.0f, LIGHTGRAY, 10.5f, 0);
+        res.DrawTextKRWrapped(data.GetText("hud.quest_none_hint"),
+                              Rectangle{box.x + 12, y + 22.0f, contentW, std::max(24.0f, maxBottom - (y + 22.0f))},
+                              12.5f, SKYBLUE, 1.28f);
     }
 }
 
@@ -766,12 +774,14 @@ void UIManager::RenderActionBar() {
         Color bd = isSkillSlot ? Color{130, 175, 225, 210} : Color{110, 105, 90, 200};
         DrawRectangleRoundedLinesEx(r, 0.18f, 4, 1.0f, bd);
 
-        res.DrawTextKR(s.key, r.x + 4, r.y + 2, 10.5f, accent);
+        res.DrawTextKRFit(s.key, r.x + 4, r.y + 2, std::max(16.0f, slotW - 26.0f), 10.5f, accent, 8.5f, 0);
         float nameFont = (slotW < 64.0f) ? 10.0f : 11.5f;
-        res.DrawTextKR(s.name, r.x + 4, r.y + 16.0f, nameFont, s.affordable ? WHITE : Color{180, 130, 130, 255});
+        res.DrawTextKRFit(s.name, r.x + 4, r.y + 16.0f, std::max(16.0f, slotW - 8.0f), nameFont,
+                          s.affordable ? WHITE : Color{180, 130, 130, 255}, 8.5f, 0);
 
         if (!s.subText.empty()) {
-            res.DrawTextKR(s.subText, r.x + 4, r.y + slotH - 14.0f, 9.5f, s.affordable ? s.subColor : RED);
+            res.DrawTextKRFit(s.subText, r.x + 4, r.y + slotH - 14.0f, std::max(16.0f, slotW - 8.0f), 9.5f,
+                              s.affordable ? s.subColor : RED, 8.0f, 0);
         }
 
         if (s.count >= 0) {
@@ -807,17 +817,20 @@ void UIManager::RenderToasts() const {
     float centerX = area.x + area.width * 0.5f;
     float y = area.y;
 
+    float maxToastW = static_cast<float>(GameManager::Get().GetScreenWidthPx()) - 40.0f;
     for (const auto& t : m_toasts) {
         float fade = 1.0f - std::clamp((t.timer - (t.duration - 0.6f)) / 0.6f, 0.0f, 1.0f);
         unsigned char a = static_cast<unsigned char>(255 * fade);
         float tw = res.MeasureTextKR(t.text, 16.0f);
-        Rectangle r{centerX - tw * 0.5f - 16.0f, y, tw + 32.0f, std::max(28.0f, area.height)};
+        float boxW = std::min(maxToastW, tw + 32.0f);
+        Rectangle r{centerX - boxW * 0.5f, y, boxW, std::max(28.0f, area.height)};
         Color bg = baseBg;
         bg.a = static_cast<unsigned char>(baseBg.a * fade);
         DrawRectangleRounded(r, 0.25f, 6, bg);
         Color c = t.color;
         c.a = a;
-        res.DrawTextKR(t.text, r.x + 16.0f, r.y + (r.height - 16.0f) * 0.5f, 16.0f, c);
+        res.DrawTextKRFit(t.text, r.x + 12.0f, r.y + (r.height - 16.0f) * 0.5f,
+                          std::max(40.0f, r.width - 24.0f), 16.0f, c, 11.5f, 1);
         y += r.height + 6.0f;
     }
 }
@@ -837,8 +850,10 @@ void UIManager::RenderDialoguePanel() {
     DrawRectangleRounded(box, 0.1f, 8, bg);
     DrawRectangleRoundedLinesEx(box, 0.1f, 8, 2.0f, border);
 
-    res.DrawTextKR(m_dialogueNpcName, box.x + 22, box.y + 14, 20.0f, accent);
-    res.DrawTextKR(m_dialogueText, box.x + 22, box.y + 46, 16.0f, RAYWHITE);
+    res.DrawTextKRFit(m_dialogueNpcName, box.x + 22, box.y + 12, std::max(80.0f, box.width - 44.0f), 20.0f, accent, 13.0f, 0);
+    res.DrawTextKRWrapped(m_dialogueText,
+                          Rectangle{box.x + 22, box.y + 42, std::max(80.0f, box.width - 44.0f), std::max(40.0f, box.height - 96.0f)},
+                          15.5f, RAYWHITE, 1.32f);
 
     if (m_dialogueQuestAction == 1) {
         if (DrawButton(Rectangle{box.x + box.width - 255, box.y + box.height - 46, 115, 34},
@@ -878,9 +893,9 @@ void UIManager::RenderShopPanel() {
     DrawRectangleRounded(panel, 0.08f, 8, bg);
     DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
 
-    res.DrawTextKR(data.FormatText("ui.shop_header_fmt", {npc->name, std::to_string(eco.GetGold())}),
-                   panel.x + 22, panel.y + 16, 20.0f, accent);
-    res.DrawTextKR(npc->greeting, panel.x + 22, panel.y + 44, 14.0f, LIGHTGRAY);
+    res.DrawTextKRFit(data.FormatText("ui.shop_header_fmt", {npc->name, std::to_string(eco.GetGold())}),
+                      panel.x + 22, panel.y + 16, std::max(100.0f, panel.width - 44.0f), 20.0f, accent, 13.0f, 0);
+    res.DrawTextKRFit(npc->greeting, panel.x + 22, panel.y + 44, std::max(100.0f, panel.width - 44.0f), 14.0f, LIGHTGRAY, 10.5f, 0);
 
     float y = panel.y + 74.0f;
     for (const auto& itemId : npc->shopItems) {
@@ -894,8 +909,9 @@ void UIManager::RenderShopPanel() {
         DrawTexturePro(icon, Rectangle{0, 0, (float)icon.width, (float)icon.height},
                        Rectangle{row.x + 8, row.y + 6, 32, 32}, Vector2{0, 0}, 0.0f, WHITE);
 
-        res.DrawTextKR(item->name, row.x + 48, row.y + 4, 16.0f, WHITE);
-        res.DrawTextKR(item->description, row.x + 48, row.y + 24, 13.0f, Color{185, 195, 215, 255});
+        float textMaxW = std::max(80.0f, row.width - 172.0f);
+        res.DrawTextKRFit(item->name, row.x + 48, row.y + 4, textMaxW, 16.0f, WHITE, 11.5f, 0);
+        res.DrawTextKRFit(item->description, row.x + 48, row.y + 24, textMaxW, 13.0f, Color{185, 195, 215, 255}, 10.0f, 0);
 
         bool ownedGear = (item->type == ItemType::Weapon || item->type == ItemType::Armor) && eco.GetItemCount(itemId) > 0;
         std::string btnLabel = ownedGear
@@ -943,9 +959,9 @@ void UIManager::RenderNpcServicePanel() {
     if (npc->role == "innkeeper") roleTitleKey = "npc.service_title_innkeeper";
     else if (npc->role == "dosa") roleTitleKey = "npc.service_title_dosa";
 
-    res.DrawTextKR(data.FormatText(roleTitleKey, {npc->name, std::to_string(eco.GetGold())}),
-                   panel.x + 22, panel.y + 16, 20.0f, accent);
-    res.DrawTextKR(npc->greeting, panel.x + 22, panel.y + 46, 14.0f, LIGHTGRAY);
+    res.DrawTextKRFit(data.FormatText(roleTitleKey, {npc->name, std::to_string(eco.GetGold())}),
+                      panel.x + 22, panel.y + 16, std::max(100.0f, panel.width - 44.0f), 20.0f, accent, 13.0f, 0);
+    res.DrawTextKRFit(npc->greeting, panel.x + 22, panel.y + 46, std::max(100.0f, panel.width - 44.0f), 14.0f, LIGHTGRAY, 10.5f, 0);
 
     float y = panel.y + 82.0f;
     auto drawServiceCard = [&](const std::string& title, const std::string& desc,
@@ -953,16 +969,16 @@ void UIManager::RenderNpcServicePanel() {
         Rectangle card{panel.x + 20, y, panel.width - 40, 72};
         DrawRectangleRounded(card, 0.14f, 4, Color{25, 28, 42, 255});
         DrawRectangleRoundedLinesEx(card, 0.14f, 4, 1.0f, Color{95, 102, 126, 200});
-        res.DrawTextKR(title, card.x + 14, card.y + 10, 16.5f, WHITE);
-        res.DrawTextKR(desc, card.x + 14, card.y + 38, 13.0f, Color{190, 202, 222, 255});
+        float textMaxW = std::max(80.0f, card.width - 172.0f);
+        res.DrawTextKRFit(title, card.x + 14, card.y + 10, textMaxW, 16.5f, WHITE, 11.5f, 0);
+        res.DrawTextKRWrapped(desc, Rectangle{card.x + 14, card.y + 34, textMaxW, 34.0f}, 12.5f, Color{190, 202, 222, 255}, 1.24f);
         Rectangle btnR{card.x + card.width - 148, card.y + 18, 134, 36};
         bool clicked = false;
         if (enabled) {
             clicked = DrawButton(btnR, btnText, btnBg, btnHv);
         } else {
             DrawRectangleRounded(btnR, 0.2f, 4, Color{52, 56, 68, 210});
-            float tw = res.MeasureTextKR(btnText, 14.5f);
-            res.DrawTextKR(btnText, btnR.x + (btnR.width - tw) * 0.5f, btnR.y + 10.0f, 14.5f, GRAY);
+            res.DrawTextKRFit(btnText, btnR.x + 6.0f, btnR.y + 10.0f, btnR.width - 12.0f, 14.5f, GRAY, 10.0f, 1);
         }
         y += 82.0f;
         return clicked;
@@ -1088,8 +1104,8 @@ void UIManager::RenderInventoryPanel() {
     std::string eqA = eco.GetEquippedArmorId().empty() ? data.GetText("ui.inv_none")
                       : data.GetItemSpec(eco.GetEquippedArmorId())->name;
     if (eco.GetArmorEnhanceLevel() > 0) eqA += " (+" + std::to_string(eco.GetArmorEnhanceLevel()) + ")";
-    res.DrawTextKR(data.FormatText("ui.inv_equip_status_fmt", {eqW, eqA}),
-                   panel.x + 22, panel.y + 46, 15.0f, GOLD);
+    res.DrawTextKRFit(data.FormatText("ui.inv_equip_status_fmt", {eqW, eqA}),
+                      panel.x + 22, panel.y + 46, std::max(100.0f, panel.width - 44.0f), 15.0f, GOLD, 11.0f, 0);
 
     float y = panel.y + 78.0f;
     auto invCopy = eco.GetInventory();
@@ -1109,8 +1125,9 @@ void UIManager::RenderInventoryPanel() {
             bool equipped = (slot.itemId == eco.GetEquippedWeaponId() || slot.itemId == eco.GetEquippedArmorId());
             std::string title = item->name + " x" + std::to_string(slot.count) +
                                 (equipped ? data.GetText("ui.inv_equipped_tag") : "");
-            res.DrawTextKR(title, row.x + 48, row.y + 4, 16.0f, equipped ? GOLD : WHITE);
-            res.DrawTextKR(item->description, row.x + 48, row.y + 24, 13.0f, Color{185, 195, 215, 255});
+            float textMaxW = std::max(80.0f, row.width - 152.0f);
+            res.DrawTextKRFit(title, row.x + 48, row.y + 4, textMaxW, 16.0f, equipped ? GOLD : WHITE, 11.5f, 0);
+            res.DrawTextKRFit(item->description, row.x + 48, row.y + 24, textMaxW, 13.0f, Color{185, 195, 215, 255}, 10.0f, 0);
 
             if (item->type != ItemType::Quest && !equipped) {
                 const std::string& act = (item->type == ItemType::Consumable)
@@ -1173,8 +1190,9 @@ void UIManager::RenderQuestLogPanel() {
         else if (qp.status == QuestStatus::ReadyToTurnIn) { stKey = "ui.quest_st_ready"; stColor = LIME; }
         else if (qp.status == QuestStatus::Completed) { stKey = "ui.quest_st_completed"; stColor = GOLD; }
 
-        res.DrawTextKR(qs->title + "  " + data.GetText(stKey), card.x + 14, card.y + 6, 16.0f, stColor);
-        res.DrawTextKR(qs->description, card.x + 14, card.y + 26, 12.5f, Color{200, 205, 215, 255});
+        float cardTextW = std::max(100.0f, card.width - 28.0f);
+        res.DrawTextKRFit(qs->title + "  " + data.GetText(stKey), card.x + 14, card.y + 6, cardTextW, 16.0f, stColor, 11.5f, 0);
+        res.DrawTextKRFit(qs->description, card.x + 14, card.y + 26, cardTextW, 12.5f, Color{200, 205, 215, 255}, 10.0f, 0);
 
         std::string objLine = data.GetText("ui.quest_progress_prefix");
         for (size_t i = 0; i < qs->objectives.size(); ++i) {
@@ -1182,7 +1200,7 @@ void UIManager::RenderQuestLogPanel() {
             objLine += qs->objectives[i].targetName + " " +
                        std::to_string(qp.counts[i]) + "/" + std::to_string(qs->objectives[i].requiredCount);
         }
-        res.DrawTextKR(objLine, card.x + 14, card.y + 46, 13.0f, WHITE);
+        res.DrawTextKRFit(objLine, card.x + 14, card.y + 46, cardTextW, 13.0f, WHITE, 10.0f, 0);
         std::string rewardLine = data.FormatText("ui.quest_reward_fmt", {
             std::to_string(qs->rewardGold), std::to_string(qs->rewardExp)
         });
@@ -1192,7 +1210,7 @@ void UIManager::RenderQuestLogPanel() {
                 gm.Entities().FormatBonusStatsSummary(qs->rewardBonusStats)
             });
         }
-        res.DrawTextKR(rewardLine, card.x + 14, card.y + 64, 12.0f, accent);
+        res.DrawTextKRFit(rewardLine, card.x + 14, card.y + 64, cardTextW, 12.0f, accent, 9.5f, 0);
         y += 94.0f;
     }
 
@@ -1291,8 +1309,9 @@ void UIManager::RenderSkillPanel() {
 
         const std::string& sid = skills.GetEquippedSkillId(i);
         const SkillSpec* sk = sid.empty() ? nullptr : data.GetSkillSpec(sid);
-        res.DrawTextKR(sk ? sk->name : data.GetText("action.empty_slot"),
-                       sr.x + 7.0f, sr.y + 26.0f, 13.0f, sk ? WHITE : GRAY);
+        res.DrawTextKRFit(sk ? sk->name : data.GetText("action.empty_slot"),
+                          sr.x + 7.0f, sr.y + 26.0f, std::max(30.0f, sr.width - 14.0f), 13.0f,
+                          sk ? WHITE : GRAY, 9.5f, 0);
 
         // Unequip mini button
         bool clickedUnequip = false;
@@ -1339,14 +1358,15 @@ void UIManager::RenderSkillPanel() {
                        Rectangle{card.x + 8.0f, card.y + 8.0f, 30.0f, 30.0f}, Vector2{0, 0}, 0.0f, unlocked ? WHITE : GRAY);
 
         // Name + Cost + Cooldown
-        res.DrawTextKR(sk.name, card.x + 44.0f, card.y + 6.0f, 15.0f, unlocked ? WHITE : GRAY);
+        float headMaxW = std::max(60.0f, card.width - 130.0f);
+        res.DrawTextKRFit(sk.name, card.x + 44.0f, card.y + 6.0f, headMaxW, 15.0f, unlocked ? WHITE : GRAY, 11.0f, 0);
         char cdBuf[16];
         std::snprintf(cdBuf, sizeof(cdBuf), "%.1f", sk.cooldown);
         std::string meta = skills.FormatSkillCostText(sk) + "  |  " + data.FormatText("skill.cd_fmt", {cdBuf});
         if (eqSlot >= 0) {
             meta += "  [" + data.FormatText("skill.equipped_slot_fmt", {std::to_string(eqSlot + 1)}) + "]";
         }
-        res.DrawTextKR(meta, card.x + 44.0f, card.y + 25.0f, 11.5f, SKYBLUE);
+        res.DrawTextKRFit(meta, card.x + 44.0f, card.y + 25.0f, headMaxW, 11.5f, SKYBLUE, 9.5f, 0);
 
         // Composed Effect Tags (shows atomic building blocks from skills.json!)
         std::vector<std::string> tags;
@@ -1356,8 +1376,9 @@ void UIManager::RenderSkillPanel() {
             if (!tagLine.empty()) tagLine += " ";
             tagLine += "[" + data.GetText("skill.tag." + t) + "]";
         }
-        res.DrawTextKR(tagLine, card.x + 10.0f, card.y + 44.0f, 11.0f, GOLD);
-        res.DrawTextKR(sk.description, card.x + 10.0f, card.y + 61.0f, 11.0f, Color{185, 195, 215, 255});
+        float bodyMaxW = std::max(80.0f, card.width - 20.0f);
+        res.DrawTextKRFit(tagLine, card.x + 10.0f, card.y + 44.0f, bodyMaxW, 11.0f, GOLD, 9.0f, 0);
+        res.DrawTextKRFit(sk.description, card.x + 10.0f, card.y + 61.0f, bodyMaxW, 11.0f, Color{185, 195, 215, 255}, 9.0f, 0);
 
         // Equip / Locked button
         Rectangle btnR{card.x + card.width - 78.0f, card.y + 8.0f, 70.0f, 28.0f};
@@ -1429,12 +1450,13 @@ void UIManager::RenderStatsPanel() {
         DrawRectangleRoundedLinesEx(card, 0.14f, 4, 1.0f, Color{95, 100, 125, 190});
 
         int bonus = r.totalVal - r.baseVal;
-        res.DrawTextKR(data.GetText(r.nameKey), card.x + 12, card.y + 8, 16.5f, r.nameColor);
+        float statTextW = std::max(80.0f, card.width - 86.0f);
+        res.DrawTextKRFit(data.GetText(r.nameKey), card.x + 12, card.y + 8, statTextW, 16.5f, r.nameColor, 12.0f, 0);
         std::string valTxt = data.FormatText("stats.breakdown_fmt", {
             std::to_string(r.totalVal), std::to_string(r.baseVal), std::to_string(bonus)
         });
-        res.DrawTextKR(valTxt, card.x + 12, card.y + 30, 14.0f, WHITE);
-        res.DrawTextKR(data.GetText(r.descKey), card.x + 12, card.y + 52, 11.5f, Color{185, 195, 215, 255});
+        res.DrawTextKRFit(valTxt, card.x + 12, card.y + 30, statTextW, 14.0f, WHITE, 10.5f, 0);
+        res.DrawTextKRFit(data.GetText(r.descKey), card.x + 12, card.y + 52, statTextW, 11.5f, Color{185, 195, 215, 255}, 9.5f, 0);
 
         Rectangle addBtn{card.x + card.width - 68.0f, card.y + 18.0f, 56.0f, 38.0f};
         if (player.statPoints > 0) {
@@ -1463,15 +1485,16 @@ void UIManager::RenderStatsPanel() {
     std::snprintf(buf2, sizeof(buf2), "%d", static_cast<int>(std::round(player.moveSpeedMult * 100.0f)));
 
     float dy = derivedCard.y + 12.0f;
-    res.DrawTextKR(data.FormatText("stats.derived_atk_def_fmt", {
+    float derivedW = std::max(80.0f, derivedCard.width - 28.0f);
+    res.DrawTextKRFit(data.FormatText("stats.derived_atk_def_fmt", {
         std::to_string(ent.GetEffectivePlayerAtk()), std::to_string(player.def), std::to_string(player.armorPen)
-    }), derivedCard.x + 14, dy, 14.5f, GOLD);
+    }), derivedCard.x + 14, dy, derivedW, 14.5f, GOLD, 10.5f, 0);
     dy += 26.0f;
-    res.DrawTextKR(data.FormatText("stats.derived_res_fmt", {
+    res.DrawTextKRFit(data.FormatText("stats.derived_res_fmt", {
         std::to_string(player.maxHp), std::to_string(player.maxMp), buf1, std::to_string(player.maxEnergy)
-    }), derivedCard.x + 14, dy, 13.5f, RAYWHITE);
+    }), derivedCard.x + 14, dy, derivedW, 13.5f, RAYWHITE, 10.0f, 0);
     dy += 24.0f;
-    res.DrawTextKR(data.FormatText("stats.derived_spd_fmt", {buf2}), derivedCard.x + 14, dy, 13.5f, Color{150, 235, 175, 255});
+    res.DrawTextKRFit(data.FormatText("stats.derived_spd_fmt", {buf2}), derivedCard.x + 14, dy, derivedW, 13.5f, Color{150, 235, 175, 255}, 10.0f, 0);
     dy += 30.0f;
 
     DrawLineEx(Vector2{derivedCard.x + 12, dy - 6}, Vector2{derivedCard.x + derivedCard.width - 12, dy - 6}, 1.0f, Color{70, 78, 102, 200});
@@ -1502,11 +1525,12 @@ void UIManager::RenderStatsPanel() {
     Rectangle srcBox{panel.x + 22.0f, panel.y + 414.0f, panel.width - 44.0f, 80.0f};
     DrawRectangleRounded(srcBox, 0.12f, 6, Color{20, 24, 36, 245});
     DrawRectangleRoundedLinesEx(srcBox, 0.12f, 6, 1.0f, Color{125, 115, 88, 200});
-    res.DrawTextKR(data.GetText("stats.sources_header"), srcBox.x + 12, srcBox.y + 8, 13.5f, accent);
-    res.DrawTextKR(data.FormatText("stats.source_quest_fmt", {ent.FormatBonusStatsSummary(player.permanentBonusStats)}),
-                   srcBox.x + 12, srcBox.y + 30, 12.5f, SKYBLUE);
-    res.DrawTextKR(data.FormatText("stats.source_equip_fmt", {ent.FormatBonusStatsSummary(gm.Economy().GetEquipmentBonusStats())}),
-                   srcBox.x + 12, srcBox.y + 52, 12.5f, LIME);
+    float srcW = std::max(100.0f, srcBox.width - 24.0f);
+    res.DrawTextKRFit(data.GetText("stats.sources_header"), srcBox.x + 12, srcBox.y + 8, srcW, 13.5f, accent, 10.0f, 0);
+    res.DrawTextKRFit(data.FormatText("stats.source_quest_fmt", {ent.FormatBonusStatsSummary(player.permanentBonusStats)}),
+                      srcBox.x + 12, srcBox.y + 30, srcW, 12.5f, SKYBLUE, 9.5f, 0);
+    res.DrawTextKRFit(data.FormatText("stats.source_equip_fmt", {ent.FormatBonusStatsSummary(gm.Economy().GetEquipmentBonusStats())}),
+                      srcBox.x + 12, srcBox.y + 52, srcW, 12.5f, LIME, 9.5f, 0);
 
     if (DrawButton(Rectangle{panel.x + panel.width - 132, panel.y + panel.height - 44, 110, 32},
                    data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
@@ -1553,7 +1577,8 @@ void UIManager::RenderSettingsPanel() {
 
         Rectangle card{rx, ry, colW, rowH};
         DrawRectangleRounded(card, 0.16f, 4, Color{24, 28, 42, 255});
-        res.DrawTextKR(data.GetText(b.labelKey), card.x + 10, card.y + 13, 13.0f, RAYWHITE);
+        res.DrawTextKRFit(data.GetText(b.labelKey), card.x + 10, card.y + 13,
+                          std::max(50.0f, card.width - 112.0f), 13.0f, RAYWHITE, 9.5f, 0);
 
         bool listening = (m_waitingRebind && m_rebindTargetAction == b.action);
         std::string keyText = listening
@@ -1609,12 +1634,10 @@ void UIManager::RenderExitDialog() {
     DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
 
     const std::string& title = inGame ? data.GetText("exit.title") : data.GetText("exit.title_lobby");
-    float titleW = res.MeasureTextKR(title, 24.0f);
-    res.DrawTextKR(title, panel.x + (panel.width - titleW) * 0.5f, panel.y + 22.0f, 24.0f, accent);
+    res.DrawTextKRFit(title, panel.x + 20.0f, panel.y + 22.0f, std::max(80.0f, panel.width - 40.0f), 24.0f, accent, 15.0f, 1);
 
     const std::string& subtitle = inGame ? data.GetText("exit.subtitle_playing") : data.GetText("exit.subtitle_lobby");
-    float subW = res.MeasureTextKR(subtitle, 15.5f);
-    res.DrawTextKR(subtitle, panel.x + (panel.width - subW) * 0.5f, panel.y + 58.0f, 15.5f, RAYWHITE);
+    res.DrawTextKRFit(subtitle, panel.x + 20.0f, panel.y + 58.0f, std::max(80.0f, panel.width - 40.0f), 15.5f, RAYWHITE, 11.0f, 1);
 
     if (inGame) {
         const auto& player = gm.Entities().GetPlayer();
@@ -1626,8 +1649,8 @@ void UIManager::RenderExitDialog() {
         Rectangle statusCard{panel.x + 28.0f, panel.y + 92.0f, panel.width - 56.0f, 40.0f};
         DrawRectangleRounded(statusCard, 0.18f, 6, Color{24, 28, 42, 235});
         DrawRectangleRoundedLinesEx(statusCard, 0.18f, 6, 1.0f, Color{110, 105, 92, 180});
-        float stW = res.MeasureTextKR(statusLine, 14.5f);
-        res.DrawTextKR(statusLine, statusCard.x + (statusCard.width - stW) * 0.5f, statusCard.y + 12.0f, 14.5f, SKYBLUE);
+        res.DrawTextKRFit(statusLine, statusCard.x + 10.0f, statusCard.y + 12.0f,
+                          std::max(60.0f, statusCard.width - 20.0f), 14.5f, SKYBLUE, 10.5f, 1);
 
         float btnX = panel.x + 36.0f;
         float btnW = panel.width - 72.0f;
@@ -1671,8 +1694,8 @@ void UIManager::RenderExitDialog() {
     }
 
     const std::string& hint = data.GetText("exit.hint");
-    float hintW = res.MeasureTextKR(hint, 12.5f);
-    res.DrawTextKR(hint, panel.x + (panel.width - hintW) * 0.5f, panel.y + panel.height - 28.0f, 12.5f, LIGHTGRAY);
+    res.DrawTextKRFit(hint, panel.x + 20.0f, panel.y + panel.height - 28.0f,
+                      std::max(80.0f, panel.width - 40.0f), 12.5f, LIGHTGRAY, 9.5f, 1);
 }
 
 void UIManager::RenderGameOverOverlay() const {

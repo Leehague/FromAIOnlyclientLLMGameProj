@@ -175,3 +175,133 @@ void ResourceManager::DrawTextKR(const std::string& text, float x, float y, floa
 float ResourceManager::MeasureTextKR(const std::string& text, float fontSize) const {
     return MeasureTextEx(m_font, text.c_str(), fontSize, 1.0f).x;
 }
+
+std::string ResourceManager::TruncateTextKR(const std::string& text, float maxWidth, float fontSize) const {
+    if (text.empty() || maxWidth <= 2.0f) return "";
+    if (MeasureTextKR(text, fontSize) <= maxWidth) return text;
+
+    const std::string ellipsis = "...";
+    float ellW = MeasureTextKR(ellipsis, fontSize);
+    if (ellW >= maxWidth) return "";
+
+    std::string out;
+    const char* ptr = text.c_str();
+    const char* end = ptr + text.size();
+    while (ptr < end) {
+        int bytes = 0;
+        GetCodepointNext(ptr, &bytes);
+        if (bytes <= 0) break;
+        std::string candidate = out;
+        candidate.append(ptr, static_cast<size_t>(bytes));
+        if (MeasureTextKR(candidate, fontSize) + ellW > maxWidth) {
+            break;
+        }
+        out = std::move(candidate);
+        ptr += bytes;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out + ellipsis;
+}
+
+void ResourceManager::DrawTextKRFit(const std::string& text, float x, float y, float maxWidth,
+                                    float fontSize, Color color, float minFontSize, int align) const {
+    if (text.empty() || maxWidth <= 2.0f) return;
+
+    float useSize = fontSize;
+    float measured = MeasureTextKR(text, useSize);
+    if (measured > maxWidth && measured > 0.01f) {
+        float floorSize = std::min(fontSize, std::max(minFontSize, fontSize * 0.78f));
+        float scaled = fontSize * (maxWidth / measured);
+        useSize = std::clamp(scaled, floorSize, fontSize);
+        measured = MeasureTextKR(text, useSize);
+    }
+
+    std::string finalStr = text;
+    if (measured > maxWidth) {
+        finalStr = TruncateTextKR(text, maxWidth, useSize);
+        measured = MeasureTextKR(finalStr, useSize);
+    }
+
+    float drawX = x;
+    if (align == 1) drawX = x + (maxWidth - measured) * 0.5f;
+    else if (align == 2) drawX = x + maxWidth - measured;
+    float drawY = y + (fontSize - useSize) * 0.42f;
+    DrawTextKR(finalStr, drawX, drawY, useSize, color);
+}
+
+std::vector<std::string> ResourceManager::WrapTextKR(const std::string& text, float maxWidth, float fontSize) const {
+    std::vector<std::string> lines;
+    if (text.empty() || maxWidth <= 4.0f) return lines;
+
+    size_t paraStart = 0;
+    while (paraStart <= text.size()) {
+        size_t nlPos = text.find('\n', paraStart);
+        std::string para = (nlPos == std::string::npos)
+            ? text.substr(paraStart)
+            : text.substr(paraStart, nlPos - paraStart);
+        if (!para.empty() && para.back() == '\r') para.pop_back();
+
+        if (para.empty()) {
+            lines.push_back("");
+        } else {
+            std::string current;
+            size_t lastSpaceInCurrent = std::string::npos;
+            const char* ptr = para.c_str();
+            const char* end = ptr + para.size();
+
+            while (ptr < end) {
+                int bytes = 0;
+                int cp = GetCodepointNext(ptr, &bytes);
+                if (bytes <= 0) break;
+
+                std::string ch(ptr, static_cast<size_t>(bytes));
+                std::string candidate = current + ch;
+                if (!current.empty() && MeasureTextKR(candidate, fontSize) > maxWidth) {
+                    if (lastSpaceInCurrent != std::string::npos && lastSpaceInCurrent > 0) {
+                        std::string head = current.substr(0, lastSpaceInCurrent);
+                        std::string tail = current.substr(lastSpaceInCurrent + 1);
+                        while (!head.empty() && head.back() == ' ') head.pop_back();
+                        lines.push_back(head);
+                        current = tail + (cp == ' ' ? "" : ch);
+                        lastSpaceInCurrent = current.find_last_of(' ');
+                    } else {
+                        lines.push_back(current);
+                        current = (cp == ' ') ? "" : ch;
+                        lastSpaceInCurrent = std::string::npos;
+                    }
+                } else {
+                    if (cp == ' ') lastSpaceInCurrent = current.size();
+                    current = std::move(candidate);
+                }
+                ptr += bytes;
+            }
+            if (!current.empty()) {
+                lines.push_back(current);
+            }
+        }
+
+        if (nlPos == std::string::npos) break;
+        paraStart = nlPos + 1;
+    }
+    return lines;
+}
+
+float ResourceManager::DrawTextKRWrapped(const std::string& text, Rectangle bounds, float fontSize,
+                                         Color color, float lineSpacing) const {
+    if (text.empty() || bounds.width <= 4.0f || bounds.height <= 4.0f) return bounds.y;
+
+    auto lines = WrapTextKR(text, bounds.width, fontSize);
+    float lineH = std::max(fontSize + 2.0f, fontSize * lineSpacing);
+    int maxLines = std::max(1, static_cast<int>(std::floor((bounds.height + (lineH - fontSize)) / lineH)));
+
+    float y = bounds.y;
+    for (int i = 0; i < static_cast<int>(lines.size()) && i < maxLines; ++i) {
+        std::string line = lines[static_cast<size_t>(i)];
+        if (i == maxLines - 1 && static_cast<int>(lines.size()) > maxLines) {
+            line = TruncateTextKR(line + "...", bounds.width, fontSize);
+        }
+        DrawTextKR(line, bounds.x, y, fontSize, color);
+        y += lineH;
+    }
+    return y;
+}

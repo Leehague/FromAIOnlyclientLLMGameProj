@@ -770,6 +770,30 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Exit & Save confirmation UI flow verified\n";
     }
 
+    // Test UTF-8 Korean UI text wrapping & truncation overflow guards
+    {
+        const NpcSpec* pond = m_dataManager->GetNpcSpec("npc_healer");
+        std::string sample = pond ? pond->greeting : m_dataManager->GetText("toast.welcome");
+        constexpr float kBoxW = 240.0f;
+        auto wrapped = m_resourceManager->WrapTextKR(sample, kBoxW, 15.5f);
+        if (wrapped.size() < 2) {
+            std::cerr << "[SmokeTest] FAIL: WrapTextKR did not wrap long Korean text\n";
+            return 51;
+        }
+        for (const auto& line : wrapped) {
+            if (m_resourceManager->MeasureTextKR(line, 15.5f) > kBoxW + 1.0f) {
+                std::cerr << "[SmokeTest] FAIL: Wrapped line exceeded maxWidth\n";
+                return 52;
+            }
+        }
+        std::string truncated = m_resourceManager->TruncateTextKR(sample, 110.0f, 15.5f);
+        if (truncated.empty() || m_resourceManager->MeasureTextKR(truncated, 15.5f) > 111.0f) {
+            std::cerr << "[SmokeTest] FAIL: TruncateTextKR exceeded maxWidth\n";
+            return 53;
+        }
+        std::cout << "[SmokeTest] UTF-8 Korean UI wrap & fit overflow guards verified (" << wrapped.size() << " wrapped lines)\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "
