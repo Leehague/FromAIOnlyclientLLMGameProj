@@ -42,7 +42,7 @@
     {
       "id": "aegis_heal",
       "name": "청심 호신부",
-      "description": "[도술] 맑은 기운의 부적으로 체력을 회복하고 6초간 호신 보호막을 펼칩니다.",
+      "description": "[도술] 맑은 기운의 부적으로 생명력을 회복하고 6초간 호신 보호막을 펼칩니다.",
       "icon_art_id": 506,
       "cost_type": "mp",
       "cost_amount": 30,
@@ -154,7 +154,7 @@
     {
       "id": "battle_rush",
       "name": "축지보",
-      "description": "[도술] 땅을 접어 무적 고속 이동하며 6초간 공/이속 강화와 내공(MP)을 회복합니다.",
+      "description": "[도술] 땅을 접어 무적 고속 이동하며 6초간 공/이속 강화와 내공을 회복합니다.",
       "icon_art_id": 504,
       "cost_type": "energy",
       "cost_amount": 30,
@@ -287,7 +287,7 @@
     {
       "id": "blood_pact",
       "name": "혈기전환술",
-      "description": "[금술] 기혈(HP)을 소모해 마나와 기력을 대량 회복하고 호신막을 전개합니다.",
+      "description": "[금술] 생명력을 소모해 내공과 기력을 대량 회복하고 호신막을 전개합니다.",
       "icon_art_id": 502,
       "cost_type": "hp",
       "cost_amount": 20,
