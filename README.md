@@ -31,7 +31,8 @@ python tools/designer_tool.py validate --json
 
 ### 1.2 핵심 아키텍처: 싱글톤 통합 Manager + 추상 `IManager`
 이 프로젝트는 **Singleton + Facade 패턴**을 결합한 단일 진입점 구조를 채택합니다.  
-[src/main.cpp](src/main.cpp)는 오직 `GameManager::Get().Run()`만 호출하며, 모든 기능 모듈은 공통 추상 인터페이스 [IManager](src/core/IManager.h)를 구현해 [GameManager](src/core/GameManager.h) 내부에서 일관된 생명주기(`Init → Update → Render → Shutdown`)로 제어됩니다.
+[src/main.cpp](src/main.cpp)는 오직 `GameManager::Get().Run()`만 호출하며, 모든 기능 모듈은 공통 추상 인터페이스 [IManager](src/core/IManager.h)를 구현해 [GameManager](src/core/GameManager.h) 내부에서 일관된 생명주기(`Init → Update → Render → Shutdown`)로 제어됩니다.  
+상세 순서 계약·데이터-코드-툴 영향 매트릭스·기능 확장 절차는 [코드 아키텍처 가이드](docs/architecture.md)를 참조하세요.
 
 ```mermaid
 flowchart TD
@@ -80,7 +81,7 @@ flowchart TD
 ├── AGENTS.md                 # Antigravity 상시 프로젝트 컨텍스트 및 모드 규칙 ([에이전트]/[기획자]/[아트]/[조언])
 ├── CMakeLists.txt / build.ps1 # CMake 빌드 설정 및 Windows 자동 빌드 스크립트
 ├── launch_designer_tool.ps1  # 기획자용 통합 툴(UI/CLI) 원클릭 실행 스크립트
-├── docs/                     # 기획 문서 (game_design.md, tile_design.md, art_resources.md, designer_tool_cli.md)
+├── docs/                     # 설계 문서 (architecture.md, game_design.md, tile_design.md, art_resources.md, designer_tool_cli.md)
 ├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(4종)
 ├── assets/                   # PNG 아트 리소스 55종 (tiles, characters, monsters, boss, npcs, items, effects)
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)

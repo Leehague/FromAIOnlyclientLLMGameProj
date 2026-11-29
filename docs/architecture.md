@@ -1,0 +1,129 @@
+# 코드 아키텍처 및 확장 가이드 (Architecture & Extension Playbook)
+
+이 문서는 《산중비록: 도깨비 숲의 검객》의 **C++17 엔진 구조, 매니저 간 순서 계약, 데이터-코드-툴 연동 지도, 기능 확장 절차, 핵심 불변 규칙(Invariants)**을 압축 정리한 설계 지도입니다.  
+세부 라인 번호나 단순 수치 변경은 기록하지 않으며, **매니저·데이터 스키마·확장 포인트·순서 제약이 바뀔 때만** 갱신합니다.
+
+---
+
+## 1. 매니저 생명주기 및 순서 계약 (Lifecycle & Ordering Contracts)
+
+전역 진입점은 단일 싱글톤 `GameManager`([src/core/GameManager.h](../src/core/GameManager.h)) 하나뿐이며, 11개 기능 모듈이 모두 `IManager`([src/core/IManager.h](../src/core/IManager.h))를 구현해 `m_managers` 벡터에 소유·등록됩니다.
+
+### 1.1 `Init()` / `Shutdown()` 고정 순서
+`GameManager::GameManager()`의 `m_managers` 등록 순서를 그대로 사용하며, 종료 시 정확히 역순으로 해제합니다.
+
+```text
+Init (1 → 11):
+  Data → Resource → Input → Map → Economy → Quest → Entity → Combat → Skill → Save → UI
+
+Shutdown (11 → 1):
+  UI → Save → Skill → Combat → Entity → Quest → Economy → Map → Input → Resource → Data
+```
+
+* `DataManager`가 모든 `data/*.json`과 `strings.json`을 먼저 로드해야 `ResourceManager`가 전체 텍스트에서 UTF-8 한글 글리프를 자동 수집하고 텍스처를 로드할 수 있습니다.
+* `EntityManager` 초기화 시점에는 `SkillManager::Init()`이 아직 실행 전이므로, `SkillManager::GetPassiveBonusStats()`는 미해금 상태에서 빈 맵을 안전하게 반환하고 `SkillManager::Reset()`이 `EntityManager::RecalculatePlayerStats()`를 재호출해 상시 심법 능력치를 반영합니다.
+
+### 1.2 `StartNewGame()` 초기화 순서 계약
+```text
+1. Economy::Reset()                 (초기 골드·장비·강화 단계 초기화)
+2. Quest::Reset()                   (의뢰 상태 초기화)
+3. Combat::ClearTransientEffects()  (투사체·장판·이펙트 제거)
+4. Skill::Reset()                   (기본 3슬롯·1경지 스킬/상시 심법 해금)
+5. Entity::ResetPlayerFromSpec()    (4대 스탯 + 상시 심법 포함 최종 HP/MP/ATK/DEF 계산 후 만충)
+6. Save::ResetPlayTime() → UI::CloseAllPanels() → ChangeMap(startMap)
+```
+> **핵심 계약**: `Skill::Reset()`은 반드시 `Entity::ResetPlayerFromSpec()`보다 먼저 호출되어야 시작 경지 상시 심법의 능력치가 첫 프레임 최대 생명력·내공에 반영됩니다.
+
+### 1.3 `SaveManager::LoadGame()` 역직렬화 순서 계약
+```text
+1. Economy::Deserialize()           (장착 무구·강화 단계 복원)
+2. Quest::Deserialize()             (의뢰 진행도 ID 기준 복원)
+3. Entity::ResetPlayerFromSpec() + DeserializeWorld() (보스 처치 플래그 복원)
+4. ChangeMap(savedMapId)            (맵·스폰 로드)
+5. Entity::DeserializePlayer()      (좌표·레벨·스탯·영구 보상 복원)
+6. Skill::Deserialize()             (확장 슬롯·장착·해금 복원 → 내부에서 RecalculatePlayerStats() 호출)
+```
+
+### 1.4 프레임 `Update` / `Render` 순서
+* **입력 차단 우선순위**: `ExitDialogOpen` 최우선(월드 시뮬레이션 정지) → `Title` / `GameOver` / `Victory` 화면 → `Playing` 상태에서 `m_managers` 순차 `Update(dt)` → `UpdateCamera(dt)`.
+* **렌더링 계층 (`RenderFrame`)**:
+  1. **월드 공간(`BeginMode2D`)**: `Map::Render()` → `Combat::RenderGroundEffects()`(예고 장판) → `Entity::Render()`(Y-Sorting) → `Combat::Render()`(투사체·이펙트·플로팅 텍스트)
+  2. **화면 공간**: `UI::Render()` (HUD → 보스바 → 의뢰 트래커 → 미니맵 → 액션바 → 토스트 → 팝업 패널 → 종료 모달)
+
+---
+
+## 2. 데이터 ↔ C++ ↔ 기획자 툴 영향 매트릭스 (Impact Matrix)
+
+새로운 필드나 콘텐츠 타입을 추가할 때 **어느 파일들을 함께 손봐야 하는지** 한눈에 확인하는 체크리스트입니다.
+
+| 데이터 파일 | 핵심 C++ 소비처 | 기획자 툴 연동 (`tools/`) |
+| :--- | :--- | :--- |
+| `data/skills.json` | `Types.h`(`SkillSpec`), `DataManager::LoadSkills`, `SkillManager`, `EntityManager::RecalculatePlayerStats`, `CombatManager`, `UIManager::RenderSkillPanel` | `designer_core.py`(`SKILL_*`, `create_skill`, `update_skill_meta`, `validate_skills`), `designer_tool.py`(`skill` 서브커맨드) |
+| `data/items.json` | `Types.h`(`ItemSpec`), `DataManager::LoadItems`, `EconomyManager`, `EntityManager::RecalculatePlayerStats`, `UIManager::RenderShopPanel`/`RenderInventoryPanel` | `designer_core.py`(`DESIGN_DOCS["items"]`, `validate_all`) |
+| `data/quests.json` | `Types.h`(`QuestSpec`), `DataManager::LoadQuests`, `QuestManager`, `EntityManager`(NPC 마커·채집), `UIManager`(트래커·일지·대화) | `designer_core.py`(`validate_all` — `kill`/`talk`/`gather`/`deliver` 교차 검증) |
+| `data/npcs.json` | `Types.h`(`NpcSpec`), `DataManager::LoadNpcs`, `EntityManager::RenderNpc`, `UIManager::InteractWithNpc`/`RenderNpcServicePanel` | `designer_core.py`(`validate_all` — 역할·상점 아이템·좌표 통행성 검증) |
+| `data/tiles.json` + `data/maps/*.txt` + `data/maps.json` | `DataManager`, `MapManager`(A\*·특수 타일·워프), `UIManager::RenderMinimap`(타일 색상 분기) | `designer_core.py`(`map` 편집·`validate_maps`), `docs/tile_design.md` |
+| `data/strings.json` | `DataManager::GetText`/`FormatText`, `ResourceManager::LoadUIFont`(자동 글리프 수집), 전체 매니저/UI | `designer_core.py`(`DESIGN_DOCS["strings"]`) |
+| `data/ui_layout.json` | `Types.h`(`UILayoutSpec`), `DataManager::LoadUILayout`, `UIManager`(로비·HUD·팝업 위젯 좌표/색상) | `designer_core.py`(`lobby`/`ui-hud` 편집·`validate_ui_layout`) |
+| `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art_resources.md` |
+| `data/player.json` / `monsters.json` / `bosses.json` | `DataManager`, `EntityManager`, `CombatManager` | `designer_core.py`(`validate_all`) |
+| `data/keybindings.json` | `InputManager`(25개 액션 매핑 + `saves/keybindings.json`), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
+
+---
+
+## 3. 핵심 아키텍처 패턴 & 확장 플레이북 (Extension Playbook)
+
+### 3.1 새 `IManager` 추가
+1. `IManager`(`GetName`, `Init`, `Update`, `Render`, `Shutdown`)를 상속하는 클래스 작성.
+2. `GameManager.h`에 `std::unique_ptr<NewManager>` 멤버와 접근자 추가.
+3. `GameManager.cpp` 생성자에서 인스턴스화 후 의존성 순서에 맞게 `m_managers`에 등록.
+4. `CMakeLists.txt`의 소스 목록에 `.cpp` 추가.
+
+### 3.2 스킬 시스템 확장 (Data-Driven Composite + Atomic Effect Registry)
+* **공용 원자 효과 추가**: `Types.h`(`SkillEffectSpec` 파라미터) → `DataManager.cpp`(`ParseSkillEffect`) → `SkillManager::RegisterBuiltinEffects()` 핸들러 등록 → `tools/designer_core.py`(`SKILL_EFFECT_CATALOG`) → `data/strings.json`(`skill.tag.<type>`).
+* **패시브(심법) 트리거 추가**:
+  1. `Types.h`(`PassiveTrigger` enum) 및 `DataManager.cpp`(`ParsePassiveTrigger`) 확장.
+  2. `SkillManager::FormatPassiveTriggerText()` 및 `data/strings.json`(`skill.trigger.*`) 라벨 추가.
+  3. 발생 지점(`CombatManager` 또는 `EntityManager`)에서 `GameManager::Get().Skills().TriggerPassiveEvent(trigger, pos, ...)` 호출.
+  4. `tools/designer_core.py`(`PASSIVE_TRIGGERS`) 동기화.
+* **상시 능력치 키 추가**: `EntityManager::RecalculatePlayerStats()`와 `FormatBonusStatsSummary()`(`kOrder`)에 키 추가 + `data/strings.json`(`stats.extra.<key>`) 등록.
+
+### 3.3 비전투 퀘스트 목표 / NPC 역할 확장
+* **퀘스트 목표(`type`)**: `QuestManager`에 `Notify*()` 메서드 추가 → `EntityManager`/`UIManager`에서 트리거 → `designer_core.py`(`validate_all`)에 목표 검증 분기 추가.
+* **NPC 역할(`role`)**: `EntityManager::RenderNpc()`(근접 힌트 키) → `UIManager::InteractWithNpc()` 분기 → `UIManager::RenderNpcServicePanel()` 카드 추가 → `data/strings.json` 라벨 등록.
+
+### 3.4 UI 패널 추가 / 개편 (조선 한지 & 수묵화 두루마리 테마)
+* **테마 헬퍼 재사용**: `UIManager`의 `DrawHanjiPanel`, `DrawHanjiCard`, `DrawSealBadge`, `DrawInkMeter`, `DrawButton` 및 `HanjiTheme` 팔레트 사용.
+* **텍스트 범위 이탈 방지 필수**: 단일 줄은 `ResourceManager::DrawTextKRFit()`(자동 축소 + UTF-8 말줄임 `...`), 다중 줄 본문은 `DrawTextKRWrapped()` 사용.
+* **위젯 외부화**: 새 팝업/HUD 위젯은 `data/ui_layout.json`에 등록하고 `WidgetRect(data.GetHudWidget("id"), fallback)`으로 좌표를 읽어 `ui-hud` 툴과 정합성 유지.
+
+---
+
+## 4. 핵심 불변 규칙 & 알려진 함정 (Invariants & Gotchas)
+
+1. **C++ UI 문자열 하드코딩 금지**:
+   * 사용자에게 보이는 모든 텍스트·접두어·단위·마커는 `data/strings.json`에서 `GetText`/`FormatText`로 조회한다.
+   * `ResourceManager::LoadUIFont()`가 `data/*.json` 전체에서 고유 한글/기호 코드포인트를 자동 수집하므로, `strings.json`에만 넣으면 폰트 글리프 누락이 발생하지 않는다.
+2. **패시브 트리거 재진입 방지 (`m_inPassiveTrigger`)**:
+   * 조건 발동 심법(예: `OnCrit` → `damage_aoe`)이 다시 적에게 피해를 주어 무한 재귀를 일으키지 않도록 `SkillManager::TriggerPassiveEvent()`는 `m_inPassiveTrigger` 플래그로 재진입을 차단한다.
+3. **세이브/로드 원자성 & 하위 호환성**:
+   * `SaveManager`는 `.tmp → .bak → rename` 원자적 저장을 사용한다. 새 필드를 추가할 때는 `j.value("key", defaultVal)`로 구버전 세이브 파일과 하위 호환을 유지한다.
+4. **Windows 빌드 & 리소스 경로 분기**:
+   * 개발 워크스페이스 내부에서 실행할 때는 `GameManager::ResolveProjectBasePath()`가 프로젝트 루트의 `data/`·`assets/`를 우선 참조해 편집 즉시 반영한다.
+   * 배포용 실행 디렉토리(`build/Release/`)는 CMake `SyncRuntimeAssets ALL` 타겟이 매 빌드마다 `data/`·`assets/`를 클린 미러링한다.
+5. **스모크 테스트(`--smoke-test`) 작성 규칙**:
+   * 격리된 테스트 슬롯(`96~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
+   * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다.
+   * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
+
+---
+
+## 5. 빠른 검증 명령
+```powershell
+# 1. 기획 데이터 & 아트 매핑 교차 무결성 검증
+python tools/designer_tool.py validate --json
+python tools/designer_tool.py art verify --json
+
+# 2. Release 빌드 + 리소스 미러링 + 전체 자동 스모크 테스트
+powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest
+```
