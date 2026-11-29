@@ -57,6 +57,12 @@ private:
     void RenderVictoryOverlay() const;
 
     void OpenQuestDialogueForNpc(const NpcSpec& npc);
+    void DrawHanjiPanel(Rectangle rect, Color bg, Color border, bool scrollEnds = false) const;
+    void DrawHanjiCard(Rectangle rect, bool highlighted = false, Color borderColor = Color{148, 124, 92, 220}) const;
+    void DrawSealBadge(Rectangle rect, const std::string& label, Color sealColor = Color{174, 48, 40, 255}, float fontSize = 13.0f) const;
+    void DrawInkMeter(Rectangle rect, float ratio, Color fillCol, Color trackCol, const std::string& label,
+                      float fontSize, int shieldOverlay = 0, int maxVal = 1) const;
+    void DrawSumukhwaBackdrop(int sw, int sh, Color topCol, Color bottomCol) const;
     bool DrawButton(Rectangle rect, const std::string& label, Color bg, Color hoverBg, bool ignoreExitModal = false) const;
     static void PopLastUtf8Char(std::string& s);
     static size_t CountUtf8Chars(const std::string& s);

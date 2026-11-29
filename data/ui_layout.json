@@ -2,18 +2,8 @@
   "reference_width": 1280,
   "reference_height": 720,
   "lobby": {
-    "bg_top_color": [
-      18,
-      28,
-      24,
-      255
-    ],
-    "bg_bottom_color": [
-      36,
-      24,
-      18,
-      255
-    ],
+    "bg_top_color": [238, 228, 206, 255],
+    "bg_bottom_color": [202, 186, 156, 255],
     "elements": [
       {
         "id": "hero_art",
@@ -21,18 +11,13 @@
         "type": "sprite",
         "visible": true,
         "x": 575,
-        "y": 55,
+        "y": 50,
         "width": 130,
         "height": 130,
         "art_id": 301,
         "frame_w": 80,
         "frame_h": 80,
-        "color": [
-          255,
-          255,
-          255,
-          255
-        ]
+        "color": [255, 255, 255, 255]
       },
       {
         "id": "title_text",
@@ -40,19 +25,14 @@
         "type": "text",
         "visible": true,
         "x": 240,
-        "y": 195,
+        "y": 192,
         "width": 800,
         "height": 50,
         "text_key": "title.main",
         "text": "",
         "font_size": 42,
         "align": "center",
-        "color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "color": [34, 26, 20, 255]
       },
       {
         "id": "subtitle_text",
@@ -60,48 +40,28 @@
         "type": "text",
         "visible": true,
         "x": 240,
-        "y": 248,
+        "y": 246,
         "width": 800,
         "height": 26,
         "text_key": "title.subtitle",
         "text": "",
         "font_size": 17,
         "align": "center",
-        "color": [
-          210,
-          205,
-          195,
-          255
-        ]
+        "color": [146, 42, 36, 255]
       },
       {
         "id": "guide_card",
-        "label": "조작 안내 카드",
+        "label": "조작 안내 두루마리",
         "type": "guide_card",
         "visible": true,
         "x": 315,
-        "y": 288,
+        "y": 286,
         "width": 650,
-        "height": 165,
+        "height": 166,
         "font_size": 15,
-        "bg_color": [
-          15,
-          18,
-          28,
-          210
-        ],
-        "border_color": [
-          160,
-          140,
-          95,
-          200
-        ],
-        "color": [
-          245,
-          245,
-          245,
-          255
-        ],
+        "bg_color": [244, 235, 214, 240],
+        "border_color": [74, 56, 38, 245],
+        "color": [42, 34, 26, 255],
         "text_keys": [
           "title.guide_1",
           "title.guide_2",
@@ -116,34 +76,19 @@
         "type": "name_input",
         "visible": true,
         "x": 420,
-        "y": 472,
+        "y": 470,
         "width": 440,
         "height": 46,
         "text_key": "title.name_label",
         "text": "",
         "font_size": 18,
-        "bg_color": [
-          22,
-          26,
-          40,
-          235
-        ],
-        "border_color": [
-          180,
-          160,
-          110,
-          230
-        ],
-        "color": [
-          255,
-          255,
-          255,
-          255
-        ]
+        "bg_color": [250, 244, 228, 248],
+        "border_color": [108, 84, 56, 240],
+        "color": [32, 26, 20, 255]
       },
       {
         "id": "start_button",
-        "label": "새 게임 시작 버튼",
+        "label": "새 게임 시작 버튼 (주홍 낙관)",
         "type": "button",
         "action": "start_game",
         "visible": true,
@@ -154,34 +99,14 @@
         "text_key": "title.start_btn",
         "text": "",
         "font_size": 16,
-        "bg_color": [
-          140,
-          48,
-          42,
-          255
-        ],
-        "hover_color": [
-          185,
-          65,
-          55,
-          255
-        ],
-        "border_color": [
-          200,
-          185,
-          145,
-          220
-        ],
-        "color": [
-          255,
-          255,
-          255,
-          255
-        ]
+        "bg_color": [174, 48, 40, 255],
+        "hover_color": [204, 64, 52, 255],
+        "border_color": [78, 30, 24, 255],
+        "color": [252, 246, 232, 255]
       },
       {
         "id": "continue_button",
-        "label": "이어하기 버튼",
+        "label": "이어하기 버튼 (쪽빛 먹)",
         "type": "button",
         "action": "continue_game",
         "visible": true,
@@ -192,34 +117,14 @@
         "text_key": "title.continue_btn",
         "text": "",
         "font_size": 16,
-        "bg_color": [
-          46,
-          98,
-          138,
-          255
-        ],
-        "hover_color": [
-          64,
-          132,
-          182,
-          255
-        ],
-        "border_color": [
-          200,
-          185,
-          145,
-          220
-        ],
-        "color": [
-          255,
-          255,
-          255,
-          255
-        ]
+        "bg_color": [46, 86, 118, 255],
+        "hover_color": [62, 112, 150, 255],
+        "border_color": [34, 56, 78, 255],
+        "color": [252, 246, 232, 255]
       },
       {
         "id": "settings_button",
-        "label": "조작키 설정 버튼",
+        "label": "조작키 설정 버튼 (고목 먹색)",
         "type": "button",
         "action": "open_settings",
         "visible": true,
@@ -230,30 +135,10 @@
         "text_key": "title.settings_btn",
         "text": "",
         "font_size": 16,
-        "bg_color": [
-          62,
-          68,
-          86,
-          255
-        ],
-        "hover_color": [
-          88,
-          96,
-          122,
-          255
-        ],
-        "border_color": [
-          200,
-          185,
-          145,
-          220
-        ],
-        "color": [
-          255,
-          255,
-          255,
-          255
-        ]
+        "bg_color": [78, 64, 48, 255],
+        "hover_color": [104, 86, 64, 255],
+        "border_color": [48, 38, 28, 255],
+        "color": [252, 246, 232, 255]
       }
     ]
   },
@@ -261,172 +146,82 @@
     "widgets": [
       {
         "id": "player_status",
-        "label": "플레이어 상태창 (HP/MP/기력/EXP/골드/방향)",
+        "label": "플레이어 상태창 (한지 서첩)",
         "group": "hud",
         "visible": true,
         "x": 14,
         "y": 14,
-        "width": 295,
-        "height": 176,
-        "bg_color": [
-          14,
-          16,
-          24,
-          215
-        ],
-        "border_color": [
-          130,
-          118,
-          92,
-          220
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "width": 298,
+        "height": 178,
+        "bg_color": [240, 231, 208, 236],
+        "border_color": [68, 52, 36, 245],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "map_banner",
-        "label": "현재 지역 배너",
+        "label": "현재 지역 현판",
         "group": "hud",
         "visible": true,
         "x": 510,
         "y": 14,
         "width": 260,
-        "height": 32,
-        "bg_color": [
-          14,
-          16,
-          24,
-          215
-        ],
-        "border_color": [
-          130,
-          118,
-          92,
-          220
-        ],
-        "accent_color": [
-          255,
-          255,
-          255,
-          255
-        ]
+        "height": 34,
+        "bg_color": [240, 231, 208, 236],
+        "border_color": [68, 52, 36, 245],
+        "accent_color": [34, 26, 20, 255]
       },
       {
         "id": "boss_bar",
-        "label": "보스 체력바",
+        "label": "보스 체력바 (주홍 두루마리)",
         "group": "hud",
         "visible": true,
         "x": 360,
-        "y": 52,
+        "y": 54,
         "width": 560,
         "height": 48,
-        "bg_color": [
-          18,
-          10,
-          12,
-          225
-        ],
-        "border_color": [
-          230,
-          41,
-          55,
-          255
-        ],
-        "accent_color": [
-          205,
-          35,
-          45,
-          255
-        ]
+        "bg_color": [242, 232, 210, 242],
+        "border_color": [168, 42, 36, 255],
+        "accent_color": [182, 42, 38, 255]
       },
       {
         "id": "quest_tracker",
-        "label": "현재 퀘스트 트래커",
+        "label": "현재 퀘스트 서첩",
         "group": "hud",
         "visible": true,
-        "x": 1000,
+        "x": 996,
         "y": 14,
-        "width": 266,
-        "height": 135,
-        "bg_color": [
-          14,
-          16,
-          24,
-          205
-        ],
-        "border_color": [
-          130,
-          118,
-          92,
-          200
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "width": 270,
+        "height": 136,
+        "bg_color": [240, 231, 208, 232],
+        "border_color": [68, 52, 36, 240],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "minimap",
-        "label": "미니맵",
+        "label": "대동여지도풍 미니맵",
         "group": "hud",
         "visible": true,
-        "x": 1100,
+        "x": 1096,
         "y": 158,
-        "width": 166,
-        "height": 126,
-        "bg_color": [
-          10,
-          12,
-          18,
-          210
-        ],
-        "border_color": [
-          130,
-          118,
-          92,
-          200
-        ],
-        "accent_color": [
-          255,
-          255,
-          255,
-          255
-        ],
+        "width": 170,
+        "height": 128,
+        "bg_color": [232, 220, 192, 238],
+        "border_color": [68, 52, 36, 240],
+        "accent_color": [174, 48, 40, 255],
         "cell_size": 5
       },
       {
         "id": "action_bar",
-        "label": "하단 스킬/퀵슬롯 액션바",
+        "label": "하단 무술·도술 퀵슬롯",
         "group": "hud",
         "visible": true,
         "x": 70,
-        "y": 648,
+        "y": 646,
         "width": 1140,
-        "height": 60,
-        "bg_color": [
-          14,
-          16,
-          24,
-          220
-        ],
-        "border_color": [
-          130,
-          118,
-          92,
-          220
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "height": 62,
+        "bg_color": [240, 231, 208, 238],
+        "border_color": [68, 52, 36, 245],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "toast_area",
@@ -434,251 +229,116 @@
         "group": "hud",
         "visible": true,
         "x": 390,
-        "y": 115,
+        "y": 114,
         "width": 500,
-        "height": 32,
-        "bg_color": [
-          12,
-          14,
-          22,
-          205
-        ],
-        "border_color": [
-          130,
-          118,
-          92,
-          180
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "height": 34,
+        "bg_color": [42, 34, 26, 230],
+        "border_color": [186, 148, 86, 235],
+        "accent_color": [248, 222, 138, 255]
       },
       {
         "id": "dialogue_panel",
-        "label": "NPC 대화창",
+        "label": "NPC 대화 두루마리",
         "group": "popup",
         "visible": true,
-        "x": 290,
-        "y": 480,
-        "width": 700,
-        "height": 165,
-        "bg_color": [
-          14,
-          16,
-          26,
-          240
-        ],
-        "border_color": [
-          255,
-          203,
-          0,
-          255
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "x": 286,
+        "y": 476,
+        "width": 708,
+        "height": 166,
+        "bg_color": [244, 235, 214, 248],
+        "border_color": [68, 52, 36, 255],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "shop_panel",
-        "label": "상점 팝업창",
+        "label": "상점 / NPC 서비스 두루마리",
         "group": "popup",
         "visible": true,
-        "x": 310,
-        "y": 110,
-        "width": 660,
-        "height": 500,
-        "bg_color": [
-          14,
-          16,
-          26,
-          244
-        ],
-        "border_color": [
-          255,
-          203,
-          0,
-          255
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "x": 306,
+        "y": 108,
+        "width": 668,
+        "height": 502,
+        "bg_color": [244, 235, 214, 248],
+        "border_color": [68, 52, 36, 255],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "inventory_panel",
-        "label": "인벤토리/장비 팝업창",
+        "label": "행낭 / 장비 두루마리",
         "group": "popup",
         "visible": true,
-        "x": 340,
-        "y": 130,
-        "width": 600,
-        "height": 460,
-        "bg_color": [
-          14,
-          16,
-          26,
-          244
-        ],
-        "border_color": [
-          102,
-          191,
-          255,
-          255
-        ],
-        "accent_color": [
-          102,
-          191,
-          255,
-          255
-        ]
+        "x": 336,
+        "y": 128,
+        "width": 608,
+        "height": 462,
+        "bg_color": [244, 235, 214, 248],
+        "border_color": [68, 52, 36, 255],
+        "accent_color": [43, 108, 92, 255]
       },
       {
         "id": "quest_log_panel",
-        "label": "퀘스트 일지 팝업창",
+        "label": "의뢰 서책",
         "group": "popup",
         "visible": true,
-        "x": 330,
-        "y": 140,
-        "width": 620,
-        "height": 440,
-        "bg_color": [
-          14,
-          16,
-          26,
-          244
-        ],
-        "border_color": [
-          255,
-          203,
-          0,
-          255
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "x": 326,
+        "y": 138,
+        "width": 628,
+        "height": 442,
+        "bg_color": [244, 235, 214, 248],
+        "border_color": [68, 52, 36, 255],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "settings_panel",
-        "label": "조작키 설정 팝업창",
+        "label": "조작키 설정 두루마리",
         "group": "popup",
         "visible": true,
-        "x": 200,
-        "y": 66,
-        "width": 880,
-        "height": 588,
-        "bg_color": [
-          14,
-          16,
-          26,
-          246
-        ],
-        "border_color": [
-          130,
-          195,
-          255,
-          255
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "x": 196,
+        "y": 64,
+        "width": 888,
+        "height": 590,
+        "bg_color": [244, 235, 214, 250],
+        "border_color": [68, 52, 36, 255],
+        "accent_color": [46, 86, 118, 255]
       },
       {
         "id": "skill_panel",
-        "label": "스킬북 및 슬롯 장착 팝업창",
+        "label": "무술·도술 비급서",
         "group": "popup",
         "visible": true,
-        "x": 210,
-        "y": 72,
-        "width": 860,
-        "height": 576,
-        "bg_color": [
-          14,
-          16,
-          26,
-          246
-        ],
-        "border_color": [
-          130,
-          205,
-          255,
-          255
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "x": 206,
+        "y": 70,
+        "width": 868,
+        "height": 578,
+        "bg_color": [244, 235, 214, 250],
+        "border_color": [68, 52, 36, 255],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "stats_panel",
-        "label": "캐릭터 스탯 및 성장 팝업창",
+        "label": "기혈·능력치 서책",
         "group": "popup",
         "visible": true,
-        "x": 220,
-        "y": 84,
-        "width": 840,
-        "height": 552,
-        "bg_color": [
-          14,
-          16,
-          26,
-          246
-        ],
-        "border_color": [
-          255,
-          203,
-          0,
-          255
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "x": 216,
+        "y": 82,
+        "width": 848,
+        "height": 554,
+        "bg_color": [244, 235, 214, 250],
+        "border_color": [68, 52, 36, 255],
+        "accent_color": [174, 48, 40, 255]
       },
       {
         "id": "exit_panel",
-        "label": "게임 종료 및 저장 팝업창",
+        "label": "종료 및 저장 두루마리",
         "group": "popup",
         "visible": true,
-        "x": 380,
-        "y": 175,
-        "width": 520,
-        "height": 370,
-        "bg_color": [
-          14,
-          16,
-          26,
-          248
-        ],
-        "border_color": [
-          215,
-          165,
-          90,
-          255
-        ],
-        "accent_color": [
-          255,
-          203,
-          0,
-          255
-        ]
+        "x": 376,
+        "y": 172,
+        "width": 528,
+        "height": 374,
+        "bg_color": [244, 235, 214, 252],
+        "border_color": [146, 46, 38, 255],
+        "accent_color": [174, 48, 40, 255]
       }
     ]
   }

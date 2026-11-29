@@ -165,9 +165,11 @@ void ResourceManager::DrawTextKR(const std::string& text, float x, float y, floa
     float sx = std::round(x);
     float sy = std::round(y);
     int luminance = static_cast<int>(color.r) + static_cast<int>(color.g) + static_cast<int>(color.b);
-    if (luminance > 70 && color.a > 20) {
-        unsigned char shadowA = static_cast<unsigned char>(std::min(210, static_cast<int>(color.a) * 4 / 5));
-        DrawTextEx(m_font, text.c_str(), Vector2{sx + 1.0f, sy + 1.0f}, fontSize, 1.0f, Color{6, 8, 14, shadowA});
+    // Only add dark drop shadow behind bright text (e.g. white/gold on meters/buttons);
+    // dark ink text on light Hanji parchment stays razor-sharp without muddy shadow.
+    if (luminance > 360 && color.a > 20) {
+        unsigned char shadowA = static_cast<unsigned char>(std::min(200, static_cast<int>(color.a) * 4 / 5));
+        DrawTextEx(m_font, text.c_str(), Vector2{sx + 1.0f, sy + 1.0f}, fontSize, 1.0f, Color{12, 10, 8, shadowA});
     }
     DrawTextEx(m_font, text.c_str(), Vector2{sx, sy}, fontSize, 1.0f, color);
 }

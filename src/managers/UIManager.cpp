@@ -14,6 +14,25 @@
 #include <cmath>
 #include <cstdio>
 
+namespace HanjiTheme {
+    constexpr Color kInkDark     = {30, 24, 18, 255};
+    constexpr Color kInkSub      = {86, 72, 56, 255};
+    constexpr Color kInkMuted    = {122, 106, 86, 255};
+    constexpr Color kSealRed     = {174, 46, 38, 255};
+    constexpr Color kSealHover   = {202, 62, 50, 255};
+    constexpr Color kJade        = {38, 114, 92, 255};
+    constexpr Color kJadeHover   = {52, 144, 118, 255};
+    constexpr Color kIndigo      = {42, 84, 124, 255};
+    constexpr Color kIndigoHover = {58, 110, 158, 255};
+    constexpr Color kBronze      = {148, 96, 28, 255};
+    constexpr Color kBronzeHover = {182, 120, 38, 255};
+    constexpr Color kWood        = {78, 64, 48, 255};
+    constexpr Color kWoodHover   = {106, 86, 64, 255};
+    constexpr Color kBorder      = {68, 52, 36, 248};
+    constexpr Color kCardBorder  = {148, 124, 92, 220};
+    constexpr Color kPaperBg     = {244, 235, 214, 248};
+}
+
 static Rectangle WidgetRect(const HudWidgetSpec* w, Rectangle fallback) {
     if (!w) return fallback;
     return Rectangle{w->x, w->y, w->width, w->height};
@@ -278,16 +297,163 @@ void UIManager::Update(float dt) {
     }
 }
 
+void UIManager::DrawHanjiPanel(Rectangle rect, Color bg, Color border, bool scrollEnds) const {
+    // Soft ink drop shadow
+    DrawRectangleRounded(Rectangle{rect.x + 4.0f, rect.y + 5.0f, rect.width, rect.height},
+                         0.04f, 6, Color{24, 18, 12, 78});
+
+    // Main Hanji rice-paper body
+    DrawRectangleRounded(rect, 0.04f, 6, bg);
+
+    // Subtle horizontal handmade Hanji paper fiber lines
+    Color grainCol{
+        static_cast<unsigned char>(std::max(0, static_cast<int>(bg.r) - 20)),
+        static_cast<unsigned char>(std::max(0, static_cast<int>(bg.g) - 22)),
+        static_cast<unsigned char>(std::max(0, static_cast<int>(bg.b) - 26)),
+        static_cast<unsigned char>(std::min(48, static_cast<int>(bg.a) / 5))
+    };
+    for (float gy = rect.y + 8.0f; gy < rect.y + rect.height - 6.0f; gy += 9.0f) {
+        DrawLineEx(Vector2{rect.x + 6.0f, gy}, Vector2{rect.x + rect.width - 6.0f, gy}, 1.0f, grainCol);
+    }
+
+    // Outer ink/wood border + recessed inner Changsal hairline
+    DrawRectangleRoundedLinesEx(rect, 0.04f, 6, 2.0f, border);
+    if (rect.width > 24.0f && rect.height > 24.0f) {
+        Rectangle inner{rect.x + 4.5f, rect.y + 4.5f, rect.width - 9.0f, rect.height - 9.0f};
+        Color innerCol{156, 132, 96, static_cast<unsigned char>(std::min(210, static_cast<int>(border.a)))};
+        DrawRectangleLinesEx(inner, 1.0f, innerCol);
+
+        // Traditional Joseon corner L-brackets (창살 모서리 장식)
+        float k = std::min(12.0f, std::min(rect.width, rect.height) * 0.18f);
+        float x0 = rect.x + 4.0f, y0 = rect.y + 4.0f;
+        float x1 = rect.x + rect.width - 4.0f, y1 = rect.y + rect.height - 4.0f;
+        DrawLineEx(Vector2{x0, y0 + k}, Vector2{x0, y0}, 2.0f, border);
+        DrawLineEx(Vector2{x0, y0}, Vector2{x0 + k, y0}, 2.0f, border);
+        DrawLineEx(Vector2{x1 - k, y0}, Vector2{x1, y0}, 2.0f, border);
+        DrawLineEx(Vector2{x1, y0}, Vector2{x1, y0 + k}, 2.0f, border);
+        DrawLineEx(Vector2{x0, y1 - k}, Vector2{x0, y1}, 2.0f, border);
+        DrawLineEx(Vector2{x0, y1}, Vector2{x0 + k, y1}, 2.0f, border);
+        DrawLineEx(Vector2{x1 - k, y1}, Vector2{x1, y1}, 2.0f, border);
+        DrawLineEx(Vector2{x1, y1}, Vector2{x1, y1 - k}, 2.0f, border);
+    }
+
+    // Optional left & right wooden scroll rollers with brass caps (두루마리 축봉)
+    if (scrollEnds) {
+        const float rodW = 10.0f;
+        const float capH = 9.0f;
+        Color woodDark{64, 44, 28, 255};
+        Color woodHi{108, 76, 48, 255};
+        Color brass{198, 156, 68, 255};
+        Color outline{34, 24, 16, 255};
+        for (float rx : {rect.x - rodW + 2.0f, rect.x + rect.width - 2.0f}) {
+            Rectangle rod{rx, rect.y - 5.0f, rodW, rect.height + 10.0f};
+            DrawRectangleRounded(rod, 0.35f, 4, woodDark);
+            DrawRectangle(static_cast<int>(rx + 2), static_cast<int>(rod.y + capH), 3,
+                          static_cast<int>(rod.height - capH * 2), woodHi);
+            DrawRectangleRoundedLinesEx(rod, 0.35f, 4, 1.5f, outline);
+            // Brass top & bottom endcaps
+            DrawRectangleRounded(Rectangle{rx - 1.0f, rod.y - 3.0f, rodW + 2.0f, capH}, 0.3f, 4, brass);
+            DrawRectangleRoundedLinesEx(Rectangle{rx - 1.0f, rod.y - 3.0f, rodW + 2.0f, capH}, 0.3f, 4, 1.0f, outline);
+            DrawRectangleRounded(Rectangle{rx - 1.0f, rod.y + rod.height - capH + 3.0f, rodW + 2.0f, capH}, 0.3f, 4, brass);
+            DrawRectangleRoundedLinesEx(Rectangle{rx - 1.0f, rod.y + rod.height - capH + 3.0f, rodW + 2.0f, capH}, 0.3f, 4, 1.0f, outline);
+        }
+    }
+}
+
+void UIManager::DrawHanjiCard(Rectangle rect, bool highlighted, Color borderColor) const {
+    Color fill = highlighted ? Color{250, 242, 222, 255} : Color{232, 220, 194, 255};
+    DrawRectangleRounded(rect, 0.08f, 4, fill);
+    DrawLineEx(Vector2{rect.x + 3.0f, rect.y + 1.5f}, Vector2{rect.x + rect.width - 3.0f, rect.y + 1.5f},
+               1.0f, Color{255, 250, 236, 175});
+    DrawRectangleRoundedLinesEx(rect, 0.08f, 4, highlighted ? 1.8f : 1.0f, borderColor);
+}
+
+void UIManager::DrawSealBadge(Rectangle rect, const std::string& label, Color sealColor, float fontSize) const {
+    DrawRectangleRounded(rect, 0.16f, 4, sealColor);
+    DrawRectangleRoundedLinesEx(rect, 0.16f, 4, 1.5f, Color{96, 22, 18, 255});
+    if (rect.width > 8.0f && rect.height > 8.0f) {
+        DrawRectangleLinesEx(Rectangle{rect.x + 2.5f, rect.y + 2.5f, rect.width - 5.0f, rect.height - 5.0f},
+                             1.0f, Color{252, 236, 214, 175});
+    }
+    const auto& res = GameManager::Get().Resources();
+    res.DrawTextKRFit(label, rect.x + 3.0f, rect.y + (rect.height - fontSize) * 0.5f,
+                      std::max(10.0f, rect.width - 6.0f), fontSize, Color{252, 246, 232, 255}, 9.0f, 1);
+}
+
+void UIManager::DrawInkMeter(Rectangle rect, float ratio, Color fillCol, Color trackCol, const std::string& label,
+                             float fontSize, int shieldOverlay, int maxVal) const {
+    float clamped = std::clamp(ratio, 0.0f, 1.0f);
+    DrawRectangleRounded(rect, 0.2f, 4, trackCol);
+    if (clamped > 0.001f) {
+        Rectangle fillR{rect.x + 1.0f, rect.y + 1.0f, std::max(2.0f, (rect.width - 2.0f) * clamped), rect.height - 2.0f};
+        DrawRectangleRounded(fillR, 0.2f, 4, fillCol);
+        // Subtle brush highlight along upper edge
+        DrawLineEx(Vector2{fillR.x + 2.0f, fillR.y + 2.0f},
+                   Vector2{fillR.x + std::max(2.0f, fillR.width - 2.0f), fillR.y + 2.0f},
+                   1.5f, Color{255, 248, 230, 85});
+    }
+    if (shieldOverlay > 0 && maxVal > 0) {
+        float shRatio = std::clamp(static_cast<float>(shieldOverlay) / static_cast<float>(maxVal), 0.0f, 1.0f);
+        DrawRectangleRounded(Rectangle{rect.x + 1.0f, rect.y + 1.0f, (rect.width - 2.0f) * shRatio, rect.height - 2.0f},
+                             0.2f, 4, Color{96, 206, 224, 145});
+    }
+    DrawRectangleRoundedLinesEx(rect, 0.2f, 4, 1.2f, Color{56, 44, 32, 220});
+
+    if (!label.empty()) {
+        const auto& res = GameManager::Get().Resources();
+        res.DrawTextKRFit(label, rect.x + 6.0f, rect.y + (rect.height - fontSize) * 0.5f,
+                          std::max(24.0f, rect.width - 12.0f), fontSize, Color{254, 250, 240, 255}, 9.5f, 0);
+    }
+}
+
+void UIManager::DrawSumukhwaBackdrop(int sw, int sh, Color topCol, Color bottomCol) const {
+    // Aged Hanji sky gradient
+    DrawRectangleGradientV(0, 0, sw, sh, topCol, bottomCol);
+
+    // Subtle handmade paper grain across screen
+    for (int y = 0; y < sh; y += 12) {
+        DrawLine(0, y, sw, y, Color{150, 134, 108, 18});
+    }
+
+    // Distant pale sumi-e ink mountain range (원경 수묵산)
+    Color farInk{146, 140, 128, 72};
+    DrawTriangle(Vector2{-40, (float)sh}, Vector2{460, (float)sh}, Vector2{210, sh * 0.44f}, farInk);
+    DrawTriangle(Vector2{240, (float)sh}, Vector2{860, (float)sh}, Vector2{560, sh * 0.38f}, farInk);
+    DrawTriangle(Vector2{680, (float)sh}, Vector2{(float)sw + 60, (float)sh}, Vector2{1010, sh * 0.42f}, farInk);
+
+    // Misty morning clouds band (수묵 안개)
+    DrawRectangleGradientV(0, static_cast<int>(sh * 0.50f), sw, static_cast<int>(sh * 0.22f),
+                           Color{242, 234, 214, 115}, Color{242, 234, 214, 0});
+
+    // Closer darker ink mountain peaks (근경 먹산)
+    Color nearInk{76, 70, 62, 105};
+    DrawTriangle(Vector2{-60, (float)sh}, Vector2{380, (float)sh}, Vector2{120, sh * 0.58f}, nearInk);
+    DrawTriangle(Vector2{840, (float)sh}, Vector2{(float)sw + 80, (float)sh}, Vector2{1140, sh * 0.54f}, nearInk);
+
+    // Subtle red seal sun/moon emblem behind top sprite
+    DrawCircle(sw / 2, 118, 66.0f, Color{186, 62, 50, 32});
+    DrawCircleLines(sw / 2, 118, 66.0f, Color{168, 56, 46, 75});
+
+    // Outer decorative scroll frame around screen perimeter
+    DrawRectangleLinesEx(Rectangle{12.0f, 12.0f, sw - 24.0f, sh - 24.0f}, 2.0f, Color{84, 66, 46, 155});
+    DrawRectangleLinesEx(Rectangle{18.0f, 18.0f, sw - 36.0f, sh - 36.0f}, 1.0f, Color{148, 124, 92, 130});
+}
+
 bool UIManager::DrawButton(Rectangle rect, const std::string& label, Color bg, Color hoverBg, bool ignoreExitModal) const {
     bool blocked = m_exitDialogOpen && !ignoreExitModal;
     Vector2 mp = GetMousePosition();
     bool hover = !blocked && CheckCollisionPointRec(mp, rect);
-    DrawRectangleRounded(rect, 0.22f, 6, hover ? hoverBg : bg);
-    DrawRectangleRoundedLinesEx(rect, 0.22f, 6, 1.5f, Color{200, 185, 145, 220});
+    DrawRectangleRounded(Rectangle{rect.x + 1.5f, rect.y + 2.0f, rect.width, rect.height}, 0.16f, 6, Color{34, 26, 18, 68});
+    DrawRectangleRounded(rect, 0.16f, 6, hover ? hoverBg : bg);
+    DrawRectangleRoundedLinesEx(rect, 0.16f, 6, 1.5f, Color{54, 38, 24, 235});
+    if (rect.width > 12.0f && rect.height > 12.0f) {
+        DrawRectangleLinesEx(Rectangle{rect.x + 2.5f, rect.y + 2.5f, rect.width - 5.0f, rect.height - 5.0f},
+                             1.0f, Color{248, 236, 206, 85});
+    }
 
     const auto& res = GameManager::Get().Resources();
     res.DrawTextKRFit(label, rect.x + 6.0f, rect.y + (rect.height - 16.0f) * 0.5f,
-                      std::max(12.0f, rect.width - 12.0f), 16.0f, WHITE, 10.5f, 1);
+                      std::max(12.0f, rect.width - 12.0f), 16.0f, Color{252, 246, 234, 255}, 10.5f, 1);
 
     return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
@@ -300,7 +466,7 @@ void UIManager::RenderTitleScreen() {
     int sw = gm.GetScreenWidthPx();
     int sh = gm.GetScreenHeightPx();
 
-    DrawRectangleGradientV(0, 0, sw, sh, lobby.bgTopColor, lobby.bgBottomColor);
+    DrawSumukhwaBackdrop(sw, sh, lobby.bgTopColor, lobby.bgBottomColor);
 
     auto resolveElemText = [&](const LobbyElementSpec& e) -> std::string {
         if (!e.text.empty()) return e.text;
@@ -323,44 +489,41 @@ void UIManager::RenderTitleScreen() {
             float srcH = (elem.frameH > 0) ? static_cast<float>(elem.frameH) : static_cast<float>(tex.height);
             DrawTexturePro(tex, Rectangle{0, 0, srcW, srcH}, r, Vector2{0, 0}, 0.0f, elem.color);
         } else if (elem.type == "panel") {
-            DrawRectangleRounded(r, 0.1f, 8, elem.bgColor);
-            DrawRectangleRoundedLinesEx(r, 0.1f, 8, 1.5f, elem.borderColor);
+            DrawHanjiPanel(r, elem.bgColor, elem.borderColor, false);
         } else if (elem.type == "text") {
             std::string txt = resolveElemText(elem);
             int alignCode = (elem.align == "center") ? 1 : (elem.align == "right" ? 2 : 0);
             res.DrawTextKRFit(txt, r.x, r.y, r.width, elem.fontSize, elem.color, 11.0f, alignCode);
         } else if (elem.type == "guide_card") {
-            DrawRectangleRounded(r, 0.1f, 8, elem.bgColor);
-            DrawRectangleRoundedLinesEx(r, 0.1f, 8, 1.5f, elem.borderColor);
+            DrawHanjiPanel(r, elem.bgColor, elem.borderColor, true);
             float lineY = r.y + 16.0f;
             float stepY = elem.textKeys.empty() ? 28.0f
                 : std::max(22.0f, (r.height - 24.0f) / static_cast<float>(elem.textKeys.size()));
             for (size_t i = 0; i < elem.textKeys.size(); ++i) {
                 Color lineCol = elem.color;
-                if (i == 3) lineCol = Color{180, 225, 255, 255};
-                else if (i >= 4) lineCol = Color{190, 210, 180, 255};
-                res.DrawTextKRFit(data.GetText(elem.textKeys[i]), r.x + 18.0f, lineY,
-                                  std::max(60.0f, r.width - 36.0f), elem.fontSize, lineCol, 10.5f, 0);
+                if (i == 3) lineCol = HanjiTheme::kIndigo;
+                else if (i >= 4) lineCol = HanjiTheme::kJade;
+                res.DrawTextKRFit(data.GetText(elem.textKeys[i]), r.x + 20.0f, lineY,
+                                  std::max(60.0f, r.width - 40.0f), elem.fontSize, lineCol, 10.5f, 0);
                 lineY += stepY;
             }
         } else if (elem.type == "name_input") {
             std::string lbl = resolveElemText(elem);
             float lblW = res.MeasureTextKR(lbl, elem.fontSize);
-            Rectangle inputBox{r.x + lblW + 14.0f, r.y + 4.0f, std::max(140.0f, r.width - lblW - 22.0f), r.height - 8.0f};
+            Rectangle inputBox{r.x + lblW + 14.0f, r.y + 5.0f, std::max(140.0f, r.width - lblW - 22.0f), r.height - 10.0f};
 
-            DrawRectangleRounded(r, 0.18f, 6, Color{15, 18, 28, 200});
-            DrawRectangleRoundedLinesEx(r, 0.18f, 6, 1.2f, Color{120, 110, 88, 180});
-            res.DrawTextKR(lbl, r.x + 12.0f, r.y + (r.height - elem.fontSize) * 0.5f, elem.fontSize, GOLD);
+            DrawHanjiPanel(r, Color{238, 228, 204, 240}, HanjiTheme::kBorder, false);
+            res.DrawTextKR(lbl, r.x + 12.0f, r.y + (r.height - elem.fontSize) * 0.5f, elem.fontSize, HanjiTheme::kSealRed);
 
-            Color boxBorder = m_nameInputFocused ? SKYBLUE : elem.borderColor;
-            DrawRectangleRounded(inputBox, 0.18f, 6, elem.bgColor);
-            DrawRectangleRoundedLinesEx(inputBox, 0.18f, 6, m_nameInputFocused ? 2.0f : 1.5f, boxBorder);
+            Color boxBorder = m_nameInputFocused ? HanjiTheme::kSealRed : elem.borderColor;
+            DrawRectangleRounded(inputBox, 0.12f, 6, elem.bgColor);
+            DrawRectangleRoundedLinesEx(inputBox, 0.12f, 6, m_nameInputFocused ? 2.0f : 1.4f, boxBorder);
 
             float textMaxW = std::max(40.0f, inputBox.width - 20.0f);
             if (m_lobbyPlayerName.empty()) {
                 res.DrawTextKRFit(data.GetText("title.name_placeholder"),
                                   inputBox.x + 10.0f, inputBox.y + (inputBox.height - elem.fontSize) * 0.5f,
-                                  textMaxW, elem.fontSize, GRAY, 11.0f, 0);
+                                  textMaxW, elem.fontSize, HanjiTheme::kInkMuted, 11.0f, 0);
             } else {
                 res.DrawTextKRFit(m_lobbyPlayerName,
                                   inputBox.x + 10.0f, inputBox.y + (inputBox.height - elem.fontSize) * 0.5f,
@@ -370,7 +533,7 @@ void UIManager::RenderTitleScreen() {
             if (m_nameInputFocused && static_cast<int>(m_cursorBlinkTimer * 2.2f) % 2 == 0) {
                 float cw = std::min(textMaxW, res.MeasureTextKR(m_lobbyPlayerName, elem.fontSize));
                 float cx = inputBox.x + 11.0f + cw;
-                DrawLineEx(Vector2{cx, inputBox.y + 7.0f}, Vector2{cx, inputBox.y + inputBox.height - 7.0f}, 2.0f, GOLD);
+                DrawLineEx(Vector2{cx, inputBox.y + 6.0f}, Vector2{cx, inputBox.y + inputBox.height - 6.0f}, 2.0f, HanjiTheme::kSealRed);
             }
 
             if (mousePressed && CheckCollisionPointRec(mp, r)) {
@@ -381,12 +544,17 @@ void UIManager::RenderTitleScreen() {
             std::string label = resolveElemText(elem);
             bool disabled = (elem.action == "continue_game" && !gm.Save().HasSaveFile(1));
             bool hover = !modalOpen && !disabled && CheckCollisionPointRec(mp, r);
-            Color bgCol = disabled ? Color{48, 52, 64, 180} : (hover ? elem.hoverColor : elem.bgColor);
-            Color bdCol = disabled ? Color{90, 92, 105, 160} : elem.borderColor;
-            Color txtCol = disabled ? Color{140, 145, 160, 200} : elem.color;
+            Color bgCol = disabled ? Color{178, 168, 148, 210} : (hover ? elem.hoverColor : elem.bgColor);
+            Color bdCol = disabled ? Color{128, 118, 100, 200} : elem.borderColor;
+            Color txtCol = disabled ? Color{112, 102, 86, 220} : elem.color;
 
-            DrawRectangleRounded(r, 0.22f, 6, bgCol);
-            DrawRectangleRoundedLinesEx(r, 0.22f, 6, 1.5f, bdCol);
+            DrawRectangleRounded(Rectangle{r.x + 2.0f, r.y + 3.0f, r.width, r.height}, 0.16f, 6, Color{34, 26, 18, 72});
+            DrawRectangleRounded(r, 0.16f, 6, bgCol);
+            DrawRectangleRoundedLinesEx(r, 0.16f, 6, 1.8f, bdCol);
+            if (!disabled) {
+                DrawRectangleLinesEx(Rectangle{r.x + 3.0f, r.y + 3.0f, r.width - 6.0f, r.height - 6.0f},
+                                     1.0f, Color{252, 240, 212, 100});
+            }
             res.DrawTextKRFit(label, r.x + 6.0f, r.y + (r.height - elem.fontSize) * 0.5f,
                               std::max(20.0f, r.width - 12.0f), elem.fontSize, txtCol, 11.0f, 1);
             if (!disabled && hover && mousePressed) {
@@ -421,80 +589,76 @@ void UIManager::RenderHUD() const {
     const auto& eco = gm.Economy();
     const auto& mapMgr = gm.Map();
 
-    // --- Player Status Card ---
+    // --- Player Status Card (Hanji Scroll Card + Cinnabar Level Seal) ---
     const HudWidgetSpec* statusSpec = data.GetHudWidget("player_status");
     if (!statusSpec || statusSpec->visible) {
-        Rectangle card = WidgetRect(statusSpec, Rectangle{14, 14, 295, 176});
-        Color bg = statusSpec ? statusSpec->bgColor : Color{14, 16, 24, 215};
-        Color border = statusSpec ? statusSpec->borderColor : Color{130, 118, 92, 220};
-        Color accent = statusSpec ? statusSpec->accentColor : GOLD;
+        Rectangle card = WidgetRect(statusSpec, Rectangle{14, 14, 298, 178});
+        Color bg = statusSpec ? statusSpec->bgColor : Color{240, 231, 208, 236};
+        Color border = statusSpec ? statusSpec->borderColor : HanjiTheme::kBorder;
+        Color accent = statusSpec ? statusSpec->accentColor : HanjiTheme::kSealRed;
 
-        DrawRectangleRounded(card, 0.12f, 8, bg);
-        DrawRectangleRoundedLinesEx(card, 0.12f, 8, 1.5f, border);
+        DrawHanjiPanel(card, bg, border, false);
 
-        float innerW = std::max(120.0f, card.width - 24.0f);
+        float innerW = std::max(120.0f, card.width - 26.0f);
+        // Cinnabar red stamp seal for Level (낙관 도장)
+        DrawSealBadge(Rectangle{card.x + 12, card.y + 9, 44, 21}, "Lv." + std::to_string(player.level), accent, 12.0f);
         std::string displayName = player.name.empty() ? data.GetPlayerSpec().name : player.name;
-        std::string header = "Lv." + std::to_string(player.level) + "  " + displayName;
-        res.DrawTextKRFit(header, card.x + 12, card.y + 8, innerW, 17.5f, accent, 12.0f, 0);
+        res.DrawTextKRFit(displayName, card.x + 62, card.y + 10, std::max(80.0f, innerW - 50.0f), 17.0f,
+                          HanjiTheme::kInkDark, 11.5f, 0);
 
         // HP Bar (+ Shield overlay)
         float hpRatio = std::clamp(static_cast<float>(player.hp) / static_cast<float>(std::max(1, player.maxHp)), 0.0f, 1.0f);
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 32, innerW, 17}, 0.25f, 4, Color{45, 20, 22, 255});
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 32, innerW * hpRatio, 17}, 0.25f, 4, Color{215, 48, 52, 255});
-        if (player.status.shieldHp > 0) {
-            float shRatio = std::clamp(static_cast<float>(player.status.shieldHp) / static_cast<float>(std::max(1, player.maxHp)), 0.0f, 1.0f);
-            DrawRectangleRounded(Rectangle{card.x + 12, card.y + 32, innerW * shRatio, 17}, 0.25f, 4, Color{85, 215, 255, 155});
-        }
         std::string hpLabel = "HP " + std::to_string(player.hp) + " / " + std::to_string(player.maxHp);
-        if (player.status.shieldHp > 0) {
-            hpLabel += "  (+" + std::to_string(player.status.shieldHp) + ")";
-        }
-        res.DrawTextKRFit(hpLabel, card.x + 18, card.y + 33, innerW - 12.0f, 13.5f, WHITE, 10.0f, 0);
+        if (player.status.shieldHp > 0) hpLabel += " (+" + std::to_string(player.status.shieldHp) + ")";
+        DrawInkMeter(Rectangle{card.x + 13, card.y + 34, innerW, 17}, hpRatio,
+                     Color{184, 50, 44, 255}, Color{72, 42, 38, 230}, hpLabel, 13.0f, player.status.shieldHp, player.maxHp);
 
-        // MP Bar (Mana)
+        // MP Bar (Indigo Ink)
         float mpRatio = std::clamp(player.mp / static_cast<float>(std::max(1, player.maxMp)), 0.0f, 1.0f);
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 53, innerW, 15}, 0.25f, 4, Color{18, 28, 52, 255});
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 53, innerW * mpRatio, 15}, 0.25f, 4, Color{58, 135, 235, 255});
-        res.DrawTextKRFit(data.GetText("hud.mp_label") + " " + std::to_string(static_cast<int>(player.mp)) + " / " + std::to_string(player.maxMp),
-                          card.x + 18, card.y + 54, innerW - 12.0f, 12.5f, WHITE, 10.0f, 0);
+        DrawInkMeter(Rectangle{card.x + 13, card.y + 55, innerW, 15}, mpRatio,
+                     Color{44, 96, 146, 255}, Color{36, 52, 68, 225},
+                     data.GetText("hud.mp_label") + " " + std::to_string(static_cast<int>(player.mp)) + " / " + std::to_string(player.maxMp),
+                     12.0f);
 
-        // Energy Bar (Stamina / 기력)
+        // Energy Bar (Warm Ochre/Brass Ink)
         float enRatio = std::clamp(player.energy / static_cast<float>(std::max(1, player.maxEnergy)), 0.0f, 1.0f);
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 72, innerW, 15}, 0.25f, 4, Color{48, 36, 16, 255});
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 72, innerW * enRatio, 15}, 0.25f, 4, Color{225, 168, 42, 255});
-        res.DrawTextKRFit(data.GetText("hud.energy_label") + " " + std::to_string(static_cast<int>(player.energy)) + " / " + std::to_string(player.maxEnergy),
-                          card.x + 18, card.y + 73, innerW - 12.0f, 12.5f, WHITE, 10.0f, 0);
+        DrawInkMeter(Rectangle{card.x + 13, card.y + 74, innerW, 15}, enRatio,
+                     Color{186, 130, 38, 255}, Color{68, 54, 34, 225},
+                     data.GetText("hud.energy_label") + " " + std::to_string(static_cast<int>(player.energy)) + " / " + std::to_string(player.maxEnergy),
+                     12.0f);
 
-        // EXP Bar
+        // EXP Bar (Celadon Jade)
         int needExp = ent.GetExpToNextLevel();
         float expRatio = std::clamp(static_cast<float>(player.exp) / static_cast<float>(std::max(1, needExp)), 0.0f, 1.0f);
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 92, innerW, 13}, 0.25f, 4, Color{24, 30, 48, 255});
-        DrawRectangleRounded(Rectangle{card.x + 12, card.y + 92, innerW * expRatio, 13}, 0.25f, 4, Color{110, 195, 130, 255});
-        res.DrawTextKRFit("EXP " + std::to_string(player.exp) + " / " + std::to_string(needExp),
-                          card.x + 18, card.y + 92, innerW - 12.0f, 11.5f, WHITE, 9.5f, 0);
+        DrawInkMeter(Rectangle{card.x + 13, card.y + 93, innerW, 13}, expRatio,
+                     Color{54, 132, 98, 255}, Color{42, 56, 48, 220},
+                     "EXP " + std::to_string(player.exp) + " / " + std::to_string(needExp), 11.0f);
 
-        // Stats & Gold
+        // Stats & Sangpyeong-tongbo Gold
         int effAtk = ent.GetEffectivePlayerAtk();
         std::string statLine = "ATK " + std::to_string(effAtk) + "   DEF " + std::to_string(player.def);
         const Texture2D& coinTex = res.GetTexture(604);
         float goldX = card.x + card.width - 110.0f;
-        res.DrawTextKRFit(statLine, card.x + 12, card.y + 114, std::max(60.0f, goldX - (card.x + 18.0f)), 15.0f,
-                          player.status.buffTimer > 0.0f ? GOLD : RAYWHITE, 11.0f, 0);
+        res.DrawTextKRFit(statLine, card.x + 13, card.y + 114, std::max(60.0f, goldX - (card.x + 18.0f)), 15.0f,
+                          player.status.buffTimer > 0.0f ? HanjiTheme::kSealRed : HanjiTheme::kInkDark, 11.0f, 0);
 
         DrawTexturePro(coinTex, Rectangle{0, 0, (float)coinTex.width, (float)coinTex.height},
-                       Rectangle{goldX, card.y + 112, 18, 18}, Vector2{0, 0}, 0.0f, WHITE);
-        res.DrawTextKRFit(std::to_string(eco.GetGold()) + " G", goldX + 23.0f, card.y + 113, 82.0f, 16.0f, accent, 11.0f, 0);
+                       Rectangle{goldX, card.y + 113, 18, 18}, Vector2{0, 0}, 0.0f, WHITE);
+        res.DrawTextKRFit(std::to_string(eco.GetGold()) + " G", goldX + 23.0f, card.y + 114, 82.0f, 15.5f,
+                          HanjiTheme::kBronze, 11.0f, 0);
 
-        // 8-Direction Live Compass Indicator
+        // 8-Direction Live Compass Indicator (Traditional Baegua/Compass style)
         std::string dirLine = data.FormatText("hud.direction_fmt", {data.GetDirectionName(player.dir)});
-        res.DrawTextKRFit(dirLine, card.x + 12, card.y + 142, std::max(80.0f, card.width - 66.0f), 14.0f, SKYBLUE, 10.5f, 0);
+        res.DrawTextKRFit(dirLine, card.x + 13, card.y + 143, std::max(80.0f, card.width - 66.0f), 14.0f,
+                          HanjiTheme::kIndigo, 10.5f, 0);
         Vector2 cc{card.x + card.width - 33.0f, card.y + 150.0f};
-        DrawCircleLines(static_cast<int>(cc.x), static_cast<int>(cc.y), 11.0f, Color{120, 160, 210, 180});
+        DrawCircle(static_cast<int>(cc.x), static_cast<int>(cc.y), 11.5f, Color{226, 214, 188, 255});
+        DrawCircleLines(static_cast<int>(cc.x), static_cast<int>(cc.y), 11.5f, HanjiTheme::kBorder);
         DrawCircle(static_cast<int>(cc.x + player.facingVec.x * 8.0f),
                    static_cast<int>(cc.y + player.facingVec.y * 8.0f), 3.5f, accent);
     }
 
-    // --- Current Map Banner ---
+    // --- Current Map Banner (Traditional Wooden Plaque / 현판) ---
     const HudWidgetSpec* bannerSpec = data.GetHudWidget("map_banner");
     if (!bannerSpec || bannerSpec->visible) {
         if (const MapSpec* ms = mapMgr.GetCurrentMapSpec()) {
@@ -502,18 +666,18 @@ void UIManager::RenderHUD() const {
                 ? data.GetText("hud.zone_safe")
                 : (ms->type == "boss" ? data.GetText("hud.zone_boss") : data.GetText("hud.zone_field"));
             std::string mapTitle = ms->name + zoneTag;
-            float mw = res.MeasureTextKR(mapTitle, 18.0f);
+            float mw = res.MeasureTextKR(mapTitle, 17.5f);
 
-            Rectangle base = WidgetRect(bannerSpec, Rectangle{510, 14, 260, 32});
-            float drawW = std::max(base.width, mw + 36.0f);
+            Rectangle base = WidgetRect(bannerSpec, Rectangle{510, 14, 260, 34});
+            float drawW = std::max(base.width, mw + 44.0f);
             Rectangle banner{base.x + (base.width - drawW) * 0.5f, base.y, drawW, base.height};
-            Color bg = bannerSpec ? bannerSpec->bgColor : Color{14, 16, 24, 215};
-            Color border = (ms->type == "boss") ? RED : (bannerSpec ? bannerSpec->borderColor : Color{130, 118, 92, 220});
+            Color bg = bannerSpec ? bannerSpec->bgColor : Color{240, 231, 208, 236};
+            Color border = (ms->type == "boss") ? HanjiTheme::kSealRed : (bannerSpec ? bannerSpec->borderColor : HanjiTheme::kBorder);
 
-            DrawRectangleRounded(banner, 0.25f, 6, bg);
-            DrawRectangleRoundedLinesEx(banner, 0.25f, 6, 1.5f, border);
-            res.DrawTextKR(mapTitle, banner.x + (banner.width - mw) * 0.5f, banner.y + (banner.height - 18.0f) * 0.5f,
-                           18.0f, ms->type == "boss" ? Color{255, 130, 120, 255} : WHITE);
+            DrawHanjiPanel(banner, bg, border, false);
+            res.DrawTextKRFit(mapTitle, banner.x + 14.0f, banner.y + (banner.height - 17.5f) * 0.5f,
+                              banner.width - 28.0f, 17.5f,
+                              ms->type == "boss" ? HanjiTheme::kSealRed : HanjiTheme::kInkDark, 12.0f, 1);
         }
     }
 }
@@ -529,27 +693,22 @@ void UIManager::RenderBossBar() const {
     if (!spec) return;
 
     const auto& res = GameManager::Get().Resources();
-    Rectangle box = WidgetRect(specWidget, Rectangle{360, 52, 560, 48});
-    Color bg = specWidget ? specWidget->bgColor : Color{18, 10, 12, 225};
-    Color border = boss.enraged ? ORANGE : (specWidget ? specWidget->borderColor : RED);
-    Color fill = boss.enraged ? Color{240, 95, 25, 255} : (specWidget ? specWidget->accentColor : Color{205, 35, 45, 255});
+    Rectangle box = WidgetRect(specWidget, Rectangle{360, 54, 560, 48});
+    Color bg = specWidget ? specWidget->bgColor : Color{242, 232, 210, 242};
+    Color border = boss.enraged ? Color{198, 56, 28, 255} : (specWidget ? specWidget->borderColor : HanjiTheme::kSealRed);
+    Color fill = boss.enraged ? Color{216, 78, 28, 255} : (specWidget ? specWidget->accentColor : Color{182, 42, 38, 255});
 
-    DrawRectangleRounded(box, 0.15f, 6, bg);
-    DrawRectangleRoundedLinesEx(box, 0.15f, 6, 1.5f, border);
+    DrawHanjiPanel(box, bg, border, true);
 
     std::string label = data.FormatText("hud.boss_label_fmt", {spec->name, spec->title}) +
                         (boss.enraged ? data.GetText("hud.boss_enraged_tag") : "");
-    res.DrawTextKRFit(label, box.x + 10.0f, box.y + 4.0f, std::max(60.0f, box.width - 20.0f), 16.0f,
-                      boss.enraged ? ORANGE : Color{255, 210, 190, 255}, 11.0f, 0);
+    res.DrawTextKRFit(label, box.x + 12.0f, box.y + 5.0f, std::max(60.0f, box.width - 24.0f), 15.5f,
+                      boss.enraged ? Color{186, 46, 22, 255} : HanjiTheme::kInkDark, 11.0f, 0);
 
-    float barW = std::max(80.0f, box.width - 20.0f);
+    float barW = std::max(80.0f, box.width - 24.0f);
     float ratio = std::clamp(static_cast<float>(boss.hp) / static_cast<float>(std::max(1, boss.maxHp)), 0.0f, 1.0f);
-    DrawRectangleRounded(Rectangle{box.x + 10.0f, box.y + 26.0f, barW, 16.0f}, 0.2f, 4, Color{45, 15, 18, 255});
-    DrawRectangleRounded(Rectangle{box.x + 10.0f, box.y + 26.0f, barW * ratio, 16.0f}, 0.2f, 4, fill);
-
     std::string hpTxt = std::to_string(boss.hp) + " / " + std::to_string(boss.maxHp);
-    float tw = res.MeasureTextKR(hpTxt, 13.0f);
-    res.DrawTextKR(hpTxt, box.x + 10.0f + (barW - tw) * 0.5f, box.y + 27.0f, 13.0f, WHITE);
+    DrawInkMeter(Rectangle{box.x + 12.0f, box.y + 25.0f, barW, 16.0f}, ratio, fill, Color{62, 34, 30, 235}, hpTxt, 12.5f);
 }
 
 void UIManager::RenderQuestTracker() const {
@@ -561,19 +720,19 @@ void UIManager::RenderQuestTracker() const {
     const HudWidgetSpec* spec = data.GetHudWidget("quest_tracker");
     if (spec && !spec->visible) return;
 
-    Rectangle box = WidgetRect(spec, Rectangle{1000.0f, 14.0f, 266.0f, 135.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 24, 205};
-    Color border = spec ? spec->borderColor : Color{130, 118, 92, 200};
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle box = WidgetRect(spec, Rectangle{996.0f, 14.0f, 270.0f, 136.0f});
+    Color bg = spec ? spec->bgColor : Color{240, 231, 208, 232};
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(box, 0.12f, 8, bg);
-    DrawRectangleRoundedLinesEx(box, 0.12f, 8, 1.5f, border);
+    DrawHanjiPanel(box, bg, border, false);
 
-    float contentW = std::max(80.0f, box.width - 24.0f);
-    res.DrawTextKRFit(data.GetText("hud.quest_tracker_title"), box.x + 12, box.y + 8, contentW, 16.0f, accent, 11.0f, 0);
+    float contentW = std::max(80.0f, box.width - 26.0f);
+    res.DrawTextKRFit(data.GetText("hud.quest_tracker_title"), box.x + 13, box.y + 9, contentW, 15.5f, accent, 11.0f, 0);
+    DrawLineEx(Vector2{box.x + 12, box.y + 29}, Vector2{box.x + box.width - 12, box.y + 29}, 1.0f, HanjiTheme::kCardBorder);
 
-    float y = box.y + 32;
-    float maxBottom = box.y + box.height - 6.0f;
+    float y = box.y + 34.0f;
+    float maxBottom = box.y + box.height - 8.0f;
     bool shown = false;
     for (const auto& qp : quests.GetAllProgress()) {
         if (qp.status == QuestStatus::Active || qp.status == QuestStatus::ReadyToTurnIn) {
@@ -582,28 +741,28 @@ void UIManager::RenderQuestTracker() const {
             shown = true;
             std::string title = qs->title +
                                 (qp.status == QuestStatus::ReadyToTurnIn ? data.GetText("hud.quest_ready_tag") : "");
-            res.DrawTextKRFit(title, box.x + 12, y, contentW, 14.5f,
-                              qp.status == QuestStatus::ReadyToTurnIn ? LIME : WHITE, 10.5f, 0);
-            y += 21.0f;
+            res.DrawTextKRFit(title, box.x + 13, y, contentW, 14.5f,
+                              qp.status == QuestStatus::ReadyToTurnIn ? HanjiTheme::kJade : HanjiTheme::kInkDark, 10.5f, 0);
+            y += 20.0f;
             for (size_t i = 0; i < qs->objectives.size(); ++i) {
                 if (y + 15.0f > maxBottom) break;
                 std::string obj = " - " + qs->objectives[i].targetName + ": " +
                                   std::to_string(qp.counts[i]) + " / " + std::to_string(qs->objectives[i].requiredCount);
-                res.DrawTextKRFit(obj, box.x + 12, y, contentW, 13.5f, Color{205, 220, 240, 255}, 10.0f, 0);
-                y += 19.0f;
+                res.DrawTextKRFit(obj, box.x + 13, y, contentW, 13.0f, HanjiTheme::kInkSub, 10.0f, 0);
+                y += 18.0f;
             }
             if (qp.status == QuestStatus::ReadyToTurnIn && y + 13.0f <= maxBottom) {
-                res.DrawTextKRFit(data.GetText("hud.quest_turnin_hint"), box.x + 12, y, contentW, 12.5f, accent, 10.0f, 0);
+                res.DrawTextKRFit(data.GetText("hud.quest_turnin_hint"), box.x + 13, y, contentW, 12.5f, accent, 10.0f, 0);
             }
             break;
         }
     }
 
     if (!shown) {
-        res.DrawTextKRFit(data.GetText("hud.quest_none"), box.x + 12, y, contentW, 14.0f, LIGHTGRAY, 10.5f, 0);
+        res.DrawTextKRFit(data.GetText("hud.quest_none"), box.x + 13, y, contentW, 14.0f, HanjiTheme::kInkSub, 10.5f, 0);
         res.DrawTextKRWrapped(data.GetText("hud.quest_none_hint"),
-                              Rectangle{box.x + 12, y + 22.0f, contentW, std::max(24.0f, maxBottom - (y + 22.0f))},
-                              12.5f, SKYBLUE, 1.28f);
+                              Rectangle{box.x + 13, y + 22.0f, contentW, std::max(24.0f, maxBottom - (y + 22.0f))},
+                              12.5f, HanjiTheme::kIndigo, 1.28f);
     }
 }
 
@@ -619,12 +778,12 @@ void UIManager::RenderMinimap() const {
     int mh = mapMgr.GetHeight();
     if (mw <= 0 || mh <= 0) return;
 
-    Rectangle box = WidgetRect(spec, Rectangle{1100.0f, 158.0f, 166.0f, 126.0f});
-    Color bg = spec ? spec->bgColor : Color{10, 12, 18, 210};
-    Color border = spec ? spec->borderColor : Color{130, 118, 92, 200};
+    Rectangle box = WidgetRect(spec, Rectangle{1096.0f, 158.0f, 170.0f, 128.0f});
+    Color bg = spec ? spec->bgColor : Color{232, 220, 192, 238};
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
 
-    float maxCellW = (box.width - 10.0f) / static_cast<float>(mw);
-    float maxCellH = (box.height - 10.0f) / static_cast<float>(mh);
+    float maxCellW = (box.width - 14.0f) / static_cast<float>(mw);
+    float maxCellH = (box.height - 14.0f) / static_cast<float>(mh);
     float preferred = spec ? spec->cellSize : 5.0f;
     float cell = std::max(2.0f, std::min({preferred, maxCellW, maxCellH}));
     float w = mw * cell;
@@ -632,47 +791,50 @@ void UIManager::RenderMinimap() const {
     float ox = box.x + (box.width - w) * 0.5f;
     float oy = box.y + (box.height - h) * 0.5f;
 
-    DrawRectangleRounded(box, 0.1f, 6, bg);
-    DrawRectangleRoundedLinesEx(box, 0.1f, 6, 1.2f, border);
+    DrawHanjiPanel(box, bg, border, false);
 
+    // Daedongyeojido antique parchment map palette
     for (int ty = 0; ty < mh; ++ty) {
         for (int tx = 0; tx < mw; ++tx) {
             int tid = mapMgr.GetTileAt(tx, ty);
-            Color c{55, 110, 55, 255};
-            if (tid == 1) c = Color{150, 120, 75, 255};
-            else if (tid == 2) c = Color{150, 145, 135, 255};
-            else if (tid == 3) c = Color{75, 80, 95, 255};
-            else if (tid == 4) c = Color{155, 35, 40, 255};
-            else if (tid == 5) c = Color{135, 90, 50, 255};
-            else if (tid == 6 || tid == 7 || tid == 8 || tid == 9) c = Color{35, 38, 46, 255};
-            else if (tid == 10) c = Color{45, 120, 175, 255};
-            else if (tid == 11) c = Color{215, 75, 25, 255};
-            else if (tid == 12) c = Color{110, 185, 82, 255};
-            else if (tid == 13) c = Color{80, 195, 235, 255};
-            else if (tid == 14) c = Color{70, 200, 255, 255};
-            else if (tid == 15) c = Color{255, 50, 55, 255};
+            Color c{178, 184, 144, 255};                          // 0: sage parchment grass
+            if (tid == 1) c = Color{210, 188, 142, 255};          // 1: ochre dirt path
+            else if (tid == 2) c = Color{226, 214, 188, 255};     // 2: hanok stone plaza
+            else if (tid == 3) c = Color{154, 146, 132, 255};     // 3: cave slate
+            else if (tid == 4) c = Color{176, 68, 56, 255};       // 4: altar carpet
+            else if (tid == 5) c = Color{166, 122, 74, 255};      // 5: wooden bridge
+            else if (tid == 6 || tid == 7 || tid == 8 || tid == 9) c = Color{72, 62, 50, 255}; // trees/walls/roofs (ink)
+            else if (tid == 10) c = Color{84, 146, 162, 255};     // 10: celadon stream
+            else if (tid == 11) c = Color{196, 74, 38, 255};      // 11: lava
+            else if (tid == 12) c = Color{118, 166, 98, 255};     // 12: herb flower grass
+            else if (tid == 13) c = Color{72, 168, 182, 255};     // 13: healing well
+            else if (tid == 14) c = Color{54, 118, 168, 255};     // 14: jangseung portal
+            else if (tid == 15) c = Color{198, 42, 38, 255};      // 15: boss barrier
             DrawRectangle(static_cast<int>(ox + tx * cell), static_cast<int>(oy + ty * cell),
                           static_cast<int>(std::ceil(cell)), static_cast<int>(std::ceil(cell)), c);
         }
     }
+    DrawRectangleLinesEx(Rectangle{ox, oy, w, h}, 1.0f, HanjiTheme::kBorder);
 
     float ts = static_cast<float>(mapMgr.GetTileSize());
     for (const auto& npc : ent.GetNpcs()) {
         DrawCircle(static_cast<int>(ox + (npc.pos.x / ts) * cell),
-                   static_cast<int>(oy + (npc.pos.y / ts) * cell), 2.5f, YELLOW);
+                   static_cast<int>(oy + (npc.pos.y / ts) * cell), 2.6f, HanjiTheme::kIndigo);
     }
     for (const auto& m : ent.GetMonsters()) {
         if (!m.alive) continue;
         DrawCircle(static_cast<int>(ox + (m.pos.x / ts) * cell),
-                   static_cast<int>(oy + (m.pos.y / ts) * cell), 2.2f, RED);
+                   static_cast<int>(oy + (m.pos.y / ts) * cell), 2.3f, HanjiTheme::kSealRed);
     }
     if (ent.GetBoss().active && ent.GetBoss().alive) {
         DrawCircle(static_cast<int>(ox + (ent.GetBoss().pos.x / ts) * cell),
-                   static_cast<int>(oy + (ent.GetBoss().pos.y / ts) * cell), 4.0f, MAGENTA);
+                   static_cast<int>(oy + (ent.GetBoss().pos.y / ts) * cell), 4.0f, Color{148, 24, 32, 255});
     }
     const auto& p = ent.GetPlayer();
-    DrawCircle(static_cast<int>(ox + (p.pos.x / ts) * cell),
-               static_cast<int>(oy + (p.pos.y / ts) * cell), 3.0f, WHITE);
+    int px = static_cast<int>(ox + (p.pos.x / ts) * cell);
+    int py = static_cast<int>(oy + (p.pos.y / ts) * cell);
+    DrawCircle(px, py, 3.8f, HanjiTheme::kInkDark);
+    DrawCircle(px, py, 2.2f, Color{252, 248, 236, 255});
 }
 
 void UIManager::RenderActionBar() {
@@ -688,19 +850,18 @@ void UIManager::RenderActionBar() {
     const auto& eco = gm.Economy();
     auto& skills = gm.Skills();
 
-    Rectangle bar = WidgetRect(spec, Rectangle{70.0f, 648.0f, 1140.0f, 60.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 24, 220};
-    Color border = spec ? spec->borderColor : Color{130, 118, 92, 220};
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle bar = WidgetRect(spec, Rectangle{70.0f, 646.0f, 1140.0f, 62.0f});
+    Color bg = spec ? spec->bgColor : Color{240, 231, 208, 238};
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(bar, 0.16f, 8, bg);
-    DrawRectangleRoundedLinesEx(bar, 0.16f, 8, 1.5f, border);
+    DrawHanjiPanel(bar, bg, border, true);
 
     struct SlotInfo {
         std::string key;
         std::string name;
         std::string subText;
-        Color subColor = SKYBLUE;
+        Color subColor = HanjiTheme::kIndigo;
         float cd = 0.0f;
         float maxCd = 1.0f;
         int count = -1;
@@ -724,14 +885,14 @@ void UIManager::RenderActionBar() {
             s.maxCd = sk->cooldown;
             s.affordable = skills.CanPayCost(*sk);
             s.subText = skills.FormatSkillCostText(*sk);
-            if (sk->costType == SkillCostType::Mp) s.subColor = Color{110, 195, 255, 255};
-            else if (sk->costType == SkillCostType::Energy) s.subColor = GOLD;
-            else if (sk->costType == SkillCostType::Hp) s.subColor = Color{255, 115, 115, 255};
-            else s.subColor = LIGHTGRAY;
+            if (sk->costType == SkillCostType::Mp) s.subColor = HanjiTheme::kIndigo;
+            else if (sk->costType == SkillCostType::Energy) s.subColor = HanjiTheme::kBronze;
+            else if (sk->costType == SkillCostType::Hp) s.subColor = HanjiTheme::kSealRed;
+            else s.subColor = HanjiTheme::kInkSub;
             s.clickAction = 100 + i;
         } else {
             s.name = data.GetText("action.empty_slot");
-            s.subColor = GRAY;
+            s.subColor = HanjiTheme::kInkMuted;
             s.clickAction = 5; // Clicking an empty slot opens Skill Book to equip
         }
         slots.push_back(std::move(s));
@@ -739,58 +900,58 @@ void UIManager::RenderActionBar() {
 
     // 2. Combat & Utility Quick Slots
     std::string statSub = (player.statPoints > 0) ? ("+" + std::to_string(player.statPoints)) : "";
-    slots.push_back({kName(InputAction::Dash),           data.GetText("action.name_dash"),      "", WHITE, player.dashCooldownTimer, pSpec.dashCooldown, -1, true, 0});
-    slots.push_back({kName(InputAction::Potion1),        data.GetText("action.name_potion1"),   "", WHITE, 0.0f, 1.0f, eco.GetItemCount("potion_hp"), true, 0});
-    slots.push_back({kName(InputAction::Potion2),        data.GetText("action.name_potion2"),   "", WHITE, 0.0f, 1.0f, eco.GetItemCount("potion_hi"), true, 0});
-    slots.push_back({kName(InputAction::CharacterStats), data.GetText("action.name_stats"),     statSub, LIME, 0.0f, 1.0f, -1, true, 6});
-    slots.push_back({kName(InputAction::SkillBook),      data.GetText("action.name_skillbook"), "", WHITE, 0.0f, 1.0f, -1, true, 5});
-    slots.push_back({kName(InputAction::Inventory),      data.GetText("action.name_inv"),       "", WHITE, 0.0f, 1.0f, -1, true, 1});
-    slots.push_back({kName(InputAction::QuestLog),       data.GetText("action.name_quest"),     "", WHITE, 0.0f, 1.0f, -1, true, 2});
-    slots.push_back({kName(InputAction::QuickSave),      data.GetText("action.name_save"),      "", WHITE, 0.0f, 1.0f, -1, true, 3});
-    slots.push_back({kName(InputAction::Settings),       data.GetText("action.name_settings"),  "", WHITE, 0.0f, 1.0f, -1, true, 4});
+    slots.push_back({kName(InputAction::Dash),           data.GetText("action.name_dash"),      "", HanjiTheme::kInkDark, player.dashCooldownTimer, pSpec.dashCooldown, -1, true, 0});
+    slots.push_back({kName(InputAction::Potion1),        data.GetText("action.name_potion1"),   "", HanjiTheme::kInkDark, 0.0f, 1.0f, eco.GetItemCount("potion_hp"), true, 0});
+    slots.push_back({kName(InputAction::Potion2),        data.GetText("action.name_potion2"),   "", HanjiTheme::kInkDark, 0.0f, 1.0f, eco.GetItemCount("potion_hi"), true, 0});
+    slots.push_back({kName(InputAction::CharacterStats), data.GetText("action.name_stats"),     statSub, HanjiTheme::kSealRed, 0.0f, 1.0f, -1, true, 6});
+    slots.push_back({kName(InputAction::SkillBook),      data.GetText("action.name_skillbook"), "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 5});
+    slots.push_back({kName(InputAction::Inventory),      data.GetText("action.name_inv"),       "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 1});
+    slots.push_back({kName(InputAction::QuestLog),       data.GetText("action.name_quest"),     "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 2});
+    slots.push_back({kName(InputAction::QuickSave),      data.GetText("action.name_save"),      "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 3});
+    slots.push_back({kName(InputAction::Settings),       data.GetText("action.name_settings"),  "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 4});
 
     float gap = 4.0f;
-    float padX = 8.0f;
+    float padX = 10.0f;
     float slotW = std::max(46.0f, (bar.width - padX * 2.0f - gap * static_cast<float>(slots.size() - 1)) / static_cast<float>(slots.size()));
-    float slotH = std::max(36.0f, bar.height - 10.0f);
+    float slotH = std::max(36.0f, bar.height - 14.0f);
     float sx = bar.x + padX;
     Vector2 mp = GetMousePosition();
 
     for (const auto& s : slots) {
-        Rectangle r{sx, bar.y + 5.0f, slotW, slotH};
+        Rectangle r{sx, bar.y + 7.0f, slotW, slotH};
         bool isSkillSlot = (s.clickAction >= 100);
         bool hover = s.clickAction > 0 && !IsBlockingGameplayInput() && CheckCollisionPointRec(mp, r);
         Color slotBg = isSkillSlot
-            ? (s.affordable ? Color{28, 36, 56, 255} : Color{38, 24, 30, 255})
-            : Color{28, 32, 46, 255};
-        if (hover) slotBg = Color{48, 60, 88, 255};
+            ? (s.affordable ? Color{250, 243, 224, 255} : Color{226, 206, 194, 255})
+            : Color{230, 218, 192, 255};
+        if (hover) slotBg = Color{255, 248, 228, 255};
 
-        DrawRectangleRounded(r, 0.18f, 4, slotBg);
+        DrawRectangleRounded(r, 0.12f, 4, slotBg);
         if (s.cd > 0.0f && s.maxCd > 0.0f) {
             float ratio = std::clamp(s.cd / s.maxCd, 0.0f, 1.0f);
             DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y + r.height * (1.0f - ratio)),
-                          static_cast<int>(r.width), static_cast<int>(r.height * ratio), Color{0, 0, 0, 160});
+                          static_cast<int>(r.width), static_cast<int>(r.height * ratio), Color{34, 26, 20, 145});
         }
-        Color bd = isSkillSlot ? Color{130, 175, 225, 210} : Color{110, 105, 90, 200};
-        DrawRectangleRoundedLinesEx(r, 0.18f, 4, 1.0f, bd);
+        Color bd = hover ? HanjiTheme::kSealRed : (isSkillSlot ? HanjiTheme::kBronze : HanjiTheme::kCardBorder);
+        DrawRectangleRoundedLinesEx(r, 0.12f, 4, hover ? 1.6f : 1.0f, bd);
 
         res.DrawTextKRFit(s.key, r.x + 4, r.y + 2, std::max(16.0f, slotW - 26.0f), 10.5f, accent, 8.5f, 0);
         float nameFont = (slotW < 64.0f) ? 10.0f : 11.5f;
         res.DrawTextKRFit(s.name, r.x + 4, r.y + 16.0f, std::max(16.0f, slotW - 8.0f), nameFont,
-                          s.affordable ? WHITE : Color{180, 130, 130, 255}, 8.5f, 0);
+                          s.affordable ? HanjiTheme::kInkDark : Color{148, 62, 54, 255}, 8.5f, 0);
 
         if (!s.subText.empty()) {
             res.DrawTextKRFit(s.subText, r.x + 4, r.y + slotH - 14.0f, std::max(16.0f, slotW - 8.0f), 9.5f,
-                              s.affordable ? s.subColor : RED, 8.0f, 0);
+                              s.affordable ? s.subColor : HanjiTheme::kSealRed, 8.0f, 0);
         }
 
         if (s.count >= 0) {
             std::string cnt = "x" + std::to_string(s.count);
-            res.DrawTextKR(cnt, r.x + slotW - 22.0f, r.y + slotH - 15.0f, 11.0f, s.count > 0 ? LIME : GRAY);
+            res.DrawTextKR(cnt, r.x + slotW - 22.0f, r.y + slotH - 15.0f, 11.0f, s.count > 0 ? HanjiTheme::kJade : HanjiTheme::kInkMuted);
         } else if (s.cd > 0.0f) {
             char buf[16];
             std::snprintf(buf, sizeof(buf), "%.1f", s.cd);
-            res.DrawTextKR(buf, r.x + slotW - 24.0f, r.y + 2, 10.5f, ORANGE);
+            res.DrawTextKR(buf, r.x + slotW - 24.0f, r.y + 2, 10.5f, HanjiTheme::kSealRed);
         }
 
         if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -826,7 +987,10 @@ void UIManager::RenderToasts() const {
         Rectangle r{centerX - boxW * 0.5f, y, boxW, std::max(28.0f, area.height)};
         Color bg = baseBg;
         bg.a = static_cast<unsigned char>(baseBg.a * fade);
-        DrawRectangleRounded(r, 0.25f, 6, bg);
+        DrawRectangleRounded(r, 0.18f, 6, bg);
+        Color bd = spec ? spec->borderColor : Color{186, 148, 86, 235};
+        bd.a = static_cast<unsigned char>(bd.a * fade);
+        DrawRectangleRoundedLinesEx(r, 0.18f, 6, 1.2f, bd);
         Color c = t.color;
         c.a = a;
         res.DrawTextKRFit(t.text, r.x + 12.0f, r.y + (r.height - 16.0f) * 0.5f,
@@ -842,35 +1006,35 @@ void UIManager::RenderDialoguePanel() {
     const auto& res = gm.Resources();
     const HudWidgetSpec* spec = data.GetHudWidget("dialogue_panel");
 
-    Rectangle box = WidgetRect(spec, Rectangle{290.0f, 480.0f, 700.0f, 165.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 240};
-    Color border = spec ? spec->borderColor : GOLD;
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle box = WidgetRect(spec, Rectangle{286.0f, 476.0f, 708.0f, 166.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(box, 0.1f, 8, bg);
-    DrawRectangleRoundedLinesEx(box, 0.1f, 8, 2.0f, border);
+    DrawHanjiPanel(box, bg, border, true);
 
-    res.DrawTextKRFit(m_dialogueNpcName, box.x + 22, box.y + 12, std::max(80.0f, box.width - 44.0f), 20.0f, accent, 13.0f, 0);
+    res.DrawTextKRFit(m_dialogueNpcName, box.x + 22, box.y + 13, std::max(80.0f, box.width - 44.0f), 19.5f, accent, 13.0f, 0);
+    DrawLineEx(Vector2{box.x + 20, box.y + 37}, Vector2{box.x + box.width - 20, box.y + 37}, 1.0f, HanjiTheme::kCardBorder);
     res.DrawTextKRWrapped(m_dialogueText,
-                          Rectangle{box.x + 22, box.y + 42, std::max(80.0f, box.width - 44.0f), std::max(40.0f, box.height - 96.0f)},
-                          15.5f, RAYWHITE, 1.32f);
+                          Rectangle{box.x + 22, box.y + 44, std::max(80.0f, box.width - 44.0f), std::max(40.0f, box.height - 96.0f)},
+                          15.5f, HanjiTheme::kInkDark, 1.32f);
 
     if (m_dialogueQuestAction == 1) {
         if (DrawButton(Rectangle{box.x + box.width - 255, box.y + box.height - 46, 115, 34},
-                       data.GetText("ui.btn_accept_quest"), Color{45, 115, 60, 255}, Color{60, 150, 80, 255})) {
+                       data.GetText("ui.btn_accept_quest"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
             gm.Quests().AcceptQuest(m_dialogueQuestId);
             m_dialogueOpen = false;
         }
     } else if (m_dialogueQuestAction == 2) {
         if (DrawButton(Rectangle{box.x + box.width - 255, box.y + box.height - 46, 115, 34},
-                       data.GetText("ui.btn_claim_reward"), Color{165, 120, 30, 255}, Color{205, 155, 45, 255})) {
+                       data.GetText("ui.btn_claim_reward"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
             gm.Quests().CompleteQuest(m_dialogueQuestId);
             m_dialogueOpen = false;
         }
     }
 
     if (DrawButton(Rectangle{box.x + box.width - 130, box.y + box.height - 46, 110, 34},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_dialogueOpen = false;
     }
 }
@@ -885,17 +1049,18 @@ void UIManager::RenderShopPanel() {
     if (!npc) return;
 
     const HudWidgetSpec* spec = data.GetHudWidget("shop_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{310.0f, 110.0f, 660.0f, 500.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 244};
-    Color border = spec ? spec->borderColor : GOLD;
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle panel = WidgetRect(spec, Rectangle{306.0f, 108.0f, 668.0f, 502.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(panel, 0.08f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
     res.DrawTextKRFit(data.FormatText("ui.shop_header_fmt", {npc->name, std::to_string(eco.GetGold())}),
-                      panel.x + 22, panel.y + 16, std::max(100.0f, panel.width - 44.0f), 20.0f, accent, 13.0f, 0);
-    res.DrawTextKRFit(npc->greeting, panel.x + 22, panel.y + 44, std::max(100.0f, panel.width - 44.0f), 14.0f, LIGHTGRAY, 10.5f, 0);
+                      panel.x + 22, panel.y + 15, std::max(100.0f, panel.width - 44.0f), 19.5f, accent, 13.0f, 0);
+    res.DrawTextKRFit(npc->greeting, panel.x + 22, panel.y + 43, std::max(100.0f, panel.width - 44.0f), 14.0f,
+                      HanjiTheme::kInkSub, 10.5f, 0);
+    DrawLineEx(Vector2{panel.x + 20, panel.y + 65}, Vector2{panel.x + panel.width - 20, panel.y + 65}, 1.0f, HanjiTheme::kCardBorder);
 
     float y = panel.y + 74.0f;
     for (const auto& itemId : npc->shopItems) {
@@ -903,23 +1068,23 @@ void UIManager::RenderShopPanel() {
         if (!item) continue;
 
         Rectangle row{panel.x + 20, y, panel.width - 40, 44};
-        DrawRectangleRounded(row, 0.15f, 4, Color{25, 28, 42, 255});
+        DrawHanjiCard(row, false, HanjiTheme::kCardBorder);
 
         const Texture2D& icon = res.GetTexture(item->artId);
         DrawTexturePro(icon, Rectangle{0, 0, (float)icon.width, (float)icon.height},
                        Rectangle{row.x + 8, row.y + 6, 32, 32}, Vector2{0, 0}, 0.0f, WHITE);
 
         float textMaxW = std::max(80.0f, row.width - 172.0f);
-        res.DrawTextKRFit(item->name, row.x + 48, row.y + 4, textMaxW, 16.0f, WHITE, 11.5f, 0);
-        res.DrawTextKRFit(item->description, row.x + 48, row.y + 24, textMaxW, 13.0f, Color{185, 195, 215, 255}, 10.0f, 0);
+        res.DrawTextKRFit(item->name, row.x + 48, row.y + 4, textMaxW, 15.5f, HanjiTheme::kInkDark, 11.5f, 0);
+        res.DrawTextKRFit(item->description, row.x + 48, row.y + 24, textMaxW, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
 
         bool ownedGear = (item->type == ItemType::Weapon || item->type == ItemType::Armor) && eco.GetItemCount(itemId) > 0;
         std::string btnLabel = ownedGear
             ? data.GetText("ui.shop_owned")
             : data.FormatText("ui.shop_buy_fmt", {std::to_string(item->price)});
-        Color btnBg = ownedGear ? Color{60, 65, 75, 255}
-                                : (eco.GetGold() >= item->price ? Color{45, 115, 65, 255} : Color{110, 45, 45, 255});
-        if (DrawButton(Rectangle{row.x + row.width - 115, row.y + 6, 105, 32}, btnLabel, btnBg, Color{70, 145, 90, 255})) {
+        Color btnBg = ownedGear ? Color{154, 144, 126, 255}
+                                : (eco.GetGold() >= item->price ? HanjiTheme::kJade : HanjiTheme::kSealRed);
+        if (DrawButton(Rectangle{row.x + row.width - 115, row.y + 6, 105, 32}, btnLabel, btnBg, HanjiTheme::kJadeHover)) {
             if (!ownedGear) {
                 eco.BuyItem(itemId);
             }
@@ -929,7 +1094,7 @@ void UIManager::RenderShopPanel() {
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 44, 110, 32},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_shopOpen = false;
     }
 }
@@ -946,39 +1111,40 @@ void UIManager::RenderNpcServicePanel() {
     if (!npc) return;
 
     const HudWidgetSpec* spec = data.GetHudWidget("shop_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{310.0f, 120.0f, 660.0f, 460.0f});
-    panel.height = std::min(panel.height, 440.0f);
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 246};
-    Color border = spec ? spec->borderColor : GOLD;
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle panel = WidgetRect(spec, Rectangle{306.0f, 120.0f, 668.0f, 460.0f});
+    panel.height = std::min(panel.height, 444.0f);
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(panel, 0.08f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
     std::string roleTitleKey = "npc.service_title_blacksmith";
     if (npc->role == "innkeeper") roleTitleKey = "npc.service_title_innkeeper";
     else if (npc->role == "dosa") roleTitleKey = "npc.service_title_dosa";
 
     res.DrawTextKRFit(data.FormatText(roleTitleKey, {npc->name, std::to_string(eco.GetGold())}),
-                      panel.x + 22, panel.y + 16, std::max(100.0f, panel.width - 44.0f), 20.0f, accent, 13.0f, 0);
-    res.DrawTextKRFit(npc->greeting, panel.x + 22, panel.y + 46, std::max(100.0f, panel.width - 44.0f), 14.0f, LIGHTGRAY, 10.5f, 0);
+                      panel.x + 22, panel.y + 15, std::max(100.0f, panel.width - 44.0f), 19.5f, accent, 13.0f, 0);
+    res.DrawTextKRFit(npc->greeting, panel.x + 22, panel.y + 44, std::max(100.0f, panel.width - 44.0f), 14.0f,
+                      HanjiTheme::kInkSub, 10.5f, 0);
+    DrawLineEx(Vector2{panel.x + 20, panel.y + 68}, Vector2{panel.x + panel.width - 20, panel.y + 68}, 1.0f, HanjiTheme::kCardBorder);
 
-    float y = panel.y + 82.0f;
+    float y = panel.y + 80.0f;
     auto drawServiceCard = [&](const std::string& title, const std::string& desc,
                                const std::string& btnText, bool enabled, Color btnBg, Color btnHv) -> bool {
         Rectangle card{panel.x + 20, y, panel.width - 40, 72};
-        DrawRectangleRounded(card, 0.14f, 4, Color{25, 28, 42, 255});
-        DrawRectangleRoundedLinesEx(card, 0.14f, 4, 1.0f, Color{95, 102, 126, 200});
+        DrawHanjiCard(card, false, HanjiTheme::kCardBorder);
         float textMaxW = std::max(80.0f, card.width - 172.0f);
-        res.DrawTextKRFit(title, card.x + 14, card.y + 10, textMaxW, 16.5f, WHITE, 11.5f, 0);
-        res.DrawTextKRWrapped(desc, Rectangle{card.x + 14, card.y + 34, textMaxW, 34.0f}, 12.5f, Color{190, 202, 222, 255}, 1.24f);
+        res.DrawTextKRFit(title, card.x + 14, card.y + 9, textMaxW, 16.0f, HanjiTheme::kInkDark, 11.5f, 0);
+        res.DrawTextKRWrapped(desc, Rectangle{card.x + 14, card.y + 33, textMaxW, 34.0f}, 12.5f, HanjiTheme::kInkSub, 1.24f);
         Rectangle btnR{card.x + card.width - 148, card.y + 18, 134, 36};
         bool clicked = false;
         if (enabled) {
             clicked = DrawButton(btnR, btnText, btnBg, btnHv);
         } else {
-            DrawRectangleRounded(btnR, 0.2f, 4, Color{52, 56, 68, 210});
-            res.DrawTextKRFit(btnText, btnR.x + 6.0f, btnR.y + 10.0f, btnR.width - 12.0f, 14.5f, GRAY, 10.0f, 1);
+            DrawRectangleRounded(btnR, 0.16f, 4, Color{186, 176, 156, 220});
+            DrawRectangleRoundedLinesEx(btnR, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
+            res.DrawTextKRFit(btnText, btnR.x + 6.0f, btnR.y + 10.0f, btnR.width - 12.0f, 14.0f, HanjiTheme::kInkMuted, 10.0f, 1);
         }
         y += 82.0f;
         return clicked;
@@ -996,14 +1162,14 @@ void UIManager::RenderNpcServicePanel() {
                 data.FormatText("npc.bs_weapon_title", {std::to_string(wLv), std::to_string(EconomyManager::kMaxEnhanceLevel)}),
                 data.FormatText("npc.bs_weapon_desc", {std::to_string(wLv * 4)}),
                 wMax ? data.GetText("npc.bs_btn_max") : data.FormatText("npc.bs_btn_enhance_fmt", {std::to_string(wCost)}),
-                !wMax, Color{150, 82, 34, 255}, Color{192, 108, 46, 255})) {
+                !wMax, HanjiTheme::kBronze, HanjiTheme::kBronzeHover)) {
             eco.EnhanceWeapon();
         }
         if (drawServiceCard(
                 data.FormatText("npc.bs_armor_title", {std::to_string(aLv), std::to_string(EconomyManager::kMaxEnhanceLevel)}),
                 data.FormatText("npc.bs_armor_desc", {std::to_string(aLv * 2), std::to_string(aLv * 15)}),
                 aMax ? data.GetText("npc.bs_btn_max") : data.FormatText("npc.bs_btn_enhance_fmt", {std::to_string(aCost)}),
-                !aMax, Color{48, 102, 148, 255}, Color{68, 134, 192, 255})) {
+                !aMax, HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
             eco.EnhanceArmor();
         }
         if (!npc->shopItems.empty()) {
@@ -1011,7 +1177,7 @@ void UIManager::RenderNpcServicePanel() {
                     data.GetText("npc.bs_shop_title"),
                     data.GetText("npc.bs_shop_desc"),
                     data.GetText("npc.bs_btn_shop"),
-                    true, Color{48, 118, 68, 255}, Color{68, 152, 92, 255})) {
+                    true, HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
                 m_serviceOpen = false;
                 m_shopOpen = true;
                 m_activeShopNpcId = npc->id;
@@ -1023,14 +1189,14 @@ void UIManager::RenderNpcServicePanel() {
                 data.GetText("npc.inn_meal1_title"),
                 data.GetText("npc.inn_meal1_desc"),
                 data.FormatText("npc.service_cost_fmt", {"40"}),
-                true, Color{48, 118, 68, 255}, Color{68, 152, 92, 255})) {
+                true, HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
             ent.ApplyInnkeeperMeal(1);
         }
         if (drawServiceCard(
                 data.GetText("npc.inn_meal2_title"),
                 data.GetText("npc.inn_meal2_desc"),
                 data.FormatText("npc.service_cost_fmt", {"70"}),
-                true, Color{158, 108, 32, 255}, Color{198, 138, 46, 255})) {
+                true, HanjiTheme::kBronze, HanjiTheme::kBronzeHover)) {
             ent.ApplyInnkeeperMeal(2);
         }
     } else if (npc->role == "dosa") {
@@ -1039,14 +1205,14 @@ void UIManager::RenderNpcServicePanel() {
                 data.FormatText("npc.dosa_reset_title", {std::to_string(invested)}),
                 data.GetText("npc.dosa_reset_desc"),
                 data.FormatText("npc.service_cost_fmt", {"100"}),
-                invested > 0, Color{140, 62, 54, 255}, Color{178, 82, 72, 255})) {
+                invested > 0, HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
             ent.ResetAllocatedStats(100);
         }
         if (drawServiceCard(
                 data.GetText("npc.dosa_blessing_title"),
                 data.GetText("npc.dosa_blessing_desc"),
                 data.FormatText("npc.service_cost_fmt", {"50"}),
-                true, Color{46, 98, 152, 255}, Color{68, 134, 198, 255})) {
+                true, HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
             ent.ApplyDosaBlessing(50);
         }
     }
@@ -1056,16 +1222,16 @@ void UIManager::RenderNpcServicePanel() {
     if (!qid.empty()) {
         QuestStatus qst = quests.GetQuestStatus(qid);
         std::string qBtnKey = "npc.service_btn_quest_active";
-        Color qBg{55, 88, 132, 255};
-        Color qHv{76, 118, 175, 255};
+        Color qBg = HanjiTheme::kIndigo;
+        Color qHv = HanjiTheme::kIndigoHover;
         if (qst == QuestStatus::ReadyToTurnIn) {
             qBtnKey = "npc.service_btn_quest_ready";
-            qBg = Color{168, 120, 30, 255};
-            qHv = Color{208, 154, 46, 255};
+            qBg = HanjiTheme::kSealRed;
+            qHv = HanjiTheme::kSealHover;
         } else if (qst == QuestStatus::NotStarted) {
             qBtnKey = "npc.service_btn_quest_offer";
-            qBg = Color{44, 118, 66, 255};
-            qHv = Color{62, 152, 88, 255};
+            qBg = HanjiTheme::kJade;
+            qHv = HanjiTheme::kJadeHover;
         }
         if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 46, 210, 34},
                        data.GetText(qBtnKey), qBg, qHv)) {
@@ -1075,7 +1241,7 @@ void UIManager::RenderNpcServicePanel() {
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 46, 110, 34},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_serviceOpen = false;
     }
 }
@@ -1088,15 +1254,14 @@ void UIManager::RenderInventoryPanel() {
     auto& eco = gm.Economy();
 
     const HudWidgetSpec* spec = data.GetHudWidget("inventory_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{340.0f, 130.0f, 600.0f, 460.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 244};
-    Color border = spec ? spec->borderColor : SKYBLUE;
-    Color accent = spec ? spec->accentColor : SKYBLUE;
+    Rectangle panel = WidgetRect(spec, Rectangle{336.0f, 128.0f, 608.0f, 462.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kJade;
 
-    DrawRectangleRounded(panel, 0.08f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
-    res.DrawTextKR(data.GetText("ui.inv_title"), panel.x + 22, panel.y + 16, 20.0f, accent);
+    res.DrawTextKRFit(data.GetText("ui.inv_title"), panel.x + 22, panel.y + 15, panel.width - 44, 19.5f, accent, 13.0f, 0);
 
     std::string eqW = eco.GetEquippedWeaponId().empty() ? data.GetText("ui.inv_none")
                       : data.GetItemSpec(eco.GetEquippedWeaponId())->name;
@@ -1105,35 +1270,37 @@ void UIManager::RenderInventoryPanel() {
                       : data.GetItemSpec(eco.GetEquippedArmorId())->name;
     if (eco.GetArmorEnhanceLevel() > 0) eqA += " (+" + std::to_string(eco.GetArmorEnhanceLevel()) + ")";
     res.DrawTextKRFit(data.FormatText("ui.inv_equip_status_fmt", {eqW, eqA}),
-                      panel.x + 22, panel.y + 46, std::max(100.0f, panel.width - 44.0f), 15.0f, GOLD, 11.0f, 0);
+                      panel.x + 22, panel.y + 44, std::max(100.0f, panel.width - 44.0f), 14.5f, HanjiTheme::kBronze, 11.0f, 0);
+    DrawLineEx(Vector2{panel.x + 20, panel.y + 68}, Vector2{panel.x + panel.width - 20, panel.y + 68}, 1.0f, HanjiTheme::kCardBorder);
 
-    float y = panel.y + 78.0f;
+    float y = panel.y + 76.0f;
     auto invCopy = eco.GetInventory();
     if (invCopy.empty()) {
-        res.DrawTextKR(data.GetText("ui.inv_empty"), panel.x + 24, y, 16.0f, LIGHTGRAY);
+        res.DrawTextKR(data.GetText("ui.inv_empty"), panel.x + 24, y, 16.0f, HanjiTheme::kInkSub);
     } else {
         for (const auto& slot : invCopy) {
             const ItemSpec* item = data.GetItemSpec(slot.itemId);
             if (!item) continue;
+            bool equipped = (slot.itemId == eco.GetEquippedWeaponId() || slot.itemId == eco.GetEquippedArmorId());
             Rectangle row{panel.x + 20, y, panel.width - 40, 44};
-            DrawRectangleRounded(row, 0.15f, 4, Color{25, 28, 42, 255});
+            DrawHanjiCard(row, equipped, equipped ? HanjiTheme::kBronze : HanjiTheme::kCardBorder);
 
             const Texture2D& icon = res.GetTexture(item->artId);
             DrawTexturePro(icon, Rectangle{0, 0, (float)icon.width, (float)icon.height},
                            Rectangle{row.x + 8, row.y + 6, 32, 32}, Vector2{0, 0}, 0.0f, WHITE);
 
-            bool equipped = (slot.itemId == eco.GetEquippedWeaponId() || slot.itemId == eco.GetEquippedArmorId());
             std::string title = item->name + " x" + std::to_string(slot.count) +
                                 (equipped ? data.GetText("ui.inv_equipped_tag") : "");
             float textMaxW = std::max(80.0f, row.width - 152.0f);
-            res.DrawTextKRFit(title, row.x + 48, row.y + 4, textMaxW, 16.0f, equipped ? GOLD : WHITE, 11.5f, 0);
-            res.DrawTextKRFit(item->description, row.x + 48, row.y + 24, textMaxW, 13.0f, Color{185, 195, 215, 255}, 10.0f, 0);
+            res.DrawTextKRFit(title, row.x + 48, row.y + 4, textMaxW, 15.5f,
+                              equipped ? HanjiTheme::kSealRed : HanjiTheme::kInkDark, 11.5f, 0);
+            res.DrawTextKRFit(item->description, row.x + 48, row.y + 24, textMaxW, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
 
             if (item->type != ItemType::Quest && !equipped) {
                 const std::string& act = (item->type == ItemType::Consumable)
                     ? data.GetText("ui.inv_use") : data.GetText("ui.inv_equip");
                 if (DrawButton(Rectangle{row.x + row.width - 95, row.y + 6, 85, 32}, act,
-                               Color{50, 95, 145, 255}, Color{70, 125, 185, 255})) {
+                               HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
                     eco.UseOrEquipItem(slot.itemId);
                 }
             }
@@ -1143,7 +1310,7 @@ void UIManager::RenderInventoryPanel() {
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 44, 110, 32},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_inventoryOpen = false;
     }
 }
@@ -1156,15 +1323,15 @@ void UIManager::RenderQuestLogPanel() {
     const auto& quests = gm.Quests();
 
     const HudWidgetSpec* spec = data.GetHudWidget("quest_log_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{330.0f, 140.0f, 620.0f, 440.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 244};
-    Color border = spec ? spec->borderColor : GOLD;
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle panel = WidgetRect(spec, Rectangle{326.0f, 138.0f, 628.0f, 442.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(panel, 0.08f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
-    res.DrawTextKR(data.GetText("ui.quest_log_title"), panel.x + 22, panel.y + 16, 20.0f, accent);
+    res.DrawTextKRFit(data.GetText("ui.quest_log_title"), panel.x + 22, panel.y + 15, panel.width - 44, 19.5f, accent, 13.0f, 0);
+    DrawLineEx(Vector2{panel.x + 20, panel.y + 44}, Vector2{panel.x + panel.width - 20, panel.y + 44}, 1.0f, HanjiTheme::kCardBorder);
 
     const auto& allProgress = quests.GetAllProgress();
     const int kPerPage = 3;
@@ -1181,18 +1348,19 @@ void UIManager::RenderQuestLogPanel() {
         const QuestSpec* qs = data.GetQuestSpec(qp.questId);
         if (!qs) continue;
 
-        Rectangle card{panel.x + 20, y, panel.width - 40, 86};
-        DrawRectangleRounded(card, 0.12f, 4, Color{25, 28, 42, 255});
+        bool activeOrReady = (qp.status == QuestStatus::Active || qp.status == QuestStatus::ReadyToTurnIn);
+        Rectangle card{panel.x + 20, y, panel.width - 40, 88};
+        DrawHanjiCard(card, activeOrReady, qp.status == QuestStatus::ReadyToTurnIn ? HanjiTheme::kJade : HanjiTheme::kCardBorder);
 
         std::string stKey = "ui.quest_st_not_started";
-        Color stColor = GRAY;
-        if (qp.status == QuestStatus::Active) { stKey = "ui.quest_st_active"; stColor = SKYBLUE; }
-        else if (qp.status == QuestStatus::ReadyToTurnIn) { stKey = "ui.quest_st_ready"; stColor = LIME; }
-        else if (qp.status == QuestStatus::Completed) { stKey = "ui.quest_st_completed"; stColor = GOLD; }
+        Color stColor = HanjiTheme::kInkMuted;
+        if (qp.status == QuestStatus::Active) { stKey = "ui.quest_st_active"; stColor = HanjiTheme::kIndigo; }
+        else if (qp.status == QuestStatus::ReadyToTurnIn) { stKey = "ui.quest_st_ready"; stColor = HanjiTheme::kJade; }
+        else if (qp.status == QuestStatus::Completed) { stKey = "ui.quest_st_completed"; stColor = HanjiTheme::kBronze; }
 
         float cardTextW = std::max(100.0f, card.width - 28.0f);
-        res.DrawTextKRFit(qs->title + "  " + data.GetText(stKey), card.x + 14, card.y + 6, cardTextW, 16.0f, stColor, 11.5f, 0);
-        res.DrawTextKRFit(qs->description, card.x + 14, card.y + 26, cardTextW, 12.5f, Color{200, 205, 215, 255}, 10.0f, 0);
+        res.DrawTextKRFit(qs->title + "  " + data.GetText(stKey), card.x + 14, card.y + 6, cardTextW, 15.5f, stColor, 11.5f, 0);
+        res.DrawTextKRFit(qs->description, card.x + 14, card.y + 27, cardTextW, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
 
         std::string objLine = data.GetText("ui.quest_progress_prefix");
         for (size_t i = 0; i < qs->objectives.size(); ++i) {
@@ -1200,7 +1368,7 @@ void UIManager::RenderQuestLogPanel() {
             objLine += qs->objectives[i].targetName + " " +
                        std::to_string(qp.counts[i]) + "/" + std::to_string(qs->objectives[i].requiredCount);
         }
-        res.DrawTextKRFit(objLine, card.x + 14, card.y + 46, cardTextW, 13.0f, WHITE, 10.0f, 0);
+        res.DrawTextKRFit(objLine, card.x + 14, card.y + 47, cardTextW, 13.0f, HanjiTheme::kInkDark, 10.0f, 0);
         std::string rewardLine = data.FormatText("ui.quest_reward_fmt", {
             std::to_string(qs->rewardGold), std::to_string(qs->rewardExp)
         });
@@ -1210,27 +1378,27 @@ void UIManager::RenderQuestLogPanel() {
                 gm.Entities().FormatBonusStatsSummary(qs->rewardBonusStats)
             });
         }
-        res.DrawTextKRFit(rewardLine, card.x + 14, card.y + 64, cardTextW, 12.0f, accent, 9.5f, 0);
-        y += 94.0f;
+        res.DrawTextKRFit(rewardLine, card.x + 14, card.y + 66, cardTextW, 12.0f, HanjiTheme::kBronze, 9.5f, 0);
+        y += 96.0f;
     }
 
     if (maxScroll > 0) {
         std::string pageInfo = std::to_string(m_questLogScroll + 1) + "-" +
                                std::to_string(std::min(static_cast<int>(allProgress.size()), m_questLogScroll + kPerPage)) +
                                " / " + std::to_string(allProgress.size());
-        res.DrawTextKR(pageInfo, panel.x + 178, panel.y + panel.height - 36, 14.0f, LIGHTGRAY);
+        res.DrawTextKR(pageInfo, panel.x + 178, panel.y + panel.height - 36, 14.0f, HanjiTheme::kInkSub);
         if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 70, 32},
-                       "▲", Color{48, 56, 76, 255}, Color{68, 82, 112, 255})) {
+                       "▲", HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
             m_questLogScroll = std::max(0, m_questLogScroll - 1);
         }
         if (DrawButton(Rectangle{panel.x + 98, panel.y + panel.height - 44, 70, 32},
-                       "▼", Color{48, 56, 76, 255}, Color{68, 82, 112, 255})) {
+                       "▼", HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
             m_questLogScroll = std::min(maxScroll, m_questLogScroll + 1);
         }
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 44, 110, 32},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_questLogOpen = false;
     }
 }
@@ -1255,34 +1423,33 @@ void UIManager::RenderSkillPanel() {
     const auto& player = gm.Entities().GetPlayer();
 
     const HudWidgetSpec* spec = data.GetHudWidget("skill_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{210.0f, 72.0f, 860.0f, 576.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 246};
-    Color border = spec ? spec->borderColor : SKYBLUE;
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle panel = WidgetRect(spec, Rectangle{206.0f, 70.0f, 868.0f, 578.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(panel, 0.05f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.05f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
-    res.DrawTextKR(data.GetText("skill.panel_title"), panel.x + 22, panel.y + 14, 21.0f, accent);
+    res.DrawTextKRFit(data.GetText("skill.panel_title"), panel.x + 22, panel.y + 14, panel.width - 240, 20.5f, accent, 13.0f, 0);
 
     int unlockedSlots = skills.GetUnlockedSlotCount();
     int maxSlots = skills.GetMaxSlotCount();
     m_selectedSkillSlot = std::clamp(m_selectedSkillSlot, 0, std::max(0, unlockedSlots - 1));
 
-    res.DrawTextKR(data.FormatText("skill.slots_header_fmt", {std::to_string(unlockedSlots), std::to_string(maxSlots)}),
-                   panel.x + 22, panel.y + 42, 13.5f, LIGHTGRAY);
+    res.DrawTextKRFit(data.FormatText("skill.slots_header_fmt", {std::to_string(unlockedSlots), std::to_string(maxSlots)}),
+                      panel.x + 22, panel.y + 42, panel.width - 240, 13.5f, HanjiTheme::kInkSub, 10.5f, 0);
 
     // Slot Expand button (+1 up to max 10)
     Rectangle expandBtn{panel.x + panel.width - 205.0f, panel.y + 14.0f, 185.0f, 32.0f};
     if (unlockedSlots < maxSlots) {
         std::string expLabel = data.FormatText("skill.expand_btn_fmt", {std::to_string(skills.GetSlotExpandGoldCost())});
-        if (DrawButton(expandBtn, expLabel, Color{48, 112, 68, 255}, Color{65, 148, 90, 255})) {
+        if (DrawButton(expandBtn, expLabel, HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
             skills.ExpandEquipSlot(true, true);
         }
     } else {
-        DrawRectangleRounded(expandBtn, 0.22f, 6, Color{46, 50, 62, 200});
-        float tw = res.MeasureTextKR(data.GetText("skill.expand_max"), 14.0f);
-        res.DrawTextKR(data.GetText("skill.expand_max"), expandBtn.x + (expandBtn.width - tw) * 0.5f, expandBtn.y + 8.0f, 14.0f, GOLD);
+        DrawHanjiCard(expandBtn, true, HanjiTheme::kBronze);
+        res.DrawTextKRFit(data.GetText("skill.expand_max"), expandBtn.x + 6.0f, expandBtn.y + 8.0f,
+                          expandBtn.width - 12.0f, 14.0f, HanjiTheme::kBronze, 10.0f, 1);
     }
 
     // --- Top Section: Equipped Slots (up to 5 per row, max 2 rows = 10 slots) ---
@@ -1301,8 +1468,7 @@ void UIManager::RenderSkillPanel() {
         bool selected = (i == m_selectedSkillSlot);
         bool hover = !m_exitDialogOpen && CheckCollisionPointRec(mp, sr);
 
-        DrawRectangleRounded(sr, 0.16f, 4, selected ? Color{42, 58, 92, 255} : (hover ? Color{34, 42, 64, 255} : Color{24, 28, 42, 255}));
-        DrawRectangleRoundedLinesEx(sr, 0.16f, 4, selected ? 2.0f : 1.0f, selected ? GOLD : Color{110, 125, 155, 200});
+        DrawHanjiCard(sr, selected || hover, selected ? HanjiTheme::kSealRed : (hover ? HanjiTheme::kBronze : HanjiTheme::kCardBorder));
 
         std::string keyBadge = "[" + InputManager::GetKeyDisplayName(input.GetPrimaryKey(SkillSlotToInputAction(i))) + "]";
         res.DrawTextKR(keyBadge, sr.x + 7.0f, sr.y + 5.0f, 12.0f, accent);
@@ -1311,13 +1477,13 @@ void UIManager::RenderSkillPanel() {
         const SkillSpec* sk = sid.empty() ? nullptr : data.GetSkillSpec(sid);
         res.DrawTextKRFit(sk ? sk->name : data.GetText("action.empty_slot"),
                           sr.x + 7.0f, sr.y + 26.0f, std::max(30.0f, sr.width - 14.0f), 13.0f,
-                          sk ? WHITE : GRAY, 9.5f, 0);
+                          sk ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted, 9.5f, 0);
 
         // Unequip mini button
         bool clickedUnequip = false;
         if (sk) {
             Rectangle unqBtn{sr.x + sr.width - 42.0f, sr.y + 4.0f, 36.0f, 20.0f};
-            if (DrawButton(unqBtn, data.GetText("skill.btn_unequip"), Color{95, 42, 46, 255}, Color{135, 58, 64, 255})) {
+            if (DrawButton(unqBtn, data.GetText("skill.btn_unequip"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
                 skills.UnequipSlot(i);
                 clickedUnequip = true;
             }
@@ -1348,8 +1514,7 @@ void UIManager::RenderSkillPanel() {
         bool unlocked = skills.IsSkillUnlocked(sk.id) || (player.level >= sk.unlockLevel);
         int eqSlot = skills.FindEquippedSlot(sk.id);
 
-        DrawRectangleRounded(card, 0.12f, 4, unlocked ? Color{22, 26, 40, 255} : Color{20, 20, 28, 220});
-        DrawRectangleRoundedLinesEx(card, 0.12f, 4, 1.0f, eqSlot >= 0 ? Color{110, 200, 140, 220} : Color{85, 92, 115, 180});
+        DrawHanjiCard(card, eqSlot >= 0, eqSlot >= 0 ? HanjiTheme::kJade : HanjiTheme::kCardBorder);
 
         // Icon
         const Texture2D& icon = res.GetTexture(sk.iconArtId);
@@ -1359,14 +1524,15 @@ void UIManager::RenderSkillPanel() {
 
         // Name + Cost + Cooldown
         float headMaxW = std::max(60.0f, card.width - 130.0f);
-        res.DrawTextKRFit(sk.name, card.x + 44.0f, card.y + 6.0f, headMaxW, 15.0f, unlocked ? WHITE : GRAY, 11.0f, 0);
+        res.DrawTextKRFit(sk.name, card.x + 44.0f, card.y + 6.0f, headMaxW, 15.0f,
+                          unlocked ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted, 11.0f, 0);
         char cdBuf[16];
         std::snprintf(cdBuf, sizeof(cdBuf), "%.1f", sk.cooldown);
         std::string meta = skills.FormatSkillCostText(sk) + "  |  " + data.FormatText("skill.cd_fmt", {cdBuf});
         if (eqSlot >= 0) {
             meta += "  [" + data.FormatText("skill.equipped_slot_fmt", {std::to_string(eqSlot + 1)}) + "]";
         }
-        res.DrawTextKRFit(meta, card.x + 44.0f, card.y + 25.0f, headMaxW, 11.5f, SKYBLUE, 9.5f, 0);
+        res.DrawTextKRFit(meta, card.x + 44.0f, card.y + 25.0f, headMaxW, 11.5f, HanjiTheme::kIndigo, 9.5f, 0);
 
         // Composed Effect Tags (shows atomic building blocks from skills.json!)
         std::vector<std::string> tags;
@@ -1377,26 +1543,26 @@ void UIManager::RenderSkillPanel() {
             tagLine += "[" + data.GetText("skill.tag." + t) + "]";
         }
         float bodyMaxW = std::max(80.0f, card.width - 20.0f);
-        res.DrawTextKRFit(tagLine, card.x + 10.0f, card.y + 44.0f, bodyMaxW, 11.0f, GOLD, 9.0f, 0);
-        res.DrawTextKRFit(sk.description, card.x + 10.0f, card.y + 61.0f, bodyMaxW, 11.0f, Color{185, 195, 215, 255}, 9.0f, 0);
+        res.DrawTextKRFit(tagLine, card.x + 10.0f, card.y + 44.0f, bodyMaxW, 11.0f, HanjiTheme::kBronze, 9.0f, 0);
+        res.DrawTextKRFit(sk.description, card.x + 10.0f, card.y + 61.0f, bodyMaxW, 11.0f, HanjiTheme::kInkSub, 9.0f, 0);
 
         // Equip / Locked button
         Rectangle btnR{card.x + card.width - 78.0f, card.y + 8.0f, 70.0f, 28.0f};
         if (unlocked) {
-            if (DrawButton(btnR, data.GetText("skill.btn_equip"), Color{46, 98, 148, 255}, Color{68, 134, 195, 255})) {
+            if (DrawButton(btnR, data.GetText("skill.btn_equip"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
                 skills.UnlockSkill(sk.id, false);
                 skills.EquipSkill(m_selectedSkillSlot, sk.id, true);
             }
         } else {
-            DrawRectangleRounded(btnR, 0.2f, 4, Color{48, 48, 58, 220});
+            DrawRectangleRounded(btnR, 0.16f, 4, Color{200, 190, 168, 230});
+            DrawRectangleRoundedLinesEx(btnR, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
             std::string lk = data.FormatText("skill.locked_lv_fmt", {std::to_string(sk.unlockLevel)});
-            float lkw = res.MeasureTextKR(lk, 11.0f);
-            res.DrawTextKR(lk, btnR.x + (btnR.width - lkw) * 0.5f, btnR.y + 8.0f, 11.0f, ORANGE);
+            res.DrawTextKRFit(lk, btnR.x + 4.0f, btnR.y + 8.0f, btnR.width - 8.0f, 11.0f, HanjiTheme::kSealRed, 9.0f, 1);
         }
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 132, panel.y + panel.height - 44, 110, 32},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_skillBookOpen = false;
     }
 }
@@ -1410,23 +1576,23 @@ void UIManager::RenderStatsPanel() {
     const auto& player = ent.GetPlayer();
 
     const HudWidgetSpec* spec = data.GetHudWidget("stats_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{220.0f, 84.0f, 840.0f, 552.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 246};
-    Color border = spec ? spec->borderColor : GOLD;
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle panel = WidgetRect(spec, Rectangle{216.0f, 82.0f, 848.0f, 554.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
-    DrawRectangleRounded(panel, 0.05f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.05f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
-    res.DrawTextKR(data.GetText("stats.panel_title"), panel.x + 22, panel.y + 14, 21.0f, accent);
+    res.DrawTextKRFit(data.GetText("stats.panel_title"), panel.x + 22, panel.y + 14, panel.width - 260, 20.5f, accent, 13.0f, 0);
     std::string ptsTxt = data.FormatText("stats.points_fmt", {std::to_string(player.statPoints)});
-    float ptsW = res.MeasureTextKR(ptsTxt, 17.0f);
-    res.DrawTextKR(ptsTxt, panel.x + panel.width - ptsW - 24.0f, panel.y + 17, 17.0f, player.statPoints > 0 ? LIME : LIGHTGRAY);
+    float ptsW = res.MeasureTextKR(ptsTxt, 16.5f);
+    res.DrawTextKR(ptsTxt, panel.x + panel.width - ptsW - 24.0f, panel.y + 17, 16.5f,
+                   player.statPoints > 0 ? HanjiTheme::kJade : HanjiTheme::kInkMuted);
 
     // --- Left Column: 4 Primary Stats (STR / AGI / INT / LUK) ---
     float leftX = panel.x + 22.0f;
-    float leftW = 390.0f;
-    res.DrawTextKR(data.GetText("stats.primary_header"), leftX, panel.y + 48, 14.5f, SKYBLUE);
+    float leftW = 392.0f;
+    res.DrawTextKR(data.GetText("stats.primary_header"), leftX, panel.y + 48, 14.5f, HanjiTheme::kIndigo);
 
     struct PrimaryRow {
         PrimaryStat stat;
@@ -1437,17 +1603,16 @@ void UIManager::RenderStatsPanel() {
         Color nameColor;
     };
     std::vector<PrimaryRow> rows = {
-        {PrimaryStat::Strength,     "stats.str_name", "stats.str_desc", player.baseStr, player.totalStr, Color{255, 130, 110, 255}},
-        {PrimaryStat::Agility,      "stats.agi_name", "stats.agi_desc", player.baseAgi, player.totalAgi, Color{130, 240, 150, 255}},
-        {PrimaryStat::Intelligence, "stats.int_name", "stats.int_desc", player.baseInt, player.totalInt, Color{115, 200, 255, 255}},
-        {PrimaryStat::Luck,         "stats.luk_name", "stats.luk_desc", player.baseLuk, player.totalLuk, Color{255, 220, 95, 255}},
+        {PrimaryStat::Strength,     "stats.str_name", "stats.str_desc", player.baseStr, player.totalStr, HanjiTheme::kSealRed},
+        {PrimaryStat::Agility,      "stats.agi_name", "stats.agi_desc", player.baseAgi, player.totalAgi, HanjiTheme::kJade},
+        {PrimaryStat::Intelligence, "stats.int_name", "stats.int_desc", player.baseInt, player.totalInt, HanjiTheme::kIndigo},
+        {PrimaryStat::Luck,         "stats.luk_name", "stats.luk_desc", player.baseLuk, player.totalLuk, HanjiTheme::kBronze},
     };
 
     float ry = panel.y + 74.0f;
     for (const auto& r : rows) {
         Rectangle card{leftX, ry, leftW, 76.0f};
-        DrawRectangleRounded(card, 0.14f, 4, Color{24, 28, 42, 255});
-        DrawRectangleRoundedLinesEx(card, 0.14f, 4, 1.0f, Color{95, 100, 125, 190});
+        DrawHanjiCard(card, false, HanjiTheme::kCardBorder);
 
         int bonus = r.totalVal - r.baseVal;
         float statTextW = std::max(80.0f, card.width - 86.0f);
@@ -1455,18 +1620,18 @@ void UIManager::RenderStatsPanel() {
         std::string valTxt = data.FormatText("stats.breakdown_fmt", {
             std::to_string(r.totalVal), std::to_string(r.baseVal), std::to_string(bonus)
         });
-        res.DrawTextKRFit(valTxt, card.x + 12, card.y + 30, statTextW, 14.0f, WHITE, 10.5f, 0);
-        res.DrawTextKRFit(data.GetText(r.descKey), card.x + 12, card.y + 52, statTextW, 11.5f, Color{185, 195, 215, 255}, 9.5f, 0);
+        res.DrawTextKRFit(valTxt, card.x + 12, card.y + 30, statTextW, 14.0f, HanjiTheme::kInkDark, 10.5f, 0);
+        res.DrawTextKRFit(data.GetText(r.descKey), card.x + 12, card.y + 52, statTextW, 11.5f, HanjiTheme::kInkSub, 9.5f, 0);
 
         Rectangle addBtn{card.x + card.width - 68.0f, card.y + 18.0f, 56.0f, 38.0f};
         if (player.statPoints > 0) {
-            if (DrawButton(addBtn, data.GetText("stats.btn_add"), Color{42, 128, 72, 255}, Color{62, 168, 96, 255})) {
+            if (DrawButton(addBtn, data.GetText("stats.btn_add"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
                 ent.AllocateStatPoint(r.stat);
             }
         } else {
-            DrawRectangleRounded(addBtn, 0.2f, 4, Color{45, 48, 58, 200});
-            float bw = res.MeasureTextKR(data.GetText("stats.btn_add"), 15.0f);
-            res.DrawTextKR(data.GetText("stats.btn_add"), addBtn.x + (addBtn.width - bw) * 0.5f, addBtn.y + 11.0f, 15.0f, GRAY);
+            DrawRectangleRounded(addBtn, 0.16f, 4, Color{202, 192, 170, 220});
+            DrawRectangleRoundedLinesEx(addBtn, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
+            res.DrawTextKRFit(data.GetText("stats.btn_add"), addBtn.x + 4.0f, addBtn.y + 11.0f, addBtn.width - 8.0f, 15.0f, HanjiTheme::kInkMuted, 11.0f, 1);
         }
         ry += 84.0f;
     }
@@ -1474,11 +1639,10 @@ void UIManager::RenderStatsPanel() {
     // --- Right Column: Combat & Additional Bonus Stats ---
     float rightX = leftX + leftW + 16.0f;
     float rightW = panel.width - 44.0f - leftW - 16.0f;
-    res.DrawTextKR(data.GetText("stats.derived_header"), rightX, panel.y + 48, 14.5f, SKYBLUE);
+    res.DrawTextKR(data.GetText("stats.derived_header"), rightX, panel.y + 48, 14.5f, HanjiTheme::kIndigo);
 
     Rectangle derivedCard{rightX, panel.y + 74.0f, rightW, 328.0f};
-    DrawRectangleRounded(derivedCard, 0.1f, 6, Color{20, 24, 38, 255});
-    DrawRectangleRoundedLinesEx(derivedCard, 0.1f, 6, 1.0f, Color{95, 105, 130, 190});
+    DrawHanjiCard(derivedCard, true, HanjiTheme::kCardBorder);
 
     char buf1[32], buf2[32];
     std::snprintf(buf1, sizeof(buf1), "%.1f", player.mpRegenPerSec);
@@ -1488,19 +1652,19 @@ void UIManager::RenderStatsPanel() {
     float derivedW = std::max(80.0f, derivedCard.width - 28.0f);
     res.DrawTextKRFit(data.FormatText("stats.derived_atk_def_fmt", {
         std::to_string(ent.GetEffectivePlayerAtk()), std::to_string(player.def), std::to_string(player.armorPen)
-    }), derivedCard.x + 14, dy, derivedW, 14.5f, GOLD, 10.5f, 0);
+    }), derivedCard.x + 14, dy, derivedW, 14.5f, HanjiTheme::kSealRed, 10.5f, 0);
     dy += 26.0f;
     res.DrawTextKRFit(data.FormatText("stats.derived_res_fmt", {
         std::to_string(player.maxHp), std::to_string(player.maxMp), buf1, std::to_string(player.maxEnergy)
-    }), derivedCard.x + 14, dy, derivedW, 13.5f, RAYWHITE, 10.0f, 0);
+    }), derivedCard.x + 14, dy, derivedW, 13.5f, HanjiTheme::kInkDark, 10.0f, 0);
     dy += 24.0f;
-    res.DrawTextKRFit(data.FormatText("stats.derived_spd_fmt", {buf2}), derivedCard.x + 14, dy, derivedW, 13.5f, Color{150, 235, 175, 255}, 10.0f, 0);
+    res.DrawTextKRFit(data.FormatText("stats.derived_spd_fmt", {buf2}), derivedCard.x + 14, dy, derivedW, 13.5f, HanjiTheme::kJade, 10.0f, 0);
     dy += 30.0f;
 
-    DrawLineEx(Vector2{derivedCard.x + 12, dy - 6}, Vector2{derivedCard.x + derivedCard.width - 12, dy - 6}, 1.0f, Color{70, 78, 102, 200});
+    DrawLineEx(Vector2{derivedCard.x + 12, dy - 6}, Vector2{derivedCard.x + derivedCard.width - 12, dy - 6}, 1.0f, HanjiTheme::kCardBorder);
 
     auto drawExtraRow = [&](const char* key, const std::string& valStr, Color valCol) {
-        res.DrawTextKR(data.GetText(key), derivedCard.x + 16, dy, 14.0f, Color{215, 222, 238, 255});
+        res.DrawTextKR(data.GetText(key), derivedCard.x + 16, dy, 14.0f, HanjiTheme::kInkSub);
         float vw = res.MeasureTextKR(valStr, 14.5f);
         res.DrawTextKR(valStr, derivedCard.x + derivedCard.width - vw - 16.0f, dy, 14.5f, valCol);
         dy += 28.0f;
@@ -1508,32 +1672,31 @@ void UIManager::RenderStatsPanel() {
 
     char fbuf[32];
     std::snprintf(fbuf, sizeof(fbuf), "%.1f%%", player.critChancePct);
-    drawExtraRow("stats.extra.crit_chance", fbuf, ORANGE);
+    drawExtraRow("stats.extra.crit_chance", fbuf, HanjiTheme::kSealRed);
     std::snprintf(fbuf, sizeof(fbuf), "%d%%", static_cast<int>(std::round(player.critDamageMult * 100.0f)));
-    drawExtraRow("stats.extra.crit_damage", fbuf, GOLD);
+    drawExtraRow("stats.extra.crit_damage", fbuf, HanjiTheme::kBronze);
     std::snprintf(fbuf, sizeof(fbuf), "%.1f%%", player.evasionPct);
-    drawExtraRow("stats.extra.evasion", fbuf, SKYBLUE);
+    drawExtraRow("stats.extra.evasion", fbuf, HanjiTheme::kIndigo);
     std::snprintf(fbuf, sizeof(fbuf), "%.1f%%", player.lifestealPct);
-    drawExtraRow("stats.extra.lifesteal", fbuf, Color{255, 120, 145, 255});
+    drawExtraRow("stats.extra.lifesteal", fbuf, Color{162, 42, 68, 255});
     std::snprintf(fbuf, sizeof(fbuf), "%d%%", static_cast<int>(std::round(player.skillPowerMult * 100.0f)));
-    drawExtraRow("stats.extra.skill_power", fbuf, Color{140, 210, 255, 255});
+    drawExtraRow("stats.extra.skill_power", fbuf, HanjiTheme::kIndigo);
     std::snprintf(fbuf, sizeof(fbuf), "+%.1f%%", player.goldBonusPct);
-    drawExtraRow("stats.extra.gold_bonus", fbuf, YELLOW);
-    drawExtraRow("stats.extra.armor_pen", std::to_string(player.armorPen), Color{255, 175, 110, 255});
+    drawExtraRow("stats.extra.gold_bonus", fbuf, HanjiTheme::kBronze);
+    drawExtraRow("stats.extra.armor_pen", std::to_string(player.armorPen), HanjiTheme::kJade);
 
     // --- Bottom Section: Bonus Stat Sources (Quests & Special Equipment/Relics) ---
     Rectangle srcBox{panel.x + 22.0f, panel.y + 414.0f, panel.width - 44.0f, 80.0f};
-    DrawRectangleRounded(srcBox, 0.12f, 6, Color{20, 24, 36, 245});
-    DrawRectangleRoundedLinesEx(srcBox, 0.12f, 6, 1.0f, Color{125, 115, 88, 200});
+    DrawHanjiCard(srcBox, false, HanjiTheme::kCardBorder);
     float srcW = std::max(100.0f, srcBox.width - 24.0f);
     res.DrawTextKRFit(data.GetText("stats.sources_header"), srcBox.x + 12, srcBox.y + 8, srcW, 13.5f, accent, 10.0f, 0);
     res.DrawTextKRFit(data.FormatText("stats.source_quest_fmt", {ent.FormatBonusStatsSummary(player.permanentBonusStats)}),
-                      srcBox.x + 12, srcBox.y + 30, srcW, 12.5f, SKYBLUE, 9.5f, 0);
+                      srcBox.x + 12, srcBox.y + 30, srcW, 12.5f, HanjiTheme::kIndigo, 9.5f, 0);
     res.DrawTextKRFit(data.FormatText("stats.source_equip_fmt", {ent.FormatBonusStatsSummary(gm.Economy().GetEquipmentBonusStats())}),
-                      srcBox.x + 12, srcBox.y + 52, srcW, 12.5f, LIME, 9.5f, 0);
+                      srcBox.x + 12, srcBox.y + 52, srcW, 12.5f, HanjiTheme::kJade, 9.5f, 0);
 
     if (DrawButton(Rectangle{panel.x + panel.width - 132, panel.y + panel.height - 44, 110, 32},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_statsOpen = false;
     }
 }
@@ -1547,19 +1710,18 @@ void UIManager::RenderSettingsPanel() {
 
     int sw = gm.GetScreenWidthPx();
     int sh = gm.GetScreenHeightPx();
-    DrawRectangle(0, 0, sw, sh, Color{8, 10, 16, 165});
+    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 145});
 
     const HudWidgetSpec* spec = data.GetHudWidget("settings_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{200.0f, 66.0f, 880.0f, 588.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 246};
-    Color border = spec ? spec->borderColor : SKYBLUE;
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle panel = WidgetRect(spec, Rectangle{196.0f, 64.0f, 888.0f, 590.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kIndigo;
 
-    DrawRectangleRounded(panel, 0.05f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.05f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
-    res.DrawTextKR(data.GetText("settings.title"), panel.x + 22, panel.y + 14, 21.0f, accent);
-    res.DrawTextKR(data.GetText("settings.hint"), panel.x + 22, panel.y + 42, 13.5f, LIGHTGRAY);
+    res.DrawTextKRFit(data.GetText("settings.title"), panel.x + 22, panel.y + 14, panel.width - 44, 20.5f, accent, 13.0f, 0);
+    res.DrawTextKRFit(data.GetText("settings.hint"), panel.x + 22, panel.y + 42, panel.width - 44, 13.5f, HanjiTheme::kInkSub, 10.5f, 0);
 
     const auto& bindings = input.GetAllBindings();
     const int cols = 3;
@@ -1576,16 +1738,16 @@ void UIManager::RenderSettingsPanel() {
         float ry = startY + row * (rowH + 5.0f);
 
         Rectangle card{rx, ry, colW, rowH};
-        DrawRectangleRounded(card, 0.16f, 4, Color{24, 28, 42, 255});
-        res.DrawTextKRFit(data.GetText(b.labelKey), card.x + 10, card.y + 13,
-                          std::max(50.0f, card.width - 112.0f), 13.0f, RAYWHITE, 9.5f, 0);
-
         bool listening = (m_waitingRebind && m_rebindTargetAction == b.action);
+        DrawHanjiCard(card, listening, listening ? HanjiTheme::kSealRed : HanjiTheme::kCardBorder);
+        res.DrawTextKRFit(data.GetText(b.labelKey), card.x + 10, card.y + 13,
+                          std::max(50.0f, card.width - 112.0f), 13.0f, HanjiTheme::kInkDark, 9.5f, 0);
+
         std::string keyText = listening
             ? data.GetText("settings.waiting_key")
             : InputManager::GetKeyDisplayName(b.primaryKey);
-        Color btnBg = listening ? Color{175, 118, 28, 255} : Color{48, 62, 92, 255};
-        Color btnHv = listening ? Color{205, 142, 40, 255} : Color{68, 88, 128, 255};
+        Color btnBg = listening ? HanjiTheme::kSealRed : HanjiTheme::kIndigo;
+        Color btnHv = listening ? HanjiTheme::kSealHover : HanjiTheme::kIndigoHover;
 
         Rectangle keyBtn{card.x + card.width - 96.0f, card.y + 5.0f, 88.0f, 32.0f};
         if (DrawButton(keyBtn, keyText, btnBg, btnHv)) {
@@ -1595,14 +1757,14 @@ void UIManager::RenderSettingsPanel() {
     }
 
     if (DrawButton(Rectangle{panel.x + 22, panel.y + panel.height - 46, 150, 34},
-                   data.GetText("settings.reset_btn"), Color{118, 56, 46, 255}, Color{155, 74, 60, 255})) {
+                   data.GetText("settings.reset_btn"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
         m_waitingRebind = false;
         input.ResetToDefaults(true);
         PushToast(data.GetText("toast.keybind_reset"), GOLD, 2.2f);
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 134, panel.y + panel.height - 46, 112, 34},
-                   data.GetText("ui.btn_close"), Color{65, 65, 78, 255}, Color{95, 95, 112, 255})) {
+                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_waitingRebind = false;
         m_settingsOpen = false;
     }
@@ -1616,13 +1778,13 @@ void UIManager::RenderExitDialog() {
 
     int sw = gm.GetScreenWidthPx();
     int sh = gm.GetScreenHeightPx();
-    DrawRectangle(0, 0, sw, sh, Color{6, 8, 14, 185});
+    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 165});
 
     const HudWidgetSpec* spec = data.GetHudWidget("exit_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{380.0f, 175.0f, 520.0f, 370.0f});
-    Color bg = spec ? spec->bgColor : Color{14, 16, 26, 248};
-    Color border = spec ? spec->borderColor : Color{215, 165, 90, 255};
-    Color accent = spec ? spec->accentColor : GOLD;
+    Rectangle panel = WidgetRect(spec, Rectangle{376.0f, 172.0f, 528.0f, 374.0f});
+    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color border = spec ? spec->borderColor : HanjiTheme::kSealRed;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     bool inGame = (gm.GetScreen() != GameScreen::Title);
     if (!inGame) {
@@ -1630,14 +1792,13 @@ void UIManager::RenderExitDialog() {
         panel.y = (sh - panel.height) * 0.5f;
     }
 
-    DrawRectangleRounded(panel, 0.08f, 8, bg);
-    DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 2.0f, border);
+    DrawHanjiPanel(panel, bg, border, true);
 
     const std::string& title = inGame ? data.GetText("exit.title") : data.GetText("exit.title_lobby");
-    res.DrawTextKRFit(title, panel.x + 20.0f, panel.y + 22.0f, std::max(80.0f, panel.width - 40.0f), 24.0f, accent, 15.0f, 1);
+    res.DrawTextKRFit(title, panel.x + 20.0f, panel.y + 20.0f, std::max(80.0f, panel.width - 40.0f), 23.0f, accent, 15.0f, 1);
 
     const std::string& subtitle = inGame ? data.GetText("exit.subtitle_playing") : data.GetText("exit.subtitle_lobby");
-    res.DrawTextKRFit(subtitle, panel.x + 20.0f, panel.y + 58.0f, std::max(80.0f, panel.width - 40.0f), 15.5f, RAYWHITE, 11.0f, 1);
+    res.DrawTextKRFit(subtitle, panel.x + 20.0f, panel.y + 56.0f, std::max(80.0f, panel.width - 40.0f), 15.0f, HanjiTheme::kInkDark, 11.0f, 1);
 
     if (inGame) {
         const auto& player = gm.Entities().GetPlayer();
@@ -1646,32 +1807,31 @@ void UIManager::RenderExitDialog() {
         std::string mapName = ms ? ms->name : gm.Map().GetCurrentMapId();
         std::string statusLine = data.FormatText("exit.status_fmt", {pName, std::to_string(player.level), mapName});
 
-        Rectangle statusCard{panel.x + 28.0f, panel.y + 92.0f, panel.width - 56.0f, 40.0f};
-        DrawRectangleRounded(statusCard, 0.18f, 6, Color{24, 28, 42, 235});
-        DrawRectangleRoundedLinesEx(statusCard, 0.18f, 6, 1.0f, Color{110, 105, 92, 180});
+        Rectangle statusCard{panel.x + 28.0f, panel.y + 90.0f, panel.width - 56.0f, 40.0f};
+        DrawHanjiCard(statusCard, true, HanjiTheme::kCardBorder);
         res.DrawTextKRFit(statusLine, statusCard.x + 10.0f, statusCard.y + 12.0f,
-                          std::max(60.0f, statusCard.width - 20.0f), 14.5f, SKYBLUE, 10.5f, 1);
+                          std::max(60.0f, statusCard.width - 20.0f), 14.5f, HanjiTheme::kIndigo, 10.5f, 1);
 
         float btnX = panel.x + 36.0f;
         float btnW = panel.width - 72.0f;
         float halfW = (btnW - 14.0f) * 0.5f;
 
-        if (DrawButton(Rectangle{btnX, panel.y + 152.0f, btnW, 46.0f},
-                       data.GetText("exit.btn_save_quit"), Color{42, 122, 68, 255}, Color{58, 158, 90, 255}, true)) {
+        if (DrawButton(Rectangle{btnX, panel.y + 150.0f, btnW, 46.0f},
+                       data.GetText("exit.btn_save_quit"), HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
             gm.ConfirmQuit(true);
             return;
         }
-        if (DrawButton(Rectangle{btnX, panel.y + 208.0f, btnW, 42.0f},
-                       data.GetText("exit.btn_save_only"), Color{44, 92, 138, 255}, Color{62, 126, 184, 255}, true)) {
+        if (DrawButton(Rectangle{btnX, panel.y + 206.0f, btnW, 42.0f},
+                       data.GetText("exit.btn_save_only"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover, true)) {
             gm.Save().SaveGame(1, false);
         }
-        if (DrawButton(Rectangle{btnX, panel.y + 262.0f, halfW, 44.0f},
-                       data.GetText("exit.btn_quit_no_save"), Color{140, 46, 46, 255}, Color{182, 62, 62, 255}, true)) {
+        if (DrawButton(Rectangle{btnX, panel.y + 260.0f, halfW, 44.0f},
+                       data.GetText("exit.btn_quit_no_save"), HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
             gm.ConfirmQuit(false);
             return;
         }
-        if (DrawButton(Rectangle{btnX + halfW + 14.0f, panel.y + 262.0f, halfW, 44.0f},
-                       data.GetText("exit.btn_cancel"), Color{65, 68, 82, 255}, Color{92, 96, 116, 255}, true)) {
+        if (DrawButton(Rectangle{btnX + halfW + 14.0f, panel.y + 260.0f, halfW, 44.0f},
+                       data.GetText("exit.btn_cancel"), HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
             m_exitDialogOpen = false;
             return;
         }
@@ -1679,15 +1839,15 @@ void UIManager::RenderExitDialog() {
         float btnX = panel.x + 36.0f;
         float btnW = panel.width - 72.0f;
         float halfW = (btnW - 14.0f) * 0.5f;
-        float btnY = panel.y + 118.0f;
+        float btnY = panel.y + 116.0f;
 
         if (DrawButton(Rectangle{btnX, btnY, halfW, 46.0f},
-                       data.GetText("exit.btn_quit_confirm"), Color{140, 46, 46, 255}, Color{182, 62, 62, 255}, true)) {
+                       data.GetText("exit.btn_quit_confirm"), HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
             gm.ConfirmQuit(false);
             return;
         }
         if (DrawButton(Rectangle{btnX + halfW + 14.0f, btnY, halfW, 46.0f},
-                       data.GetText("exit.btn_cancel"), Color{65, 68, 82, 255}, Color{92, 96, 116, 255}, true)) {
+                       data.GetText("exit.btn_cancel"), HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
             m_exitDialogOpen = false;
             return;
         }
@@ -1695,7 +1855,7 @@ void UIManager::RenderExitDialog() {
 
     const std::string& hint = data.GetText("exit.hint");
     res.DrawTextKRFit(hint, panel.x + 20.0f, panel.y + panel.height - 28.0f,
-                      std::max(80.0f, panel.width - 40.0f), 12.5f, LIGHTGRAY, 9.5f, 1);
+                      std::max(80.0f, panel.width - 40.0f), 12.5f, HanjiTheme::kInkSub, 9.5f, 1);
 }
 
 void UIManager::RenderGameOverOverlay() const {
@@ -1705,17 +1865,17 @@ void UIManager::RenderGameOverOverlay() const {
     int sw = gm.GetScreenWidthPx();
     int sh = gm.GetScreenHeightPx();
 
-    DrawRectangle(0, 0, sw, sh, Color{25, 5, 8, 195});
-    const std::string& msg = data.GetText("gameover.title");
-    float mw = res.MeasureTextKR(msg, 38.0f);
-    res.DrawTextKR(msg, (sw - mw) * 0.5f, sh * 0.36f, 38.0f, RED);
+    DrawRectangle(0, 0, sw, sh, Color{26, 14, 12, 185});
+    Rectangle card{sw * 0.5f - 280.0f, sh * 0.30f, 560.0f, 240.0f};
+    DrawHanjiPanel(card, HanjiTheme::kPaperBg, HanjiTheme::kSealRed, true);
 
-    const std::string& sub = data.GetText("gameover.subtitle");
-    float sw2 = res.MeasureTextKR(sub, 18.0f);
-    res.DrawTextKR(sub, (sw - sw2) * 0.5f, sh * 0.46f, 18.0f, LIGHTGRAY);
+    res.DrawTextKRFit(data.GetText("gameover.title"), card.x + 24.0f, card.y + 34.0f, card.width - 48.0f, 32.0f,
+                      HanjiTheme::kSealRed, 18.0f, 1);
+    res.DrawTextKRFit(data.GetText("gameover.subtitle"), card.x + 24.0f, card.y + 92.0f, card.width - 48.0f, 16.5f,
+                      HanjiTheme::kInkSub, 12.0f, 1);
 
-    if (DrawButton(Rectangle{sw * 0.5f - 130.0f, sh * 0.56f, 260.0f, 48.0f},
-                   data.GetText("gameover.respawn_btn"), Color{140, 45, 45, 255}, Color{185, 65, 65, 255})) {
+    if (DrawButton(Rectangle{sw * 0.5f - 135.0f, card.y + 152.0f, 270.0f, 48.0f},
+                   data.GetText("gameover.respawn_btn"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
         GameManager::Get().RespawnPlayerInTown();
     }
 }
@@ -1727,25 +1887,26 @@ void UIManager::RenderVictoryOverlay() const {
     int sw = gm.GetScreenWidthPx();
     int sh = gm.GetScreenHeightPx();
 
-    DrawRectangle(0, 0, sw, sh, Color{10, 14, 24, 200});
+    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 175});
+    Rectangle card{sw * 0.5f - 310.0f, sh * 0.16f, 620.0f, 420.0f};
+    DrawHanjiPanel(card, HanjiTheme::kPaperBg, HanjiTheme::kBronze, true);
+
     const Texture2D& crown = res.GetTexture(509);
     DrawTexturePro(crown, Rectangle{0, 0, (float)crown.width, (float)crown.height},
-                   Rectangle{sw * 0.5f - 48.0f, sh * 0.2f, 96.0f, 96.0f}, Vector2{0, 0}, 0.0f, WHITE);
+                   Rectangle{sw * 0.5f - 48.0f, card.y + 28.0f, 96.0f, 96.0f}, Vector2{0, 0}, 0.0f, WHITE);
 
-    const std::string& msg = data.GetText("victory.title");
-    float mw = res.MeasureTextKR(msg, 34.0f);
-    res.DrawTextKR(msg, (sw - mw) * 0.5f, sh * 0.38f, 34.0f, GOLD);
+    res.DrawTextKRFit(data.GetText("victory.title"), card.x + 24.0f, card.y + 142.0f, card.width - 48.0f, 28.0f,
+                      HanjiTheme::kSealRed, 16.0f, 1);
+    res.DrawTextKRWrapped(data.GetText("victory.subtitle"),
+                          Rectangle{card.x + 30.0f, card.y + 194.0f, card.width - 60.0f, 70.0f},
+                          16.0f, HanjiTheme::kInkDark, 1.32f);
 
-    const std::string& sub = data.GetText("victory.subtitle");
-    float sw2 = res.MeasureTextKR(sub, 18.0f);
-    res.DrawTextKR(sub, (sw - sw2) * 0.5f, sh * 0.47f, 18.0f, RAYWHITE);
-
-    if (DrawButton(Rectangle{sw * 0.5f - 230.0f, sh * 0.57f, 210.0f, 46.0f},
-                   data.GetText("victory.continue_btn"), Color{45, 115, 70, 255}, Color{65, 150, 95, 255})) {
+    if (DrawButton(Rectangle{sw * 0.5f - 230.0f, card.y + 324.0f, 210.0f, 46.0f},
+                   data.GetText("victory.continue_btn"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
         GameManager::Get().SetScreen(GameScreen::Playing);
     }
-    if (DrawButton(Rectangle{sw * 0.5f + 20.0f, sh * 0.57f, 210.0f, 46.0f},
-                   data.GetText("victory.restart_btn"), Color{125, 85, 35, 255}, Color{165, 115, 50, 255})) {
+    if (DrawButton(Rectangle{sw * 0.5f + 20.0f, card.y + 324.0f, 210.0f, 46.0f},
+                   data.GetText("victory.restart_btn"), HanjiTheme::kBronze, HanjiTheme::kBronzeHover)) {
         GameManager::Get().StartNewGame();
     }
 }
