@@ -171,4 +171,4 @@ flowchart TD
 ### 3.4 아트 에셋 생성 · 업로드 · 요구사항 큐 파이프라인
 * **일괄 픽셀아트 생성**: [tools/generate_art.py](tools/generate_art.py)가 [data/art_mapping.txt](data/art_mapping.txt)를 파싱해 41종 PNG 에셋을 일괄 생성합니다.
 * **아트 업로드 & 자동 매핑**: 기획자용 툴(`art upload` / UI 탭 2)로 외부 이미지를 업로드하면 PNG 변환·리사이즈 후 `assets/` 배치, `data/art_mapping.txt` 등록, `docs/art_resources.md` 기록까지 자동 갱신됩니다.
-* **아트 요구사항 기록 및 생성 워크플로우**: 아직 제작되지 않은 리소스를 `pending` 상태로 [data/art_requests.json](data/art_requests.json)에 저장해 두면, [AGENTS.md](AGENTS.md)에 명시된 절차(`art_requests.json` → `docs/art_resources.md` → `data/art_mapping.txt` → `docs/designer_tool_cli.md`)에 따라 에셋을 생성·업로드(`--fulfill-request`)·기획 JSON `art_id` 연결까지 자동화할 수 있습니다.
+* **아트 요구사항 기록 및 `[아트 모드]` 전담 워크플로우**: 아직 제작되지 않은 리소스를 `pending` 상태로 [data/art_requests.json](data/art_requests.json)에 저장해 두면, [AGENTS.md](AGENTS.md)에 정의된 **`[아트 모드]`** 절차(`art_requests.json` → `docs/art_resources.md` → `data/art_mapping.txt` → `docs/designer_tool_cli.md`)에 따라 코드/기획을 건드리지 않고 신규 에셋 생성·기존 에셋 수정(`--overwrite`)·업로드(`--fulfill-request`)·검증만 안전하게 수행할 수 있습니다.

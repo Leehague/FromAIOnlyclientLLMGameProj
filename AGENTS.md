@@ -37,17 +37,21 @@
    - **`write_file` / `edit_file` 등으로 C++ 소스(`src/`), 툴 코드(`tools/`), 빌드 설정, 또는 `data/`·`docs/` 파일을 직접 수정하지 않는다.** (모든 데이터 변경은 반드시 `designer_tool.py` CLI를 통해서만 수행한다.)
    - 요청한 작업이 현재 기획자 툴 CLI로 수행할 수 없는 기능이라면 임의로 파일을 직접 수정하지 말고, 미지원 사항임을 안내한 뒤 **`[에이전트 모드]` 전환 또는 툴 기능 추가** 여부를 사용자에게 먼저 확인한다.
    - 툴 작업 완료 후에는 `python tools/designer_tool.py validate --json`으로 데이터 무결성을 검증한다.
-8. **아트 리소스 생성 워크플로우 및 필수 참조 문서**:
-   - 대기 중인 아트 요구사항을 처리하거나 신규 아트 리소스를 생성할 때는 **반드시 아래 4개 문서를 순서대로 읽고 진행**한다:
+8. **`[아트 모드]` 동작 규칙 (아트 리소스 전담 제한)**:
+   - 사용자가 **`[아트 모드]`**를 명시한 경우, 역할을 **아트 리소스 관리(아트 에셋 요구사항 확인 → 신규 아트 리소스 생성, 또는 기존 아트 리소스 수정·교체)**로만 엄격히 제한한다.
+   - **필수 참조 문서 (순서대로 확인)**:
      1. [data/art_requests.json](data/art_requests.json) (또는 `python tools/designer_tool.py art-req list --status pending --json`): 생성 대상 `pending` 항목의 `request_id`, `category`, `size`, `suggested_art_id`, `target_path`, `prompt`, `notes` 확인
      2. [docs/art_resources.md](docs/art_resources.md): 프로젝트 아트 컨셉(중세 다크 판타지 2D 픽셀아트), Art ID 번호 대역(`1~99` 타일 / `101~199` 플레이어 8방향 / `201~299` 몬스터 / `301~399` 보스 / `401~499` NPC / `501~599` 아이템 / `601~699` 이펙트), 스프라이트 시트 프레임 규격(`32×32`, `40×40×4`, `48×48×4×8`, `80×80×4×2` 등) 확인
      3. [data/art_mapping.txt](data/art_mapping.txt): 기존 등록된 Art ID 및 파일 경로 충돌 여부 확인
-     4. [docs/designer_tool_cli.md](docs/designer_tool_cli.md): 업로드·완료 처리(`art upload --fulfill-request`) 및 기획 JSON `art_id` 연결(`doc set`) CLI 명령 확인
-   - **생성 및 반영 절차**:
-     1. `pending` 요구사항의 `prompt`·`size`·프레임 규격에 맞춰 투명 배경 PNG를 생성한다(프레임 정렬이 중요한 픽셀아트 시트는 `tools/generate_art.py`/Pillow 기반 생성 또는 이미지 생성 모델 출력 후 리사이즈·배경 투명화 후처리).
-     2. `python tools/designer_tool.py art upload --file <PNG경로> --category <카테고리> --id <suggested_art_id> --name <파일명> --resize <size> --concept "<설명>" --fulfill-request <REQ-ID> --json`을 실행해 `assets/` 배치·`art_mapping.txt` 등록·`docs/art_resources.md` 기록·`REQ-ID`의 `fulfilled` 전환을 일괄 처리한다.
-     3. 임시 `art_id`를 사용 중이던 기획 JSON(`monsters.json`, `items.json` 등)이 있다면 `designer_tool.py doc set`으로 새 `art_id`를 연결한다.
-     4. `python tools/designer_tool.py validate --json` 및 `AshenCrownRPG.exe --smoke-test`로 누락 텍스처 0건과 정상 로딩을 검증한다.
+     4. [docs/designer_tool_cli.md](docs/designer_tool_cli.md): 업로드·교체·완료 처리(`art upload --fulfill-request` / `--overwrite`) 및 `art_id` 연결(`doc set`) CLI 명령 확인
+   - **허용 작업 및 절차**:
+     1. **신규 아트 생성**: `pending` 요구사항(또는 사용자 요청)의 `prompt`·`size`·프레임 규격에 맞춰 투명 배경 PNG를 생성(이미지 생성 모델 또는 Pillow/임시 스크립트 후처리)하고 `python tools/designer_tool.py art upload --file <PNG경로> --category <카테고리> --id <suggested_art_id> --name <파일명> --resize <size> --concept "<설명>" [--fulfill-request <REQ-ID>] --json`으로 `assets/` 배치·`art_mapping.txt` 등록·`docs/art_resources.md` 기록·`REQ-ID`의 `fulfilled` 전환을 일괄 처리한다.
+     2. **기존 아트 수정·교체**: 기존 `assets/` PNG 리소스를 재생성·보정(해상도/프레임 정렬/투명 배경/색감 개선)한 뒤 `python tools/designer_tool.py art upload --overwrite ...`로 교체해 매핑·문서 정합성을 유지한다.
+     3. **임시 `art_id` 연결(필요 시 최소 범위)**: 임시 `art_id`를 쓰던 기획 JSON의 `art_id`/`icon_art_id` 교체만 `designer_tool.py doc set`으로 허용한다.
+     4. **검증**: 완료 후 `python tools/designer_tool.py art verify --json`, `python tools/designer_tool.py validate --json`, `AshenCrownRPG.exe --smoke-test`로 누락 텍스처 0건과 정상 로딩을 검증한다.
+   - **금지 사항**:
+     - **C++ 소스(`src/`), 빌드 설정(`CMakeLists.txt`, `build.ps1`), 기획자 툴 코드(`tools/designer_*.py`), 맵 타일(`data/maps/*.txt`), 게임 기획 수치/밸런스/퀘스트/스킬 로직, `README.md` 등 아트 리소스 범위를 벗어난 파일은 절대 수정하지 않는다.**
+     - 요청에 아트 리소스 생성·수정 외의 코드/기획/툴 작업이 포함된 경우 임의로 수정하지 말고, 범위 외 사항임을 안내한 뒤 **`[에이전트 모드]` 또는 `[기획자 모드]` 전환** 여부를 사용자에게 먼저 확인한다.
 
 ---
 
@@ -56,11 +60,11 @@
 1. **`README.md` 업데이트 필요성 확인**:
    - 이번 요청에서 **코드(아키텍처·매니저·구현 방식·빌드/테스트)**, **기획(맵·캐릭터·아이템·몬스터·보스·퀘스트·조작키)**, **아트(리소스 목록·규격·생성 파이프라인)** 중 하나라도 변경되었는지 확인한다.
    - 변경된 내용이 있다면 응답을 종료하기 전에 [README.md](README.md)의 해당 파트(`1. 코드(프로그래밍)`, `2. 기획`, `3. 아트`)를 최신 상태로 반드시 업데이트한다.
-   - 단순 질문·조사·변경 없는 작업이거나, 파일 직접 수정이 제한된 **`[기획자 모드]`** / **`[조언 모드]`**에서는 `README.md`를 직접 수정하지 않는다.
+   - 단순 질문·조사·변경 없는 작업이거나, 파일 직접 수정이 제한된 **`[기획자 모드]`** / **`[아트 모드]`** / **`[조언 모드]`**에서는 `README.md`를 직접 수정하지 않는다.
 2. **`AGENTS.md` 동기화**:
    - 프로젝트의 핵심 아키텍처, 주요 데이터 파일 구조, 빌드/실행 규칙이 변경되었다면 이 파일(`AGENTS.md`)도 함께 갱신해 컨텍스트가 낡지 않도록 유지한다.
 3. **GitHub 커밋 및 푸시 (`origin/main`)**:
-   - `[에이전트 모드]`(또는 `[기획자 모드]`에서 기획자 툴 CLI를 통한 데이터 변경 후 `validate --json` 통과 시)에서 파일 생성·수정·삭제가 있었고, 검증과 동기화가 완료되었다면:
+   - `[에이전트 모드]`(또는 `[기획자 모드]`에서 기획자 툴 CLI를 통한 데이터 변경 후 `validate --json` 통과 시, 또는 `[아트 모드]`에서 아트 리소스 생성·수정 후 `art verify` 및 `validate --json` 통과 시)에서 파일 생성·수정·삭제가 있었고, 검증과 동기화가 완료되었다면:
      1. `git status`로 변경 파일을 확인한다 (`build/` 등 `.gitignore` 제외 대상이 포함되지 않았는지 점검).
      2. 변경 내역을 명확히 요약한 커밋 메시지로 스테이징 및 커밋한다 (`git add` → `git commit -m "..."`).
      3. 원격 저장소(`origin/main`)에 푸시한다 (`git push origin main`).
