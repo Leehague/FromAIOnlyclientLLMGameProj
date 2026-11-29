@@ -2,7 +2,7 @@
   "items": [
     {
       "id": "potion_hp",
-      "name": "체력 포션",
+      "name": "산삼 달임물",
       "type": "consumable",
       "price": 25,
       "heal_hp": 55,
@@ -10,11 +10,11 @@
       "def_bonus": 0,
       "hp_bonus": 0,
       "art_id": 501,
-      "description": "즉시 HP를 55 회복합니다. (단축키 R)"
+      "description": "청운골 약초를 달인 영약. 즉시 HP를 55 회복합니다. (단축키 R)"
     },
     {
       "id": "potion_hi",
-      "name": "상급 체력 포션",
+      "name": "천년 산삼고",
       "type": "consumable",
       "price": 65,
       "heal_hp": 140,
@@ -22,89 +22,109 @@
       "def_bonus": 0,
       "hp_bonus": 0,
       "art_id": 502,
-      "description": "즉시 HP를 140 회복합니다. (단축키 T)"
+      "description": "깊은 산속 산삼을 고아낸 상급 영약. 즉시 HP를 140 회복합니다. (단축키 T)"
     },
     {
       "id": "sword_iron",
-      "name": "철제 단검",
+      "name": "단도",
       "type": "weapon",
       "price": 80,
       "heal_hp": 0,
       "atk_bonus": 8,
       "def_bonus": 0,
       "hp_bonus": 0,
-      "bonus_stats": { "str": 1 },
+      "bonus_stats": {
+        "str": 1
+      },
       "art_id": 503,
-      "description": "잘 벼려진 철검. 공격력 +8, 힘 +1"
+      "description": "산포수와 무사가 지니는 강철 단도. 공격력 +8, 힘 +1"
     },
     {
       "id": "sword_steel",
-      "name": "강철 장검",
+      "name": "환도",
       "type": "weapon",
       "price": 180,
       "heal_hp": 0,
       "atk_bonus": 16,
       "def_bonus": 0,
       "hp_bonus": 0,
-      "bonus_stats": { "str": 2, "crit_chance": 4.0 },
+      "bonus_stats": {
+        "str": 2,
+        "crit_chance": 4.0
+      },
       "art_id": 504,
-      "description": "기사단 표준 강철 장검. 공격력 +16, 힘 +2, 치명타 +4%"
+      "description": "조선 무관의 표준 환도. 공격력 +16, 힘 +2, 치명타 +4%"
     },
     {
       "id": "sword_runic",
-      "name": "룬의 성검",
+      "name": "사인참사검",
       "type": "weapon",
       "price": 360,
       "heal_hp": 0,
       "atk_bonus": 28,
       "def_bonus": 2,
       "hp_bonus": 0,
-      "bonus_stats": { "int": 4, "skill_power": 12.0, "crit_chance": 6.0 },
+      "bonus_stats": {
+        "int": 4,
+        "skill_power": 12.0,
+        "crit_chance": 6.0
+      },
       "art_id": 505,
-      "description": "고대 룬 성검. 공격력 +28, 방어 +2, 지능 +4, 스킬위력 +12%, 치명타 +6%"
+      "description": "요괴를 베는 전설의 보검. 공격 +28, 방어 +2, 지능 +4, 도술위력 +12%, 치명타 +6%"
     },
     {
       "id": "armor_leather",
-      "name": "가죽 갑옷",
+      "name": "무명 도포",
       "type": "armor",
       "price": 90,
       "heal_hp": 0,
       "atk_bonus": 0,
       "def_bonus": 5,
       "hp_bonus": 25,
-      "bonus_stats": { "agi": 2, "evasion": 4.0 },
+      "bonus_stats": {
+        "agi": 2,
+        "evasion": 4.0
+      },
       "art_id": 506,
-      "description": "가볍고 튼튼한 가죽 흉갑. 방어 +5, HP +25, 민첩 +2, 회피 +4%"
+      "description": "움직임이 가벼운 튼튼한 무명 도포. 방어 +5, HP +25, 민첩 +2, 회피 +4%"
     },
     {
       "id": "armor_knight",
-      "name": "기사의 판금갑옷",
+      "name": "두정갑",
       "type": "armor",
       "price": 220,
       "heal_hp": 0,
       "atk_bonus": 0,
       "def_bonus": 11,
       "hp_bonus": 60,
-      "bonus_stats": { "str": 2, "agi": 1 },
+      "bonus_stats": {
+        "str": 2,
+        "agi": 1
+      },
       "art_id": 507,
-      "description": "중무장 판금 갑옷. 방어 +11, HP +60, 힘 +2, 민첩 +1"
+      "description": "구리 못을 박아 보강한 조선 갑주. 방어 +11, HP +60, 힘 +2, 민첩 +1"
     },
     {
       "id": "armor_ashen",
-      "name": "잿빛 수호갑옷",
+      "name": "흑철 용린갑",
       "type": "armor",
       "price": 400,
       "heal_hp": 0,
       "atk_bonus": 3,
       "def_bonus": 18,
       "hp_bonus": 110,
-      "bonus_stats": { "str": 3, "int": 3, "evasion": 6.0, "lifesteal": 3.0 },
+      "bonus_stats": {
+        "str": 3,
+        "int": 3,
+        "evasion": 6.0,
+        "lifesteal": 3.0
+      },
       "art_id": 508,
-      "description": "특수 흑강 갑주. 방어 +18, HP +110, 힘/지능 +3, 회피 +6%, 흡혈 +3%"
+      "description": "도깨비불을 막아내는 특수 흑철 갑주. 방어 +18, HP +110, 힘/지능 +3, 회피 +6%, 흡혈 +3%"
     },
     {
       "id": "ashen_crown",
-      "name": "잿빛 왕관",
+      "name": "산신령의 옥패",
       "type": "quest",
       "price": 0,
       "heal_hp": 0,
@@ -112,22 +132,80 @@
       "def_bonus": 0,
       "hp_bonus": 0,
       "passive_relic": true,
-      "bonus_stats": { "str": 3, "agi": 3, "int": 3, "luk": 5, "gold_bonus": 15.0 },
+      "bonus_stats": {
+        "str": 3,
+        "agi": 3,
+        "int": 3,
+        "luk": 5,
+        "gold_bonus": 15.0
+      },
       "art_id": 509,
-      "description": "영웅의 유물(보유 패시브). 올스탯 +3, 운 +5, 골드 보너스 +15%"
+      "description": "대도깨비를 토벌한 영웅의 옥패(보유 패시브). 올스탯 +3, 운 +5, 골드 보너스 +15%"
     },
     {
       "id": "sword_ember",
-      "name": "잿불의 대검",
+      "name": "적염 칠지도",
       "type": "weapon",
       "price": 480,
       "heal_hp": 0,
       "atk_bonus": 34,
       "def_bonus": 4,
       "hp_bonus": 20,
-      "bonus_stats": { "str": 5, "luk": 3, "crit_damage": 25.0, "lifesteal": 6.0, "armor_pen": 4.0 },
+      "bonus_stats": {
+        "str": 5,
+        "luk": 3,
+        "crit_damage": 25.0,
+        "lifesteal": 6.0,
+        "armor_pen": 4.0
+      },
       "art_id": 510,
-      "description": "전설 대검. 공격 +34, 힘 +5, 운 +3, 치피 +25%, 흡혈 +6%, 관통 +4"
+      "description": "화귀의 불꽃이 서린 신검. 공격 +34, 힘 +5, 운 +3, 치피 +25%, 흡혈 +6%, 관통 +4"
+    },
+    {
+      "id": "rice_cake",
+      "name": "도깨비 쑥떡",
+      "type": "consumable",
+      "price": 40,
+      "heal_hp": 90,
+      "atk_bonus": 0,
+      "def_bonus": 0,
+      "hp_bonus": 0,
+      "art_id": 501,
+      "description": "주막 주모 월향이 빚은 약쑥 떡. 즉시 HP를 90 회복합니다."
+    },
+    {
+      "id": "staff_dosa",
+      "name": "태을 목검",
+      "type": "weapon",
+      "price": 240,
+      "heal_hp": 0,
+      "atk_bonus": 19,
+      "def_bonus": 1,
+      "hp_bonus": 10,
+      "bonus_stats": {
+        "int": 5,
+        "skill_power": 15.0
+      },
+      "art_id": 505,
+      "description": "복숭아나무를 깎아 부적을 감은 도사 목검. 공격 +19, 지능 +5, 도술위력 +15%"
+    },
+    {
+      "id": "robe_dosa",
+      "name": "청운 도사복",
+      "type": "armor",
+      "price": 260,
+      "heal_hp": 0,
+      "atk_bonus": 0,
+      "def_bonus": 9,
+      "hp_bonus": 45,
+      "bonus_stats": {
+        "int": 4,
+        "luk": 3,
+        "evasion": 5.0,
+        "skill_power": 10.0
+      },
+      "art_id": 506,
+      "description": "청운 도사의 법력이 깃든 도포. 방어 +9, HP +45, 지능 +4, 운 +3, 회피 +5%, 도술위력 +10%"
     }
   ]
 }

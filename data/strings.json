@@ -10,8 +10,7 @@
     "extra_glyphs": "·—→←↑↓★✦♥◆×•…!?()[]{}:+-/%.,~"
   },
   "strings": {
-    "window.title": "Chronicle of the Ashen Crown - 2D Tilemap RPG",
-
+    "window.title": "산중비록: 도깨비 숲의 검객 - Joseon 2D Tilemap RPG",
     "dir.down": "하 (S)",
     "dir.down_left": "좌하 (SW)",
     "dir.left": "좌 (W)",
@@ -20,11 +19,10 @@
     "dir.up_right": "우상 (NE)",
     "dir.right": "우 (E)",
     "dir.down_right": "우하 (SE)",
-
-    "toast.welcome": "에쉬우드 마을에 도착했습니다. 촌장 엘드릭(E)에게 말을 걸어보세요!",
+    "toast.welcome": "깊은 산속 청운골 마을에 도착했습니다. 이장 최노인이나 마을 사람(E)에게 말을 걸어보세요!",
     "toast.enter_map": "지역 진입: {0}",
-    "toast.respawn_town": "마을에서 부활했습니다. 장비를 정비하고 다시 도전하세요!",
-    "toast.boss_defeated": "잿빛 군주 말라코르를 격파했습니다! 마을의 촌장에게 보고하거나 계속 탐험하세요!",
+    "toast.respawn_town": "청운골 마을에서 정신을 차렸습니다. 약초와 무구를 정비하고 다시 산으로 향하세요!",
+    "toast.boss_defeated": "대도깨비 왕 쇠뿔을 물리쳤습니다! 청운골 이장에게 보고하거나 산속을 계속 탐험하세요!",
     "toast.gold_insufficient": "골드가 부족합니다! (필요: {0}G)",
     "toast.already_owned_gear": "이미 보유중인 장비입니다.",
     "toast.bought_and_equipped": "{0} 구매 및 장착 완료!",
@@ -37,7 +35,7 @@
     "toast.boss_enrage": "경고! {0}이(가) 광폭화(2페이즈)에 돌입했습니다!",
     "toast.quest_accepted": "퀘스트 수락: {0}",
     "toast.quest_completed": "퀘스트 완료: {0} (+{1}G)",
-    "toast.quest_ready": "퀘스트 목표 달성! [{0}] 촌장에게 보고하세요!",
+    "toast.quest_ready": "의뢰 목표 달성! [{0}] 의뢰인에게 보고하세요!",
     "toast.healer_blessing": "{0}의 축복으로 HP가 100% 회복되었습니다!",
     "toast.game_saved": "게임 진행 데이터가 저장되었습니다. (슬롯 {0})",
     "toast.game_loaded": "저장된 게임을 불러왔습니다. (슬롯 {0})",
@@ -55,7 +53,6 @@
     "toast.skill_stunned": "기절 상태라 행동할 수 없습니다!",
     "toast.stat_point_gain": "스탯 포인트 +{0} 획득! (스탯창 C에서 투자 가능)",
     "toast.quest_bonus_stats": "퀘스트 영구 추가 스탯 획득: {0}",
-
     "combat.level_up_float": "LEVEL UP! Lv.{0}",
     "combat.boss_enrage_float": "광폭화!! PHASE 2",
     "combat.boss_charge_float": "돌진 예고!",
@@ -70,7 +67,6 @@
     "combat.evade_float": "회피!",
     "combat.lifesteal_float": "흡혈 +{0}",
     "combat.reward_float": "+{0}G +{1}EXP",
-
     "npc.hint_talk": "[E] 대화",
     "npc.hint_shop": "[E] 상점",
     "npc.hint_heal": "[E] 치유",
@@ -78,20 +74,18 @@
     "npc.quest_offer_fmt": "[{0}]\n{1}\n보상: {2}G, {3} EXP",
     "npc.quest_active_fmt": "[{0} - 진행중]\n{1}",
     "npc.quest_ready_fmt": "[{0} - 완료 가능!]\n{1}",
-
-    "title.main": "잿빛 왕관의 연대기",
-    "title.subtitle": "Chronicle of the Ashen Crown  |  2D Top-Down Tilemap Solo RPG",
+    "title.main": "산중비록: 도깨비 숲의 검객",
+    "title.subtitle": "Joseon Mountain Chronicle  |  조선 산중 2D 탑뷰 액션 RPG",
     "title.guide_1": "• 이동: WASD / 방향키 (8방향 이동 및 방향별 애니메이션)",
     "title.guide_2": "• 전투: [J / Space / 좌클릭] 검격   |   [1~0 / 우클릭] 장착 스킬(최대 10슬롯)   |   [Shift] 회피 대시",
     "title.guide_3": "• 시스템: [E] NPC | [C] 스탯 | [K] 스킬 | [I] 장비 | [Q] 퀘스트 | [R/T] 포션 | [F5] 저장 | [O] 설정",
-    "title.guide_4": "• 맵 구성: 에쉬우드 마을(안전) → 저주받은 황야(필드) → 잿빛 성채 알현실(보스) / 용암 지하묘지",
+    "title.guide_4": "• 지역 구성: 청운골 마을(안전/뒷산) → 태백 산길(짐승/도깨비) → 도깨비굴 알현실(보스) / 화귀 용암동굴",
     "title.guide_5": "• 데이터 드리븐: 모든 스펙(JSON), 문자열(strings.json), 타일맵(TXT), 아트(art_mapping.txt) 동적 로드",
     "title.name_label": "캐릭터 이름:",
     "title.name_placeholder": "이름을 입력하세요...",
     "title.start_btn": "새 게임 시작 (Enter)",
     "title.continue_btn": "이어하기 (C)",
     "title.settings_btn": "조작키 설정",
-
     "hud.direction_fmt": "방향: {0}",
     "hud.zone_safe": " [안전지대]",
     "hud.zone_field": " [전투지대]",
@@ -100,10 +94,9 @@
     "hud.boss_enraged_tag": " [광폭화!]",
     "hud.quest_tracker_title": "현재 퀘스트 [Q]",
     "hud.quest_ready_tag": " [완료!]",
-    "hud.quest_turnin_hint": " → 마을 촌장 엘드릭에게 보고",
+    "hud.quest_turnin_hint": " → 청운골 의뢰인에게 보고",
     "hud.quest_none": "진행중인 퀘스트 없음",
-    "hud.quest_none_hint": "마을 촌장 엘드릭(E)과 대화하세요.",
-
+    "hud.quest_none_hint": "청운골 이장·산포수·도사·주모(E)와 대화하세요.",
     "action.key_attack": "J/좌",
     "action.name_attack": "검격",
     "action.key_skill": "K/우",
@@ -124,7 +117,6 @@
     "action.name_skillbook": "스킬",
     "action.name_stats": "스탯",
     "action.empty_slot": "빈 슬롯",
-
     "stats.panel_title": "캐릭터 스탯 및 성장 [C]",
     "stats.points_fmt": "잔여 스탯 포인트: {0}",
     "stats.primary_header": "기본 스탯 (레벨업 포인트 투자)",
@@ -159,7 +151,6 @@
     "stats.source_equip_fmt": "장비/유물 보너스: {0}",
     "stats.source_none": "없음",
     "ui.quest_stat_reward_fmt": "추가 보상: 스탯 포인트 +{0} / {1}",
-
     "skill.panel_title": "스킬북 및 장착 슬롯 관리 [K]",
     "skill.slots_header_fmt": "장착 슬롯 ({0} / {1}) — 슬롯을 선택한 뒤 아래 스킬을 장착하세요",
     "skill.expand_btn_fmt": "+ 슬롯 확장 ({0}G)",
@@ -183,11 +174,9 @@
     "skill.tag.spawn_projectile": "투사체",
     "skill.tag.spawn_zone": "장판",
     "skill.tag.restore_resource": "자원회복",
-
     "hud.shield_fmt": "보호막 {0}",
     "hud.mp_label": "MP",
     "hud.energy_label": "기력",
-
     "settings.title": "조작키 설정 (키 매핑 커스터마이징)",
     "settings.hint": "변경할 기능의 키 버튼을 클릭한 뒤 원하는 키를 누르세요. (ESC: 취소)",
     "settings.waiting_key": "키 입력 대기중...",
@@ -217,7 +206,6 @@
     "key.action.quest_log": "퀘스트 일지",
     "key.action.quick_save": "빠른 저장",
     "key.action.settings": "설정창 열기/닫기",
-
     "ui.btn_accept_quest": "퀘스트 수락",
     "ui.btn_claim_reward": "보상 받기",
     "ui.btn_close": "닫기 (ESC)",
@@ -238,20 +226,17 @@
     "ui.quest_st_completed": "[완료]",
     "ui.quest_progress_prefix": "진행도: ",
     "ui.quest_reward_fmt": "보상: {0}G, {1} EXP",
-
     "gameover.title": "전투에서 쓰러졌습니다...",
     "gameover.subtitle": "마을에서 장비와 포션을 정비한 뒤 다시 도전할 수 있습니다.",
     "gameover.respawn_btn": "마을에서 부활 (Enter / R)",
-
-    "victory.title": "승리를 축하합니다! 잿빛 군주를 토벌했습니다!",
-    "victory.subtitle": "왕국에 평화가 찾아왔습니다. 계속 탐험하거나 새 게임을 시작할 수 있습니다.",
+    "victory.title": "대도깨비 왕을 토벌하고 청운골을 지켜냈습니다!",
+    "victory.subtitle": "산골 마을에 평온이 돌아왔습니다. 계속 산중을 탐험하거나 새 여정을 시작할 수 있습니다.",
     "victory.continue_btn": "계속 탐험하기 (Enter)",
     "victory.restart_btn": "처음부터 다시 (R)",
-
     "exit.title": "게임 종료 및 저장",
     "exit.title_lobby": "게임 종료",
     "exit.subtitle_playing": "종료하기 전에 현재 진행 상황을 저장하시겠습니까?",
-    "exit.subtitle_lobby": "잿빛 왕관의 연대기를 종료하시겠습니까?",
+    "exit.subtitle_lobby": "산중비록: 도깨비 숲의 검객을 종료하시겠습니까?",
     "exit.status_fmt": "캐릭터: {0} (Lv.{1})  |  지역: {2}",
     "exit.btn_save_quit": "저장 후 종료",
     "exit.btn_save_only": "현재 진행 상황 저장",

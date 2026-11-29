@@ -2,7 +2,7 @@
   "maps": [
     {
       "id": "town",
-      "name": "에쉬우드 마을",
+      "name": "청운골 산중 마을",
       "type": "town",
       "txt_path": "data/maps/town.txt",
       "safe_zone": true,
@@ -14,35 +14,85 @@
       "warps": [
         {
           "tile": [
-            22,
-            8
+            34,
+            11
           ],
           "target_map": "field",
           "target_tile": [
             3,
             11
           ],
-          "label": "저주받은 황야로"
+          "label": "태백산길로"
         },
         {
           "tile": [
-            22,
-            9
+            34,
+            12
           ],
           "target_map": "field",
           "target_tile": [
             3,
             12
           ],
-          "label": "저주받은 황야로"
+          "label": "태백산길로"
         }
       ],
-      "monster_spawns": [],
+      "monster_spawns": [
+        {
+          "monster_id": "pheasant",
+          "tile": [
+            29,
+            8
+          ]
+        },
+        {
+          "monster_id": "pheasant",
+          "tile": [
+            32,
+            9
+          ]
+        },
+        {
+          "monster_id": "pheasant",
+          "tile": [
+            28,
+            16
+          ]
+        },
+        {
+          "monster_id": "pheasant",
+          "tile": [
+            31,
+            18
+          ]
+        },
+        {
+          "monster_id": "slime",
+          "tile": [
+            28,
+            20
+          ]
+        },
+        {
+          "monster_id": "slime",
+          "tile": [
+            32,
+            15
+          ]
+        },
+        {
+          "monster_id": "slime",
+          "tile": [
+            31,
+            7
+          ]
+        }
+      ],
       "boss_spawn": null
     },
     {
       "id": "field",
-      "name": "저주받은 황야",
+      "name": "태백 산길 숲",
       "type": "field",
       "txt_path": "data/maps/field.txt",
       "safe_zone": false,
@@ -59,10 +109,10 @@
           ],
           "target_map": "town",
           "target_tile": [
-            20,
-            8
+            32,
+            11
           ],
-          "label": "에쉬우드 마을로"
+          "label": "청운골로"
         },
         {
           "tile": [
@@ -71,10 +121,10 @@
           ],
           "target_map": "town",
           "target_tile": [
-            20,
-            9
+            32,
+            12
           ],
-          "label": "에쉬우드 마을로"
+          "label": "청운골로"
         },
         {
           "tile": [
@@ -86,7 +136,7 @@
             11,
             14
           ],
-          "label": "잿빛 성채 알현실로"
+          "label": "도깨비굴로"
         },
         {
           "tile": [
@@ -98,7 +148,7 @@
             12,
             14
           ],
-          "label": "잿빛 성채 알현실로"
+          "label": "도깨비굴로"
         },
         {
           "tile": [
@@ -110,7 +160,7 @@
             3,
             8
           ],
-          "label": "용암 지하묘지로"
+          "label": "화귀동굴로"
         },
         {
           "tile": [
@@ -122,7 +172,7 @@
             3,
             9
           ],
-          "label": "용암 지하묘지로"
+          "label": "화귀동굴로"
         }
       ],
       "monster_spawns": [
@@ -141,7 +191,7 @@
           ]
         },
         {
-          "monster_id": "slime",
+          "monster_id": "pheasant",
           "tile": [
             7,
             15
@@ -155,7 +205,7 @@
           ]
         },
         {
-          "monster_id": "slime",
+          "monster_id": "mountain_wolf",
           "tile": [
             5,
             19
@@ -176,14 +226,14 @@
           ]
         },
         {
-          "monster_id": "goblin",
+          "monster_id": "mountain_wolf",
           "tile": [
             21,
             18
           ]
         },
         {
-          "monster_id": "goblin",
+          "monster_id": "mountain_tiger",
           "tile": [
             27,
             17
@@ -197,7 +247,7 @@
           ]
         },
         {
-          "monster_id": "skeleton",
+          "monster_id": "club_dokkaebi",
           "tile": [
             20,
             5
@@ -215,7 +265,7 @@
     },
     {
       "id": "boss_room",
-      "name": "잿빛 성채 알현실",
+      "name": "도깨비굴 알현실",
       "type": "boss",
       "txt_path": "data/maps/boss_room.txt",
       "safe_zone": false,
@@ -235,7 +285,7 @@
             15,
             3
           ],
-          "label": "저주받은 황야로"
+          "label": "태백산길로"
         },
         {
           "tile": [
@@ -247,7 +297,7 @@
             16,
             3
           ],
-          "label": "저주받은 황야로"
+          "label": "태백산길로"
         }
       ],
       "monster_spawns": [],
@@ -261,7 +311,7 @@
     },
     {
       "id": "lava_crypt",
-      "name": "용암 지하묘지",
+      "name": "화귀 용암동굴",
       "type": "field",
       "txt_path": "data/maps/lava_crypt.txt",
       "safe_zone": false,
@@ -281,7 +331,7 @@
             28,
             11
           ],
-          "label": "저주받은 황야로"
+          "label": "태백산길로"
         },
         {
           "tile": [
@@ -293,7 +343,7 @@
             28,
             12
           ],
-          "label": "저주받은 황야로"
+          "label": "태백산길로"
         }
       ],
       "monster_spawns": [
@@ -319,7 +369,7 @@
           ]
         },
         {
-          "monster_id": "ember_wraith",
+          "monster_id": "club_dokkaebi",
           "tile": [
             19,
             9
@@ -333,14 +383,14 @@
           ]
         },
         {
-          "monster_id": "skeleton",
+          "monster_id": "mountain_tiger",
           "tile": [
             5,
             14
           ]
         },
         {
-          "monster_id": "skeleton",
+          "monster_id": "club_dokkaebi",
           "tile": [
             19,
             13

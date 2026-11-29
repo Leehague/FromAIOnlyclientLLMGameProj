@@ -2,14 +2,14 @@
   "quests": [
     {
       "id": "q1_slime_hunt",
-      "title": "마을 외곽 정화",
-      "description": "동쪽 포탈로 나가 저주받은 황야의 잿빛 슬라임 4마리를 처치하고 촌장에게 보고하세요.",
+      "title": "마을 뒷산 다람쥐 소동",
+      "description": "청운골 뒷산이나 태백 산길에서 사나워진 산다람쥐 4마리를 진압하고 이장 최노인에게 보고하세요.",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_elder",
       "objectives": [
         {
           "target_id": "slime",
-          "target_name": "잿빛 슬라임",
+          "target_name": "산다람쥐",
           "required_count": 4
         }
       ],
@@ -18,26 +18,29 @@
       "reward_item_id": "potion_hp",
       "reward_item_count": 2,
       "reward_stat_points": 2,
-      "reward_bonus_stats": { "evasion": 3.0, "gold_bonus": 5.0 },
-      "dialogue_offer": "황야 입구까지 슬라임이 들끓고 있소. 동쪽 포탈 너머에서 잿빛 슬라임 4마리를 처치해 주겠소?",
-      "dialogue_progress": "아직 슬라임이 남아있소. 동쪽 포탈로 나가 황야 서쪽을 살펴보시오.",
-      "dialogue_complete": "훌륭하오! 마을 외곽이 한결 안전해졌소. 보수 골드, 포션과 함께 영구 회피/골드 보너스를 드리겠소."
+      "reward_bonus_stats": {
+        "evasion": 3.0,
+        "gold_bonus": 5.0
+      },
+      "dialogue_offer": "요즘 산기운이 이상해져 산다람쥐들이 곡간을 습격하고 있소. 산다람쥐 4마리를 진압해 주겠소?",
+      "dialogue_progress": "마을 동쪽 다리 너머 뒷산이나 산길 입구에 산다람쥐가 많소.",
+      "dialogue_complete": "훌륭하오! 곡간이 무사해졌소. 보수 골드와 산삼 달임물, 영구 회피·골드 축복을 받으시오."
     },
     {
       "id": "q2_ruin_patrol",
-      "title": "황야의 약탈자 소탕",
-      "description": "황야 동부의 고블린 약탈자 3마리와 북부 성채 앞의 해골 파수꾼 2마리를 처치하세요.",
+      "title": "태백산 여우와 불도깨비",
+      "description": "태백 산길 숲의 구미 산여우 3마리와 북쪽 도깨비굴 앞 불도깨비 2마리를 퇴치하세요.",
       "prereq_quest_id": "q1_slime_hunt",
       "giver_npc_id": "npc_elder",
       "objectives": [
         {
           "target_id": "goblin",
-          "target_name": "고블린 약탈자",
+          "target_name": "구미산여우",
           "required_count": 3
         },
         {
           "target_id": "skeleton",
-          "target_name": "해골 파수꾼",
+          "target_name": "불도깨비",
           "required_count": 2
         }
       ],
@@ -46,21 +49,24 @@
       "reward_item_id": "sword_steel",
       "reward_item_count": 1,
       "reward_stat_points": 3,
-      "reward_bonus_stats": { "crit_chance": 5.0, "armor_pen": 2.0 },
-      "dialogue_offer": "강 건너 고블린과 성채 앞 해골 파수꾼들이 마을을 노리고 있소. 그들을 소탕해 주시오!",
-      "dialogue_progress": "다리 건너 고블린과 북쪽 성벽 앞 해골 파수꾼을 조심하시오. 필요하면 마라에게 장비를 사두게.",
-      "dialogue_complete": "대단한 무공이오! 강철 장검과 함께 영구 치명타/관통 능력치를 전수해 드리겠소."
+      "reward_bonus_stats": {
+        "crit_chance": 5.0,
+        "armor_pen": 2.0
+      },
+      "dialogue_offer": "태백 산길 너머 구미 산여우와 불도깨비들이 나그네를 위협하고 있소. 그들을 물리쳐 주시오!",
+      "dialogue_progress": "계곡 다리 건너 구미 산여우와 북쪽 결계 앞 불도깨비를 조심하시오.",
+      "dialogue_complete": "대단한 검술이오! 보답으로 조선 환도와 영구 치명타·관통 비전을 전수해 드리겠소."
     },
     {
       "id": "q3_ashen_lord",
-      "title": "잿빛 군주 토벌",
-      "description": "황야 최북단의 붉은 보스 포탈로 진입해 '잿빛 군주 말라코르'를 격파하고 보고하세요.",
+      "title": "대도깨비 왕 쇠뿔 토벌",
+      "description": "태백 산길 최북단의 붉은 결계문 너머 도깨비굴에서 대도깨비 왕 쇠뿔을 물리치고 보고하세요.",
       "prereq_quest_id": "q2_ruin_patrol",
       "giver_npc_id": "npc_elder",
       "objectives": [
         {
           "target_id": "ashen_lord",
-          "target_name": "잿빛 군주 말라코르",
+          "target_name": "대도깨비왕",
           "required_count": 1
         }
       ],
@@ -69,21 +75,24 @@
       "reward_item_id": "ashen_crown",
       "reward_item_count": 1,
       "reward_stat_points": 5,
-      "reward_bonus_stats": { "crit_damage": 20.0, "lifesteal": 5.0 },
-      "dialogue_offer": "때가 되었소. 황야 최북단 붉은 포탈 너머 알현실에 잿빛 군주 말라코르가 있소. 그를 물리쳐 주시오!",
-      "dialogue_progress": "잿빛 군주는 체력이 절반 이하가 되면 광폭화한다오. 포션을 넉넉히 챙겨 도전하시오.",
-      "dialogue_complete": "믿을 수 없소! 잿빛 군주를 쓰러뜨리고 왕국을 구하셨구려! 영웅의 증표와 영구 치명타피해·흡혈 축복을 받으시오!"
+      "reward_bonus_stats": {
+        "crit_damage": 20.0,
+        "lifesteal": 5.0
+      },
+      "dialogue_offer": "모든 요기의 근원은 북쪽 도깨비굴의 대도깨비 왕 쇠뿔이오. 청운골을 위해 토벌해 주시오!",
+      "dialogue_progress": "대도깨비 왕은 체력이 절반 이하가 되면 광폭화한다오. 약초와 도술을 든든히 챙기시오.",
+      "dialogue_complete": "믿을 수 없소! 대도깨비 왕을 무찌르다니! 산신령의 옥패와 영구 치피·흡혈 축복을 받으시오!"
     },
     {
       "id": "q4_lava_crypt",
-      "title": "용암 지하묘지의 재앙",
-      "description": "저주받은 황야 동쪽 끝 포탈 너머 용암 지하묘지에서 잿불 망령 4마리를 처치하고 촌장에게 보고하세요.",
+      "title": "화귀 용암동굴 정화",
+      "description": "태백 산길 동쪽 끝 포탈 너머 화귀 용암동굴에서 화귀 4마리를 정화하고 이장에게 보고하세요.",
       "prereq_quest_id": "q3_ashen_lord",
       "giver_npc_id": "npc_elder",
       "objectives": [
         {
           "target_id": "ember_wraith",
-          "target_name": "잿불 망령",
+          "target_name": "화귀",
           "required_count": 4
         }
       ],
@@ -92,10 +101,127 @@
       "reward_item_id": "sword_ember",
       "reward_item_count": 1,
       "reward_stat_points": 5,
-      "reward_bonus_stats": { "skill_power": 15.0, "str": 3.0, "int": 3.0 },
-      "dialogue_offer": "잿빛 군주가 쓰러진 뒤 황야 동쪽 끝 지하묘지에서 잿불 망령들이 깨어났소. 그곳에서 잿불 망령 4마리를 정화해 주겠소?",
-      "dialogue_progress": "용암 지하묘지는 황야 동쪽 끝 포탈로 들어갈 수 있소. 용암 해자의 다리를 건너 잿불 망령을 처치하시오.",
-      "dialogue_complete": "지하묘지의 화염마저 잠재우셨구려! 전설의 잿불의 대검과 영구 스킬위력·힘·지능 축복을 바치겠소."
+      "reward_bonus_stats": {
+        "skill_power": 15.0,
+        "str": 3.0,
+        "int": 3.0
+      },
+      "dialogue_offer": "대도깨비 왕이 쓰러진 뒤 동쪽 용암동굴에서 화귀들이 깨어났소. 화귀 4마리를 정화해 주겠소?",
+      "dialogue_progress": "태백 산길 동쪽 끝 관문으로 들어가 화귀들을 물리쳐 주시오.",
+      "dialogue_complete": "용암동굴의 화마까지 잠재우셨구려! 전설의 적염 칠지도와 영구 도술위력·힘·지능 축복을 바치겠소."
+    },
+    {
+      "id": "q5_town_pheasant",
+      "title": "약초밭의 산꿩 쫓기 (마을 의뢰)",
+      "description": "청운골 마을 동쪽 다리 너머 약초밭에서 날뛰는 산꿩 3마리를 쫓아내고 주모 월향에게 보고하세요.",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_innkeeper",
+      "objectives": [
+        {
+          "target_id": "pheasant",
+          "target_name": "산꿩",
+          "required_count": 3
+        }
+      ],
+      "reward_gold": 80,
+      "reward_exp": 60,
+      "reward_item_id": "rice_cake",
+      "reward_item_count": 2,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "gold_bonus": 6.0
+      },
+      "dialogue_offer": "마을 동쪽 다리만 건너면 약초밭인데, 사나운 산꿩 3마리가 쑥을 다 파헤치고 있어요! 좀 쫓아주시겠어요?",
+      "dialogue_progress": "마을 안 동쪽 나무 다리를 건너면 약초 꽃밭에 산꿩들이 모여 있어요.",
+      "dialogue_complete": "고마워요 검객 나리! 갓 빚은 도깨비 쑥떡 2개와 보수를 드릴게요!"
+    },
+    {
+      "id": "q6_town_orchard",
+      "title": "청운골 뒷산 짐승 순찰 (마을 의뢰)",
+      "description": "청운골 마을 안 동쪽 뒷산에서 산꿩 2마리와 산다람쥐 3마리를 소탕하고 산포수 김덕수에게 보고하세요.",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_hunter",
+      "objectives": [
+        {
+          "target_id": "pheasant",
+          "target_name": "산꿩",
+          "required_count": 2
+        },
+        {
+          "target_id": "slime",
+          "target_name": "산다람쥐",
+          "required_count": 3
+        }
+      ],
+      "reward_gold": 130,
+      "reward_exp": 90,
+      "reward_item_id": "sword_iron",
+      "reward_item_count": 1,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "evasion": 4.0,
+        "agi": 1.0
+      },
+      "dialogue_offer": "나리, 이 다리 건너 마을 뒷산이 요즘 소란스럽소. 산꿩 2마리와 산다람쥐 3마리만 손봐 주시겠소?",
+      "dialogue_progress": "마을 밖으로 나가지 않아도 동쪽 계곡 다리 너머 뒷산에서 바로 찾을 수 있소.",
+      "dialogue_complete": "솜씨가 일품이오! 내 예비 단도와 함께 산포수의 민첩·회피 요령을 알려드리겠소."
+    },
+    {
+      "id": "q7_dosa_beasts",
+      "title": "산중 맹수 진압",
+      "description": "태백 산길 숲의 산늑대 3마리와 백두 산군 호랑이 1마리를 진압하고 청운 도사에게 보고하세요.",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_dosa",
+      "objectives": [
+        {
+          "target_id": "mountain_wolf",
+          "target_name": "산늑대",
+          "required_count": 3
+        },
+        {
+          "target_id": "mountain_tiger",
+          "target_name": "백두산군호랑이",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 320,
+      "reward_exp": 240,
+      "reward_item_id": "staff_dosa",
+      "reward_item_count": 1,
+      "reward_stat_points": 3,
+      "reward_bonus_stats": {
+        "int": 2.0,
+        "skill_power": 10.0
+      },
+      "dialogue_offer": "요기에 취한 산늑대 3마리와 백두 산군 호랑이가 산길을 막고 있네. 자네의 무술과 도술로 진압해 주게.",
+      "dialogue_progress": "산늑대와 호랑이는 태백 산길 숲 남동쪽에 출몰한다네.",
+      "dialogue_complete": "훌륭하네! 태을 목검과 함께 내공 심법(지능 +2, 도술위력 +10%)을 전수하겠네."
+    },
+    {
+      "id": "q8_dosa_dokkaebi",
+      "title": "방망이 도깨비 퇴치",
+      "description": "태백 산길 북부와 용암동굴의 방망이 도깨비 3마리를 퇴치하고 청운 도사에게 보고하세요.",
+      "prereq_quest_id": "q7_dosa_beasts",
+      "giver_npc_id": "npc_dosa",
+      "objectives": [
+        {
+          "target_id": "club_dokkaebi",
+          "target_name": "방망이도깨비",
+          "required_count": 3
+        }
+      ],
+      "reward_gold": 450,
+      "reward_exp": 320,
+      "reward_item_id": "robe_dosa",
+      "reward_item_count": 1,
+      "reward_stat_points": 4,
+      "reward_bonus_stats": {
+        "luk": 3.0,
+        "crit_chance": 6.0
+      },
+      "dialogue_offer": "쇠방망이를 든 도깨비들이 마을 근처까지 내려오고 있네. 방망이 도깨비 3마리를 물리쳐 주게.",
+      "dialogue_progress": "방망이 도깨비는 태백 산길 북쪽과 화귀 용암동굴에 나타나네.",
+      "dialogue_complete": "청운골의 큰 시름을 덜었네! 청운 도사복과 영구 운·치명타 축복을 받게나."
     }
   ]
 }

@@ -2,8 +2,8 @@
   "bosses": [
     {
       "id": "ashen_lord",
-      "name": "잿빛 군주 말라코르",
-      "title": "몰락한 성채의 지배자",
+      "name": "대도깨비 왕 쇠뿔",
+      "title": "태백산 도깨비굴의 군주",
       "max_hp": 750,
       "atk": 30,
       "def": 9,

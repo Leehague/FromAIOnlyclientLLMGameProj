@@ -2,46 +2,132 @@
   "npcs": [
     {
       "id": "npc_elder",
-      "name": "촌장 엘드릭",
+      "name": "청운골 이장 최노인",
       "role": "quest",
       "map_id": "town",
-      "tile": [11, 5],
+      "tile": [
+        15,
+        5
+      ],
       "art_id": 401,
       "frame_size": 40,
       "frames": 4,
-      "greeting": "방랑 기사여, 저주받은 황야와 잿빛 성채의 어둠을 몰아내 주시오."
+      "greeting": "검객 나리, 태백산 산짐승과 도깨비들의 난동으로부터 청운골을 지켜주시오."
     },
     {
       "id": "npc_merchant",
-      "name": "상인 마라",
+      "name": "보부상 박서방",
       "role": "shop",
       "map_id": "town",
-      "tile": [4, 8],
+      "tile": [
+        5,
+        11
+      ],
       "art_id": 402,
       "frame_size": 40,
       "frames": 4,
-      "greeting": "최고급 포션과 강철 장비를 준비했소! 필요한 물건을 골라보게.",
+      "greeting": "산삼 달임물과 쑥떡, 조선 무구와 도사복까지 골고루 챙겨왔소!",
       "shop_items": [
         "potion_hp",
+        "rice_cake",
         "potion_hi",
         "sword_iron",
         "sword_steel",
-        "sword_runic",
+        "staff_dosa",
         "armor_leather",
+        "robe_dosa"
+      ]
+    },
+    {
+      "id": "npc_healer",
+      "name": "의원 허준서",
+      "role": "healer",
+      "map_id": "town",
+      "tile": [
+        22,
+        10
+      ],
+      "art_id": 403,
+      "frame_size": 40,
+      "frames": 4,
+      "greeting": "산중 상처에 특효인 탕약과 침술로 기혈을 온전히 회복해 드렸소! (HP/MP/기력 100% 회복)"
+    },
+    {
+      "id": "npc_hunter",
+      "name": "산포수 김덕수",
+      "role": "quest",
+      "map_id": "town",
+      "tile": [
+        24,
+        13
+      ],
+      "art_id": 401,
+      "frame_size": 40,
+      "frames": 4,
+      "greeting": "다리 건너 마을 뒷산에 사나운 산꿩과 산다람쥐가 약초밭을 망치고 있소!"
+    },
+    {
+      "id": "npc_dosa",
+      "name": "청운 도사",
+      "role": "quest",
+      "map_id": "town",
+      "tile": [
+        6,
+        6
+      ],
+      "art_id": 403,
+      "frame_size": 40,
+      "frames": 4,
+      "greeting": "산중의 요기가 깊어지고 있네. 도술을 갈고닦아 호랑이와 방망이 도깨비를 다스려 주게."
+    },
+    {
+      "id": "npc_blacksmith",
+      "name": "대장장이 쇠돌이",
+      "role": "shop",
+      "map_id": "town",
+      "tile": [
+        6,
+        19
+      ],
+      "art_id": 402,
+      "frame_size": 40,
+      "frames": 4,
+      "greeting": "태백산 무쇠로 두드려 만든 환도와 사인참사검, 두정갑을 구경해 보시게!",
+      "shop_items": [
+        "sword_iron",
+        "sword_steel",
+        "sword_runic",
         "armor_knight",
         "armor_ashen"
       ]
     },
     {
-      "id": "npc_healer",
-      "name": "치유사 세라",
+      "id": "npc_monk",
+      "name": "산사 노승",
       "role": "healer",
       "map_id": "town",
-      "tile": [18, 8],
+      "tile": [
+        29,
+        5
+      ],
       "art_id": 403,
       "frame_size": 40,
       "frames": 4,
-      "greeting": "빛의 축복이 함께하길. 상처를 모두 치유해 드렸습니다! (HP 100% 회복)"
+      "greeting": "나무아미타불... 산신당의 맑은 기운으로 심신과 내공을 모두 달래드렸소이다."
+    },
+    {
+      "id": "npc_innkeeper",
+      "name": "주모 월향",
+      "role": "quest",
+      "map_id": "town",
+      "tile": [
+        21,
+        19
+      ],
+      "art_id": 402,
+      "frame_size": 40,
+      "frames": 4,
+      "greeting": "어머나 검객 나리! 마을 뒷산 약초밭에 산꿩이 날뛰어 쑥떡 재료를 못 캐고 있어요!"
     }
   ]
 }

@@ -10,37 +10,75 @@
   "skills": [
     {
       "id": "whirlwind_slash",
-      "name": "회오리 베기",
-      "description": "주변 적을 360도 회전 참격으로 베어 큰 피해를 줍니다.",
+      "name": "회풍참",
+      "description": "[무술] 검기를 휘둘러 주위 적을 360도 회전 참격으로 베어냅니다.",
       "icon_art_id": 602,
       "cost_type": "energy",
       "cost_amount": 25,
       "cooldown": 3.5,
       "unlock_level": 1,
       "effects": [
-        { "type": "vfx", "art_id": 602, "scale": 3.6, "duration": 0.34, "tint": [255, 225, 120, 235] },
-        { "type": "damage_aoe", "target": "caster_aoe", "radius": 74.0, "atk_multiplier": 1.85, "knockback": 250.0 }
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 3.6,
+          "duration": 0.34,
+          "tint": [
+            255,
+            225,
+            120,
+            235
+          ]
+        },
+        {
+          "type": "damage_aoe",
+          "target": "caster_aoe",
+          "radius": 74.0,
+          "atk_multiplier": 1.85,
+          "knockback": 250.0
+        }
       ]
     },
     {
       "id": "aegis_heal",
-      "name": "성스러운 방벽",
-      "description": "체력을 회복하고 6초간 피해를 흡수하는 보호막을 생성합니다.",
+      "name": "청심 호신부",
+      "description": "[도술] 맑은 기운의 부적으로 체력을 회복하고 6초간 호신 보호막을 펼칩니다.",
       "icon_art_id": 506,
       "cost_type": "mp",
       "cost_amount": 30,
       "cooldown": 7.5,
       "unlock_level": 1,
       "effects": [
-        { "type": "vfx", "art_id": 602, "scale": 2.2, "duration": 0.35, "tint": [110, 235, 255, 220] },
-        { "type": "heal", "target": "self", "flat_amount": 30, "max_hp_ratio": 0.15 },
-        { "type": "shield", "target": "self", "flat_amount": 55, "duration": 6.0 }
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.2,
+          "duration": 0.35,
+          "tint": [
+            110,
+            235,
+            255,
+            220
+          ]
+        },
+        {
+          "type": "heal",
+          "target": "self",
+          "flat_amount": 30,
+          "max_hp_ratio": 0.15
+        },
+        {
+          "type": "shield",
+          "target": "self",
+          "flat_amount": 55,
+          "duration": 6.0
+        }
       ]
     },
     {
       "id": "ember_bolt",
-      "name": "잿불 화염탄",
-      "description": "전방으로 화염탄을 발사해 적중 대상에게 피해와 1.2초 기절을 부여합니다.",
+      "name": "도깨비불 부적",
+      "description": "[도술] 전방으로 화염 부적을 날려 적중 대상에게 피해와 1.2초 기절을 부여합니다.",
       "icon_art_id": 603,
       "cost_type": "mp",
       "cost_amount": 20,
@@ -55,46 +93,100 @@
           "art_id": 603,
           "atk_multiplier": 1.35,
           "on_hit": [
-            { "type": "stun", "target": "hit_target", "duration": 1.2 },
-            { "type": "vfx", "art_id": 602, "scale": 1.6, "duration": 0.25, "tint": [255, 140, 60, 230] }
+            {
+              "type": "stun",
+              "target": "hit_target",
+              "duration": 1.2
+            },
+            {
+              "type": "vfx",
+              "art_id": 602,
+              "scale": 1.6,
+              "duration": 0.25,
+              "tint": [
+                255,
+                140,
+                60,
+                230
+              ]
+            }
           ]
         }
       ]
     },
     {
       "id": "thunder_stomp",
-      "name": "충격파 강타",
-      "description": "강력한 충격파를 일으켜 주변 적에게 피해를 주고 1.8초간 기절시킵니다.",
+      "name": "벽력장",
+      "description": "[무술] 땅을 내리치는 뇌격 장풍으로 주변 적에게 피해와 1.8초 기절을 가합니다.",
       "icon_art_id": 601,
       "cost_type": "energy",
       "cost_amount": 35,
       "cooldown": 5.0,
       "unlock_level": 1,
       "effects": [
-        { "type": "vfx", "art_id": 602, "scale": 4.0, "duration": 0.36, "tint": [255, 235, 90, 240] },
-        { "type": "damage_aoe", "target": "caster_aoe", "radius": 84.0, "atk_multiplier": 1.5, "knockback": 200.0 },
-        { "type": "stun", "target": "caster_aoe", "radius": 84.0, "duration": 1.8 }
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 4.0,
+          "duration": 0.36,
+          "tint": [
+            255,
+            235,
+            90,
+            240
+          ]
+        },
+        {
+          "type": "damage_aoe",
+          "target": "caster_aoe",
+          "radius": 84.0,
+          "atk_multiplier": 1.5,
+          "knockback": 200.0
+        },
+        {
+          "type": "stun",
+          "target": "caster_aoe",
+          "radius": 84.0,
+          "duration": 1.8
+        }
       ]
     },
     {
       "id": "battle_rush",
-      "name": "전사의 돌격",
-      "description": "전방으로 무적 돌진하며 6초간 공격력/이동속도 증가와 마나를 회복합니다.",
+      "name": "축지보",
+      "description": "[도술] 땅을 접어 무적 고속 이동하며 6초간 공/이속 강화와 내공(MP)을 회복합니다.",
       "icon_art_id": 504,
       "cost_type": "energy",
       "cost_amount": 30,
       "cooldown": 6.0,
       "unlock_level": 1,
       "effects": [
-        { "type": "dash_impulse", "target": "self", "speed": 440.0, "duration": 0.22, "grant_invuln": true },
-        { "type": "buff_stat", "target": "self", "atk_buff_mult": 1.35, "speed_buff_mult": 1.25, "duration": 6.0 },
-        { "type": "restore_resource", "target": "self", "resource_type": "mp", "flat_amount": 25 }
+        {
+          "type": "dash_impulse",
+          "target": "self",
+          "speed": 440.0,
+          "duration": 0.22,
+          "grant_invuln": true
+        },
+        {
+          "type": "buff_stat",
+          "target": "self",
+          "atk_buff_mult": 1.35,
+          "speed_buff_mult": 1.25,
+          "duration": 6.0
+        },
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "mp",
+          "flat_amount": 25
+        }
       ]
     },
     {
       "id": "crimson_barrage",
-      "name": "삼연 폭발 화염구",
-      "description": "부채꼴로 3발의 화염구를 발사하며, 적중 지점에 폭발 장판과 기절을 생성합니다.",
+      "name": "삼매진화부",
+      "description": "[도술] 세 장의 진화 부적을 날려 적중 지점에 폭발 화진 장판과 기절을 일으킵니다.",
       "icon_art_id": 603,
       "cost_type": "mp",
       "cost_amount": 35,
@@ -115,9 +207,31 @@
               "radius": 46.0,
               "telegraph_sec": 0.45,
               "on_explode": [
-                { "type": "vfx", "art_id": 602, "scale": 2.4, "duration": 0.3, "tint": [255, 110, 40, 235] },
-                { "type": "damage_aoe", "target": "caster_aoe", "radius": 46.0, "atk_multiplier": 1.15, "knockback": 150.0 },
-                { "type": "stun", "target": "caster_aoe", "radius": 46.0, "duration": 0.9 }
+                {
+                  "type": "vfx",
+                  "art_id": 602,
+                  "scale": 2.4,
+                  "duration": 0.3,
+                  "tint": [
+                    255,
+                    110,
+                    40,
+                    235
+                  ]
+                },
+                {
+                  "type": "damage_aoe",
+                  "target": "caster_aoe",
+                  "radius": 46.0,
+                  "atk_multiplier": 1.15,
+                  "knockback": 150.0
+                },
+                {
+                  "type": "stun",
+                  "target": "caster_aoe",
+                  "radius": 46.0,
+                  "duration": 0.9
+                }
               ]
             }
           ]
@@ -126,8 +240,8 @@
     },
     {
       "id": "sanctuary_nova",
-      "name": "심판의 마법진",
-      "description": "전방에 마법진 장판을 설치해 잠시 후 광역 폭발 피해와 기절을 가합니다.",
+      "name": "팔괘 천뢰진",
+      "description": "[도술] 전방에 팔괘 마법진을 펼쳐 잠시 후 천둥 벼락 광역 피해와 기절을 내립니다.",
       "icon_art_id": 505,
       "cost_type": "mp",
       "cost_amount": 40,
@@ -141,27 +255,145 @@
           "radius": 64.0,
           "telegraph_sec": 0.7,
           "on_explode": [
-            { "type": "vfx", "art_id": 602, "scale": 3.8, "duration": 0.38, "tint": [120, 210, 255, 240] },
-            { "type": "damage_aoe", "target": "caster_aoe", "radius": 64.0, "atk_multiplier": 2.1, "knockback": 240.0 },
-            { "type": "stun", "target": "caster_aoe", "radius": 64.0, "duration": 1.6 }
+            {
+              "type": "vfx",
+              "art_id": 602,
+              "scale": 3.8,
+              "duration": 0.38,
+              "tint": [
+                120,
+                210,
+                255,
+                240
+              ]
+            },
+            {
+              "type": "damage_aoe",
+              "target": "caster_aoe",
+              "radius": 64.0,
+              "atk_multiplier": 2.1,
+              "knockback": 240.0
+            },
+            {
+              "type": "stun",
+              "target": "caster_aoe",
+              "radius": 64.0,
+              "duration": 1.6
+            }
           ]
         }
       ]
     },
     {
       "id": "blood_pact",
-      "name": "피의 서약",
-      "description": "체력을 소모해 마나와 기력을 대량 회복하고 보호막을 얻습니다.",
+      "name": "혈기전환술",
+      "description": "[금술] 기혈(HP)을 소모해 마나와 기력을 대량 회복하고 호신막을 전개합니다.",
       "icon_art_id": 502,
       "cost_type": "hp",
       "cost_amount": 20,
       "cooldown": 8.0,
       "unlock_level": 3,
       "effects": [
-        { "type": "restore_resource", "target": "self", "resource_type": "mp", "flat_amount": 60 },
-        { "type": "restore_resource", "target": "self", "resource_type": "energy", "flat_amount": 60 },
-        { "type": "shield", "target": "self", "flat_amount": 45, "duration": 5.0 },
-        { "type": "vfx", "art_id": 602, "scale": 2.4, "duration": 0.3, "tint": [235, 65, 90, 225] }
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "mp",
+          "flat_amount": 60
+        },
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "energy",
+          "flat_amount": 60
+        },
+        {
+          "type": "shield",
+          "target": "self",
+          "flat_amount": 45,
+          "duration": 5.0
+        },
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.4,
+          "duration": 0.3,
+          "tint": [
+            235,
+            65,
+            90,
+            225
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tiger_claw_slash",
+      "name": "맹호 연격",
+      "description": "[무술] 호랑이 발톱처럼 전방 부채꼴을 강하게 베어 넉백과 기절을 가합니다.",
+      "icon_art_id": 601,
+      "cost_type": "energy",
+      "cost_amount": 30,
+      "cooldown": 4.5,
+      "unlock_level": 1,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 601,
+          "scale": 2.2,
+          "duration": 0.26,
+          "tint": [
+            255,
+            215,
+            110,
+            240
+          ]
+        },
+        {
+          "type": "damage_aoe",
+          "target": "front_cone",
+          "radius": 78.0,
+          "atk_multiplier": 1.75,
+          "knockback": 240.0,
+          "cone_angle_deg": 105.0
+        },
+        {
+          "type": "stun",
+          "target": "front_cone",
+          "radius": 78.0,
+          "duration": 1.2,
+          "cone_angle_deg": 105.0
+        }
+      ]
+    },
+    {
+      "id": "dosa_wind_ward",
+      "name": "산신령의 가호",
+      "description": "[도술] 산의 정기를 빌려 호신막과 공/이속 강화, 기력 회복을 동시에 얻습니다.",
+      "icon_art_id": 506,
+      "cost_type": "mp",
+      "cost_amount": 25,
+      "cooldown": 8.0,
+      "unlock_level": 2,
+      "effects": [
+        {
+          "type": "shield",
+          "target": "self",
+          "flat_amount": 45,
+          "duration": 6.5
+        },
+        {
+          "type": "buff_stat",
+          "target": "self",
+          "atk_buff_mult": 1.25,
+          "speed_buff_mult": 1.22,
+          "duration": 6.5
+        },
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "energy",
+          "flat_amount": 35
+        }
       ]
     }
   ]
