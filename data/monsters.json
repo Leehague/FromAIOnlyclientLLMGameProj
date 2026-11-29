@@ -85,7 +85,7 @@
       "exp_reward": 24,
       "gold_reward": 16,
       "respawn_time": 10.0,
-      "art_id": 201,
+      "art_id": 205,
       "frame_size": 40,
       "frames": 4,
       "ranged": false
@@ -103,7 +103,7 @@
       "exp_reward": 65,
       "gold_reward": 42,
       "respawn_time": 14.0,
-      "art_id": 202,
+      "art_id": 206,
       "frame_size": 40,
       "frames": 4,
       "ranged": false
@@ -121,7 +121,7 @@
       "exp_reward": 125,
       "gold_reward": 85,
       "respawn_time": 18.0,
-      "art_id": 202,
+      "art_id": 207,
       "frame_size": 40,
       "frames": 4,
       "ranged": false
@@ -139,7 +139,7 @@
       "exp_reward": 105,
       "gold_reward": 72,
       "respawn_time": 16.0,
-      "art_id": 203,
+      "art_id": 208,
       "frame_size": 40,
       "frames": 4,
       "ranged": false

@@ -30,6 +30,10 @@
 202 assets/monsters/goblin.png
 203 assets/monsters/skeleton.png
 204 assets/monsters/ember_wraith.png
+205 assets/monsters/pheasant.png
+206 assets/monsters/mountain_wolf.png
+207 assets/monsters/mountain_tiger.png
+208 assets/monsters/club_dokkaebi.png
 
 # --- Boss Monster (301..399) ---
 301 assets/boss/ashen_lord.png
@@ -38,6 +42,11 @@
 401 assets/npcs/npc_elder.png
 402 assets/npcs/npc_merchant.png
 403 assets/npcs/npc_healer.png
+404 assets/npcs/npc_hunter.png
+405 assets/npcs/npc_dosa.png
+406 assets/npcs/npc_blacksmith.png
+407 assets/npcs/npc_monk.png
+408 assets/npcs/npc_innkeeper.png
 
 # --- Item Icons (501..599) ---
 501 assets/items/item_potion_hp.png
@@ -50,6 +59,9 @@
 508 assets/items/item_armor_ashen.png
 509 assets/items/item_ashen_crown.png
 510 assets/items/item_sword_ember.png
+511 assets/items/item_rice_cake.png
+512 assets/items/item_staff_dosa.png
+513 assets/items/item_robe_dosa.png
 
 # --- Effects & UI Icons (601..699) ---
 601 assets/effects/fx_slash.png

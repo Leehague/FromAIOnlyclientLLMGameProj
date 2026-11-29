@@ -107,3 +107,15 @@
 | :---: | :--- | :---: | :--- |
 | `204` | `assets/monsters/ember_wraith.png` | 160x40 | 검은 로브 속에서 붉은 잿불과 불꽃이 타오르는 다크 판타지 유령 몬스터 4프레임 부유 시트 |
 | `510` | `assets/items/item_sword_ember.png` | 32x32 | 검은 흑요석 칼날 가장자리에서 주황빛 용암 불꽃이 타오르는 대검 아이콘 |
+| `205` | `assets/monsters/pheasant.png` | 160x40 | 화려한 녹색 목깃과 긴 꼬리깃을 가진 한국 장끼 산꿩 4프레임 |
+| `206` | `assets/monsters/mountain_wolf.png` | 160x40 | 은회색 털과 날카로운 송곳니를 드러낸 태백산 산늑대 4프레임 |
+| `207` | `assets/monsters/mountain_tiger.png` | 160x40 | 황금빛 줄무늬와 흰 갈기를 가진 위엄 있는 백두 산군 호랑이 4프레임 |
+| `208` | `assets/monsters/club_dokkaebi.png` | 160x40 | 거대한 징 박힌 쇠방망이를 멘 붉은 피부 쌍뿔 방망이 도깨비 4프레임 |
+| `404` | `assets/npcs/npc_hunter.png` | 160x40 | 털모자와 갈색 포수복·화승총을 든 산포수 김덕수 4프레임 |
+| `405` | `assets/npcs/npc_dosa.png` | 160x40 | 푸른 도사복·높은 갓·노란 부적을 띄운 청운 도사 4프레임 |
+| `406` | `assets/npcs/npc_blacksmith.png` | 160x40 | 붉은 머리띠·가죽 앞치마·무쇠 망치를 든 대장장이 쇠돌이 4프레임 |
+| `407` | `assets/npcs/npc_monk.png` | 160x40 | 회색 장삼·붉은 가사·석장을 든 산사 노승 4프레임 |
+| `408` | `assets/npcs/npc_innkeeper.png` | 160x40 | 쪽진 머리·연분홍 저고리·쪽빛 치마·주병을 든 주모 월향 4프레임 |
+| `511` | `assets/items/item_rice_cake.png` | 32x32 | 나무 접시 위 초록 쑥떡과 고물 도깨비 쑥떡 아이콘 |
+| `512` | `assets/items/item_staff_dosa.png` | 32x32 | 노란 도술 부적이 감긴 대추나무 태을 목검 아이콘 |
+| `513` | `assets/items/item_robe_dosa.png` | 32x32 | 푸른 구름 무늬 조선 청운 도사복 아이콘 |

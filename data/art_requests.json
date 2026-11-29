@@ -36,13 +36,13 @@
       "category": "characters",
       "size": "192x384",
       "suggested_art_id": 101,
-      "target_path": "assets/characters/8.png",
+      "target_path": "assets/characters/player_idle.png",
       "prompt": "조선시대 갓과 푸른 도포를 입고 환도를 찬 산중 검객 8방향 4프레임(48x48) 탑뷰 픽셀아트 시트 (Idle/Walk/Attack 101~103 교체)",
       "notes": "기존 서양 기사 101~103 조선시대 전면 교체 요청",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 101,
       "created_at": "2026-11-29 12:42:23",
-      "updated_at": "2026-11-29 12:42:23"
+      "updated_at": "2026-11-29 13:57:00"
     },
     {
       "request_id": "REQ-004",
@@ -50,13 +50,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 201,
-      "target_path": "assets/monsters/id_201.png",
+      "target_path": "assets/monsters/slime.png",
       "prompt": "갈색 줄무늬와 풍성한 꼬리를 가진 조선 산속 다람쥐, 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "slime ID 기존 201 교체용",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 201,
       "created_at": "2026-11-29 12:42:23",
-      "updated_at": "2026-11-29 12:42:23"
+      "updated_at": "2026-11-29 13:57:01"
     },
     {
       "request_id": "REQ-005",
@@ -64,13 +64,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 202,
-      "target_path": "assets/monsters/id_202.png",
+      "target_path": "assets/monsters/goblin.png",
       "prompt": "붉은 털과 하얀 꼬리 끝이 빛나는 신비로운 조선 산여우 요괴, 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "goblin ID 기존 202 교체용",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 202,
       "created_at": "2026-11-29 12:42:23",
-      "updated_at": "2026-11-29 12:42:23"
+      "updated_at": "2026-11-29 13:57:01"
     },
     {
       "request_id": "REQ-006",
@@ -78,13 +78,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 203,
-      "target_path": "assets/monsters/id_203.png",
+      "target_path": "assets/monsters/skeleton.png",
       "prompt": "푸른 도깨비불을 손에 띄운 뿔 달린 조선 불도깨비, 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "skeleton ID 기존 203 교체용",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 203,
       "created_at": "2026-11-29 12:42:23",
-      "updated_at": "2026-11-29 12:42:23"
+      "updated_at": "2026-11-29 13:57:02"
     },
     {
       "request_id": "REQ-007",
@@ -92,13 +92,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 204,
-      "target_path": "assets/monsters/id_204.png",
+      "target_path": "assets/monsters/ember_wraith.png",
       "prompt": "붉은 한복 자락과 불꽃을 두른 조선 전설 화귀(불귀신), 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "ember_wraith ID 기존 204 교체용",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 204,
       "created_at": "2026-11-29 12:42:24",
-      "updated_at": "2026-11-29 12:42:24"
+      "updated_at": "2026-11-29 13:57:02"
     },
     {
       "request_id": "REQ-008",
@@ -106,13 +106,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 205,
-      "target_path": "assets/monsters/asset_205.png",
+      "target_path": "assets/monsters/pheasant.png",
       "prompt": "화려한 녹색 목깃과 긴 붉은 꼬리를 가진 한국 장끼 산꿩, 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "pheasant 전용 (현재 임시 201 사용)",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 205,
       "created_at": "2026-11-29 12:42:24",
-      "updated_at": "2026-11-29 12:42:24"
+      "updated_at": "2026-11-29 13:57:02"
     },
     {
       "request_id": "REQ-009",
@@ -120,13 +120,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 206,
-      "target_path": "assets/monsters/asset_206.png",
+      "target_path": "assets/monsters/mountain_wolf.png",
       "prompt": "회색 털과 날카로운 송곳니를 드러낸 태백산 산늑대, 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "mountain_wolf 전용 (현재 임시 202 사용)",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 206,
       "created_at": "2026-11-29 12:42:24",
-      "updated_at": "2026-11-29 12:42:24"
+      "updated_at": "2026-11-29 13:57:02"
     },
     {
       "request_id": "REQ-010",
@@ -134,13 +134,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 207,
-      "target_path": "assets/monsters/asset_207.png",
+      "target_path": "assets/monsters/mountain_tiger.png",
       "prompt": "위엄 있는 황금빛 줄무늬와 흰 갈기를 가진 조선 백두산 호랑이, 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "mountain_tiger 전용 (현재 임시 202 사용)",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 207,
       "created_at": "2026-11-29 12:42:24",
-      "updated_at": "2026-11-29 12:42:24"
+      "updated_at": "2026-11-29 13:57:02"
     },
     {
       "request_id": "REQ-011",
@@ -148,13 +148,13 @@
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 208,
-      "target_path": "assets/monsters/asset_208.png",
+      "target_path": "assets/monsters/club_dokkaebi.png",
       "prompt": "거대한 쇠방망이를 어깨에 멘 붉은 피부와 뿔 달린 조선 도깨비, 2D 탑뷰 픽셀아트 40x40 4프레임 시트, 투명 배경",
       "notes": "club_dokkaebi 전용 (현재 임시 203 사용)",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 208,
       "created_at": "2026-11-29 12:42:24",
-      "updated_at": "2026-11-29 12:42:24"
+      "updated_at": "2026-11-29 13:57:03"
     },
     {
       "request_id": "REQ-012",
@@ -162,13 +162,13 @@
       "category": "boss",
       "size": "320x160",
       "suggested_art_id": 301,
-      "target_path": "assets/boss/id_301.png",
+      "target_path": "assets/boss/ashen_lord.png",
       "prompt": "거대한 쌍뿔과 금빛 갑주·거대 도깨비 방망이를 든 조선 대도깨비 왕 보스(1행 일반/2행 광폭화), 80x80 4프레임x2행 픽셀아트 시트",
       "notes": "ashen_lord 보스 301 교체용",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 301,
       "created_at": "2026-11-29 12:42:24",
-      "updated_at": "2026-11-29 12:42:24"
+      "updated_at": "2026-11-29 13:57:03"
     },
     {
       "request_id": "REQ-013",
@@ -176,13 +176,13 @@
       "category": "npcs",
       "size": "160x40",
       "suggested_art_id": 404,
-      "target_path": "assets/npcs/npc_5.png",
+      "target_path": "assets/npcs/npc_hunter.png",
       "prompt": "조선시대 산포수(털모자), 청운 도사(도포와 갓), 대장장이(앞치마와 망치), 산사 노승(회색 승복), 주모(치마저고리) 2D 탑뷰 픽셀아트 40x40 4프레임 시트 각 1종 (404~408)",
       "notes": "npc_hunter/dosa/blacksmith/monk/innkeeper 및 기존 401~403 조선화",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 404,
       "created_at": "2026-11-29 12:42:25",
-      "updated_at": "2026-11-29 12:42:25"
+      "updated_at": "2026-11-29 13:57:04"
     },
     {
       "request_id": "REQ-014",
@@ -190,13 +190,13 @@
       "category": "items",
       "size": "32x32",
       "suggested_art_id": 511,
-      "target_path": "assets/items/3.png",
+      "target_path": "assets/items/item_rice_cake.png",
       "prompt": "초록 쑥떡 접시(511), 부적이 감긴 나무 목검(512), 푸른 구름 무늬 조선 도사복(513) 각 32x32 픽셀아트 아이콘 + 기존 501~510 조선 무구 교체",
       "notes": "rice_cake/staff_dosa/robe_dosa 전용 (현재 임시 501/505/506)",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 511,
       "created_at": "2026-11-29 12:42:25",
-      "updated_at": "2026-11-29 12:42:25"
+      "updated_at": "2026-11-29 13:57:07"
     },
     {
       "request_id": "REQ-015",
@@ -204,13 +204,13 @@
       "category": "tiles",
       "size": "32x32",
       "suggested_art_id": 8,
-      "target_path": "assets/tiles/asset_8.png",
+      "target_path": "assets/tiles/tile_07_house_wall.png",
       "prompt": "조선시대 한옥 흙담벽(8), 검은 전통 기와지붕(9), 돌우물 약수터(14), 나무 장승 포탈 관문(15), 도깨비불 결계문(16) 각 32x32 탑뷰 픽셀아트 타일",
       "notes": "기존 서양 중세 건물/분수/포탈 타일 조선화 교체",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 8,
       "created_at": "2026-11-29 12:42:25",
-      "updated_at": "2026-11-29 12:42:25"
+      "updated_at": "2026-11-29 13:56:59"
     }
   ]
 }
