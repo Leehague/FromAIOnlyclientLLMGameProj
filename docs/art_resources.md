@@ -119,3 +119,5 @@
 | `511` | `assets/items/item_rice_cake.png` | 32x32 | 나무 접시 위 초록 쑥떡과 고물 도깨비 쑥떡 아이콘 |
 | `512` | `assets/items/item_staff_dosa.png` | 32x32 | 노란 도술 부적이 감긴 대추나무 태을 목검 아이콘 |
 | `513` | `assets/items/item_robe_dosa.png` | 32x32 | 푸른 구름 무늬 조선 청운 도사복 아이콘 |
+| `17` | `assets/tiles/tile_16_thatch_roof.png` | 32x32 | 조선 초가집 짚 지붕 (용마름·고삿줄·처마 가로 심리스 타일) |
+| `18` | `assets/tiles/tile_17_thatch_wall.png` | 32x32 | 조선 초가집 황토 흙벽 (목조 기둥·한지 격자창·막돌 기단 타일) |

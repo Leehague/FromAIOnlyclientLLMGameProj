@@ -19,6 +19,8 @@
 14 assets/tiles/tile_13_fountain.png
 15 assets/tiles/tile_14_portal_field.png
 16 assets/tiles/tile_15_portal_boss.png
+17 assets/tiles/tile_16_thatch_roof.png
+18 assets/tiles/tile_17_thatch_wall.png
 
 # --- Player 8-Direction Sprite Sheets (101..199) ---
 101 assets/characters/player_idle.png
