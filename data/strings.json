@@ -216,8 +216,23 @@
     "skill.tag.spawn_zone": "장판",
     "skill.tag.restore_resource": "자원회복",
     "hud.shield_fmt": "보호막 {0}",
+    "hud.level_fmt": "Lv.{0}",
+    "hud.hp_label": "생명력",
+    "hud.hp_shield_suffix_fmt": " (+{0})",
     "hud.mp_label": "내공",
     "hud.energy_label": "기력",
+    "hud.exp_label": "EXP",
+    "hud.atk_def_fmt": "ATK {0}   DEF {1}",
+    "hud.gold_fmt": "{0} G",
+    "hud.boss_hp_fmt": "{0} / {1}",
+    "world.marker_quest_ready": "?",
+    "world.marker_quest_offer": "!",
+    "world.marker_quest_talk": "★",
+    "ui.count_fmt": "x{0}",
+    "ui.enhance_badge_fmt": " (+{0})",
+    "ui.page_range_fmt": "{0}-{1} / {2}",
+    "ui.btn_scroll_up": "▲",
+    "ui.btn_scroll_down": "▼",
     "settings.title": "조작키 설정 (키 매핑 커스터마이징)",
     "settings.hint": "변경할 기능의 키 버튼을 클릭한 뒤 원하는 키를 누르세요. (ESC: 취소)",
     "settings.waiting_key": "키 입력 대기중...",
@@ -284,7 +299,6 @@
     "exit.btn_quit_no_save": "저장 없이 종료",
     "exit.btn_quit_confirm": "게임 종료",
     "exit.btn_cancel": "취소 (ESC)",
-    "exit.hint": "창 닫기(X) 또는 ESC 키로 종료 메뉴를 열고 닫을 수 있습니다.",
-    "hud.hp_label": "생명력"
+    "exit.hint": "창 닫기(X) 또는 ESC 키로 종료 메뉴를 열고 닫을 수 있습니다."
   }
 }

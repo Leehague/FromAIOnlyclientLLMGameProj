@@ -56,7 +56,7 @@ flowchart TD
 ### 1.3 주요 시스템 구현 방식
 
 1. **100% 데이터 드리븐 로딩 & 자동 한글 폰트 글리프 수집**
-   * [DataManager](src/managers/DataManager.cpp)가 `data/*.json`(플레이어·아이템·스킬·몬스터·보스·NPC·퀘스트·맵·타일·UI 레이아웃·문자열 테이블)을 파싱하고, 소스 코드 내 하드코딩 문자열 없이 `GetText(key)` / `FormatText(key, args)`로 모든 UI·알림 문구를 제공합니다.
+   * [DataManager](src/managers/DataManager.cpp)가 `data/*.json`(플레이어·아이템·스킬·몬스터·보스·NPC·퀘스트·맵·타일·UI 레이아웃·문자열 테이블 290개)을 파싱하고, HUD(`hud.hp_label`/`hud.mp_label`/`hud.exp_label`/`hud.atk_def_fmt`/`hud.gold_fmt`/`hud.level_fmt`)·보스바·액션바·인벤토리·퀘스트 일지·NPC 머리 위 마커까지 C++ 소스 내 하드코딩 문자열 없이 `GetText(key)` / `FormatText(key, args)`로 동적 제공합니다.
    * [ResourceManager](src/managers/ResourceManager.cpp)는 오직 [data/art_mapping.txt](data/art_mapping.txt)(`ArtID ↔ RelativePath`)만 읽어 `std::unordered_map<int, Texture2D>`에 `TEXTURE_FILTER_POINT`로 캐싱합니다.
    * `LoadUIFont()`는 `data/strings.json`의 고가시성 볼드 폰트 후보(`NotoSansKR-Bold.ttf` → `NanumGothicBold.ttf` → `malgunbd.ttf` → `malgun.ttf`, 36px)와 모든 로드된 JSON 파일에서 고유 UTF-8 코드포인트를 **자동 추출**해 `LoadFontEx` + 트릴리니어 필터 + 드롭 섀도우로 선명하게 렌더링하며, `DrawTextKRWrapped`(UTF-8 한글 자동 줄바꿈) 및 `DrawTextKRFit`(자동 축소·말줄임 `...`)으로 모든 UI 패널·버튼의 텍스트 범위 이탈을 방지합니다.
 2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션**
@@ -66,12 +66,12 @@ flowchart TD
    * [MapManager::FindPath](src/managers/MapManager.cpp)에 정수 비용(직교 `10`, 대각선 `14`)과 **Octile 휴리스틱** 기반 8방향 A\*를 구현했습니다. 대각선 코너 끼임 방지, 대형 보스 여유 반경(Clearance) 탐색, `0.25초` 분산 재탐색(Repath Throttling)을 지원합니다.
 4. **전투 · 조합형 무술/도술 스킬 · 비전투/전투 퀘스트 · 6종 NPC 역할 · 저장 & 자동 검증**
    * [CombatManager](src/managers/CombatManager.cpp): 8방향 전방 부채꼴 검격, 무적 대시, 넉백, 아군/적군 투사체(`on_hit` 체이닝) 및 예고 장판(`on_explode` 체이닝), 보호막 피해 흡수, 기절(스턴) CC, 보스 2페이즈 패턴 처리.
-   * [SkillManager](src/managers/SkillManager.cpp): **Data-Driven Composite + Atomic Effect Registry 패턴**으로 11종 공용 원자 효과(`damage_aoe`, `damage_target`, `stun`, `heal`, `shield`, `buff_stat`, `dash_impulse`, `spawn_projectile`, `spawn_zone`, `vfx`, `restore_resource`)를 조합해 [data/skills.json](data/skills.json)에서 재컴파일 없이 신규 무술/도술 스킬을 제작합니다. **자원 코스트(MP·기력·HP)** 및 **확장 장착 슬롯(기본 3개, 최대 10개, 기본 키 `1~0`)**을 지원합니다.
+   * [SkillManager](src/managers/SkillManager.cpp): **Data-Driven Composite + Atomic Effect Registry 패턴**으로 11종 공용 원자 효과(`damage_aoe`, `damage_target`, `stun`, `heal`, `shield`, `buff_stat`, `dash_impulse`, `spawn_projectile`, `spawn_zone`, `vfx`, `restore_resource`)를 조합해 [data/skills.json](data/skills.json)에서 재컴파일 없이 신규 무술/도술 스킬을 제작합니다. **자원 코스트(내공·기력·생명력)** 및 **확장 장착 슬롯(기본 3개, 최대 10개, 기본 키 `1~0`)**을 지원합니다.
    * [QuestManager](src/managers/QuestManager.cpp): 기존 처치(`kill`) 외에 **비전투 목표 3종 — NPC 방문 대화(`talk`), 특수 타일 채집(`gather`: 약초 꽃밭 `special:"herb"` + 타일별 8초 쿨타임), 아이템 전달(`deliver`: 완료 시 인벤토리 소모 검증)**을 데이터 드리븐으로 통합 지원합니다.
    * [EconomyManager](src/managers/EconomyManager.cpp) / [EntityManager](src/managers/EntityManager.cpp) / [UIManager](src/managers/UIManager.cpp): **6종 NPC 역할**(`quest`, `shop`, `healer`, **`blacksmith`(무기/방어구 `+0~+5` 연마 강화 + 무구 상점)**, **`innkeeper`(전통 음식 버프 + 휴식)**, **`dosa`(기본 스탯 초기화 + 도술 보호막 축복)**)을 전용 서비스 UI와 퀘스트 전환 버튼으로 통합 제공하며, **조선 한지 & 수묵화 두루마리 테마 UI**(수묵 산수화 로비 배경·두루마리 축봉 패널·창살 모서리 장식·주홍 낙관 배지·붓터치 게이지·대동여지도풍 미니맵·스크롤 퀘스트 일지)를 구현했습니다.
    * [SaveManager](src/managers/SaveManager.cpp): **Memento / Snapshot 패턴**으로 캐릭터 이름·스탯·자원·장비·대장간 강화 단계·퀘스트 진행·확장 스킬 슬롯을 JSON(`saves/slot1.json`)으로 `.tmp → .bak → rename` **원자적 저장**하며, 창 닫기(`X`) / `ESC` 시 `종료 및 저장` 확인 모달(`exit_panel`)을 띄웁니다.
    * [InputManager](src/managers/InputManager.cpp): [data/keybindings.json](data/keybindings.json)의 25개 키 매핑을 로비/인플레이 설정창(`O`)에서 실시간 재지정(충돌 키 자동 스왑)하여 `saves/keybindings.json`에 영구 저장합니다.
-   * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(275+ 문자열, 10종 스킬, 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 퀘스트, 4종 맵)·41개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·4대 기본/추가 스탯·**비전투 마을 퀘스트(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)**·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
+   * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(290개 문자열, 10종 스킬, 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 퀘스트, 4종 맵)·53개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·4대 기본/추가 스탯·**비전투 마을 퀘스트(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)**·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
 5. **데이터 드리븐 UI 레이아웃 (`data/ui_layout.json`) & 기획자용 통합 툴 (UI + CLI)**
    * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/designer_tool_cli.md](docs/designer_tool_cli.md)를 참조합니다.
 
@@ -82,7 +82,7 @@ flowchart TD
 ├── launch_designer_tool.ps1  # 기획자용 통합 툴(UI/CLI) 원클릭 실행 스크립트
 ├── docs/                     # 기획 문서 (game_design.md, tile_design.md, art_resources.md, designer_tool_cli.md)
 ├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(4종)
-├── assets/                   # PNG 아트 리소스 41종 (tiles, characters, monsters, boss, npcs, items, effects)
+├── assets/                   # PNG 아트 리소스 53종 (tiles, characters, monsters, boss, npcs, items, effects)
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)
 └── src/
     ├── main.cpp              # 단일 진입점 (GameManager::Get().Run)

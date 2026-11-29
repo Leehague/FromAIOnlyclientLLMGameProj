@@ -601,15 +601,18 @@ void UIManager::RenderHUD() const {
 
         float innerW = std::max(120.0f, card.width - 26.0f);
         // Cinnabar red stamp seal for Level (낙관 도장)
-        DrawSealBadge(Rectangle{card.x + 12, card.y + 9, 44, 21}, "Lv." + std::to_string(player.level), accent, 12.0f);
+        DrawSealBadge(Rectangle{card.x + 12, card.y + 9, 44, 21},
+                      data.FormatText("hud.level_fmt", {std::to_string(player.level)}), accent, 12.0f);
         std::string displayName = player.name.empty() ? data.GetPlayerSpec().name : player.name;
         res.DrawTextKRFit(displayName, card.x + 62, card.y + 10, std::max(80.0f, innerW - 50.0f), 17.0f,
                           HanjiTheme::kInkDark, 11.5f, 0);
 
         // HP Bar (+ Shield overlay)
         float hpRatio = std::clamp(static_cast<float>(player.hp) / static_cast<float>(std::max(1, player.maxHp)), 0.0f, 1.0f);
-        std::string hpLabel = "HP " + std::to_string(player.hp) + " / " + std::to_string(player.maxHp);
-        if (player.status.shieldHp > 0) hpLabel += " (+" + std::to_string(player.status.shieldHp) + ")";
+        std::string hpLabel = data.GetText("hud.hp_label") + " " + std::to_string(player.hp) + " / " + std::to_string(player.maxHp);
+        if (player.status.shieldHp > 0) {
+            hpLabel += data.FormatText("hud.hp_shield_suffix_fmt", {std::to_string(player.status.shieldHp)});
+        }
         DrawInkMeter(Rectangle{card.x + 13, card.y + 34, innerW, 17}, hpRatio,
                      Color{184, 50, 44, 255}, Color{72, 42, 38, 230}, hpLabel, 13.0f, player.status.shieldHp, player.maxHp);
 
@@ -632,11 +635,11 @@ void UIManager::RenderHUD() const {
         float expRatio = std::clamp(static_cast<float>(player.exp) / static_cast<float>(std::max(1, needExp)), 0.0f, 1.0f);
         DrawInkMeter(Rectangle{card.x + 13, card.y + 93, innerW, 13}, expRatio,
                      Color{54, 132, 98, 255}, Color{42, 56, 48, 220},
-                     "EXP " + std::to_string(player.exp) + " / " + std::to_string(needExp), 11.0f);
+                     data.GetText("hud.exp_label") + " " + std::to_string(player.exp) + " / " + std::to_string(needExp), 11.0f);
 
         // Stats & Sangpyeong-tongbo Gold
         int effAtk = ent.GetEffectivePlayerAtk();
-        std::string statLine = "ATK " + std::to_string(effAtk) + "   DEF " + std::to_string(player.def);
+        std::string statLine = data.FormatText("hud.atk_def_fmt", {std::to_string(effAtk), std::to_string(player.def)});
         const Texture2D& coinTex = res.GetTexture(604);
         float goldX = card.x + card.width - 110.0f;
         res.DrawTextKRFit(statLine, card.x + 13, card.y + 114, std::max(60.0f, goldX - (card.x + 18.0f)), 15.0f,
@@ -644,7 +647,7 @@ void UIManager::RenderHUD() const {
 
         DrawTexturePro(coinTex, Rectangle{0, 0, (float)coinTex.width, (float)coinTex.height},
                        Rectangle{goldX, card.y + 113, 18, 18}, Vector2{0, 0}, 0.0f, WHITE);
-        res.DrawTextKRFit(std::to_string(eco.GetGold()) + " G", goldX + 23.0f, card.y + 114, 82.0f, 15.5f,
+        res.DrawTextKRFit(data.FormatText("hud.gold_fmt", {std::to_string(eco.GetGold())}), goldX + 23.0f, card.y + 114, 82.0f, 15.5f,
                           HanjiTheme::kBronze, 11.0f, 0);
 
         // 8-Direction Live Compass Indicator (Traditional Baegua/Compass style)
@@ -707,7 +710,7 @@ void UIManager::RenderBossBar() const {
 
     float barW = std::max(80.0f, box.width - 24.0f);
     float ratio = std::clamp(static_cast<float>(boss.hp) / static_cast<float>(std::max(1, boss.maxHp)), 0.0f, 1.0f);
-    std::string hpTxt = std::to_string(boss.hp) + " / " + std::to_string(boss.maxHp);
+    std::string hpTxt = data.FormatText("hud.boss_hp_fmt", {std::to_string(boss.hp), std::to_string(boss.maxHp)});
     DrawInkMeter(Rectangle{box.x + 12.0f, box.y + 25.0f, barW, 16.0f}, ratio, fill, Color{62, 34, 30, 235}, hpTxt, 12.5f);
 }
 
@@ -946,8 +949,9 @@ void UIManager::RenderActionBar() {
         }
 
         if (s.count >= 0) {
-            std::string cnt = "x" + std::to_string(s.count);
-            res.DrawTextKR(cnt, r.x + slotW - 22.0f, r.y + slotH - 15.0f, 11.0f, s.count > 0 ? HanjiTheme::kJade : HanjiTheme::kInkMuted);
+            std::string cnt = data.FormatText("ui.count_fmt", {std::to_string(s.count)});
+            res.DrawTextKRFit(cnt, r.x + slotW - 28.0f, r.y + slotH - 15.0f, 24.0f, 11.0f,
+                              s.count > 0 ? HanjiTheme::kJade : HanjiTheme::kInkMuted, 8.5f, 2);
         } else if (s.cd > 0.0f) {
             char buf[16];
             std::snprintf(buf, sizeof(buf), "%.1f", s.cd);
@@ -1265,10 +1269,14 @@ void UIManager::RenderInventoryPanel() {
 
     std::string eqW = eco.GetEquippedWeaponId().empty() ? data.GetText("ui.inv_none")
                       : data.GetItemSpec(eco.GetEquippedWeaponId())->name;
-    if (eco.GetWeaponEnhanceLevel() > 0) eqW += " (+" + std::to_string(eco.GetWeaponEnhanceLevel()) + ")";
+    if (eco.GetWeaponEnhanceLevel() > 0) {
+        eqW += data.FormatText("ui.enhance_badge_fmt", {std::to_string(eco.GetWeaponEnhanceLevel())});
+    }
     std::string eqA = eco.GetEquippedArmorId().empty() ? data.GetText("ui.inv_none")
                       : data.GetItemSpec(eco.GetEquippedArmorId())->name;
-    if (eco.GetArmorEnhanceLevel() > 0) eqA += " (+" + std::to_string(eco.GetArmorEnhanceLevel()) + ")";
+    if (eco.GetArmorEnhanceLevel() > 0) {
+        eqA += data.FormatText("ui.enhance_badge_fmt", {std::to_string(eco.GetArmorEnhanceLevel())});
+    }
     res.DrawTextKRFit(data.FormatText("ui.inv_equip_status_fmt", {eqW, eqA}),
                       panel.x + 22, panel.y + 44, std::max(100.0f, panel.width - 44.0f), 14.5f, HanjiTheme::kBronze, 11.0f, 0);
     DrawLineEx(Vector2{panel.x + 20, panel.y + 68}, Vector2{panel.x + panel.width - 20, panel.y + 68}, 1.0f, HanjiTheme::kCardBorder);
@@ -1289,7 +1297,7 @@ void UIManager::RenderInventoryPanel() {
             DrawTexturePro(icon, Rectangle{0, 0, (float)icon.width, (float)icon.height},
                            Rectangle{row.x + 8, row.y + 6, 32, 32}, Vector2{0, 0}, 0.0f, WHITE);
 
-            std::string title = item->name + " x" + std::to_string(slot.count) +
+            std::string title = item->name + " " + data.FormatText("ui.count_fmt", {std::to_string(slot.count)}) +
                                 (equipped ? data.GetText("ui.inv_equipped_tag") : "");
             float textMaxW = std::max(80.0f, row.width - 152.0f);
             res.DrawTextKRFit(title, row.x + 48, row.y + 4, textMaxW, 15.5f,
@@ -1383,16 +1391,18 @@ void UIManager::RenderQuestLogPanel() {
     }
 
     if (maxScroll > 0) {
-        std::string pageInfo = std::to_string(m_questLogScroll + 1) + "-" +
-                               std::to_string(std::min(static_cast<int>(allProgress.size()), m_questLogScroll + kPerPage)) +
-                               " / " + std::to_string(allProgress.size());
+        std::string pageInfo = data.FormatText("ui.page_range_fmt", {
+            std::to_string(m_questLogScroll + 1),
+            std::to_string(std::min(static_cast<int>(allProgress.size()), m_questLogScroll + kPerPage)),
+            std::to_string(allProgress.size())
+        });
         res.DrawTextKR(pageInfo, panel.x + 178, panel.y + panel.height - 36, 14.0f, HanjiTheme::kInkSub);
         if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 70, 32},
-                       "▲", HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+                       data.GetText("ui.btn_scroll_up"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
             m_questLogScroll = std::max(0, m_questLogScroll - 1);
         }
         if (DrawButton(Rectangle{panel.x + 98, panel.y + panel.height - 44, 70, 32},
-                       "▼", HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+                       data.GetText("ui.btn_scroll_down"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
             m_questLogScroll = std::min(maxScroll, m_questLogScroll + 1);
         }
     }

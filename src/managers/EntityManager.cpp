@@ -905,11 +905,11 @@ void EntityManager::RenderNpc(const NpcEntity& npc) const {
 
     // Quest badge above ANY NPC who has turn-in, available offer, or active talk objective
     if (quests.NpcHasReadyTurnIn(spec->id)) {
-        res.DrawTextKR("?", npc.pos.x - 4.0f, npc.pos.y - 50.0f, 16.0f, GOLD);
+        res.DrawTextKR(data.GetText("world.marker_quest_ready"), npc.pos.x - 4.0f, npc.pos.y - 50.0f, 16.0f, GOLD);
     } else if (quests.NpcHasAvailableOffer(spec->id)) {
-        res.DrawTextKR("!", npc.pos.x - 3.0f, npc.pos.y - 50.0f, 16.0f, YELLOW);
+        res.DrawTextKR(data.GetText("world.marker_quest_offer"), npc.pos.x - 3.0f, npc.pos.y - 50.0f, 16.0f, YELLOW);
     } else if (quests.NpcIsActiveTalkTarget(spec->id)) {
-        res.DrawTextKR("★", npc.pos.x - 6.0f, npc.pos.y - 50.0f, 14.0f, SKYBLUE);
+        res.DrawTextKR(data.GetText("world.marker_quest_talk"), npc.pos.x - 6.0f, npc.pos.y - 50.0f, 14.0f, SKYBLUE);
     }
 
     // Proximity interact hint
