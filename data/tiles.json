@@ -144,6 +144,24 @@
       "walkable": true,
       "special": "portal",
       "concept": "진홍색 차원 균열 보스 포탈"
+    },
+    {
+      "id": 16,
+      "key": "thatch_roof",
+      "name": "초가집 짚 지붕",
+      "art_id": 17,
+      "walkable": false,
+      "special": "solid",
+      "concept": "용마름·고삿줄·3단 볏짚 경사와 처마로 이루어진 조선 초가 지붕"
+    },
+    {
+      "id": 17,
+      "key": "thatch_wall",
+      "name": "초가집 황토 벽",
+      "art_id": 18,
+      "walkable": false,
+      "special": "solid",
+      "concept": "황토 흙벽·나무 기둥·작은 한지 격자창·막돌 기단으로 이루어진 초가 벽면"
     }
   ]
 }
