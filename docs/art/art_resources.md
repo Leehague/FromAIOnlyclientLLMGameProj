@@ -9,8 +9,8 @@
 
 - **전체 비주얼 컨셉**: **조선시대 산중 판타지 HD-2D 탑뷰 픽셀아트**
   - 청운골 산중 마을(전통 기와 한옥·초가집·황토 흙담·약수 우물·소나무·약초 꽃밭), 태백 산길 대숲·계곡·장승 관문, 도깨비굴·화귀 용암동굴의 흑요석 산성과 화염 대비를 표현한다.
-  - 플레이어(96×96 HD-2D)와 마을 NPC 8종(80×80 HD-2D)은 카메라 2배 줌(`zoom=2.0f`)에서 1:1 픽셀 밀도를 확보하도록 원본 셀(`frame_width/height`, `frame_size`)과 월드 표시 크기(`render_width/height`, `render_size`)를 분리해 운용한다.
-  - 캐릭터는 갓·도포·환도의 조선 검객과 마을 주민(이장·보부상·산포수·청운 도사·대장장이·산사 노승·주모·신비의 연못)으로 구성하며, 적은 한국 산짐승(다람쥐·산꿩·산여우·산늑대·백두 산군 호랑이)과 조선 설화 괴물(불도깨비·방망이 도깨비·화귀·대도깨비 왕 쇠뿔)로 통일한다.
+  - 플레이어(`96×96 → 48×48`), 마을 NPC 8종(`80×80 → 40×40`), HD-2D 몬스터(`80×80 → 40×40`), 보스(`160×160 → 80×80`)는 카메라 2배 줌(`zoom=2.0f`)에서 1:1 픽셀 밀도를 확보하도록 원본 셀(`frame_width/height`, `frame_size`)과 월드 표시 크기(`render_width/height`, `render_size`)를 분리해 운용한다.
+  - 캐릭터는 갓·도포·환도의 조선 검객과 마을 주민(이장·보부상·산포수·청운 도사·대장장이·산사 노승·주모·신비의 연못)으로 구성하며, 적은 한국 산짐승(다람쥐·산꿩·산여우·산늑대·백두 산군 호랑이)과 조선 설화 괴물(불도깨비·방망이 도깨비·화귀·타락 화귀·대도깨비 왕 쇠뿔)로 통일한다.
 - **투명 배경 및 필터**: 모든 캐릭터·몬스터·NPC·아이템·이펙트는 투명 배경 PNG(`RGBA`)로 저장하며, 엔진은 `TEXTURE_FILTER_POINT`(도트 선명 유지)를 적용한다.
 
 | 번호 대역 | 카테고리 | 저장 디렉토리 |
@@ -43,7 +43,7 @@
 
 ---
 
-## 3. 전체 아트 리소스 목록 (총 56종 PNG)
+## 3. 전체 아트 리소스 목록 (총 57종 PNG)
 
 ### 3.1 지형 타일 (`1 ~ 18`) — 단일 타일 `32 × 32` px (18종)
 | Art ID | 경로 | 규격 | 아트 컨셉 (조선 산중 배경) |
@@ -75,22 +75,23 @@
 | `103` | `assets/characters/player_attack.png` | 384×768 | 조선 검객 공격 8방향 4프레임 HD-2D (96×96, 비무장 + 시안 검기 궤적 HSV 연동) |
 | `104` | `assets/characters/player_roll.png` | 384×768 | 조선 검객 뇌려타곤 구르기 8방향 4프레임 HD-2D (96×96, 비무장 전방 구르기) |
 
-### 3.3 필드 몬스터 (`201 ~ 208`) — `160 × 40` px (40×40 × 4프레임 횡배열, 8종)
-| Art ID | 경로 | 규격 | 아트 컨셉 (태백산 산짐승 & 조선 도깨비) |
+### 3.3 필드 몬스터 (`201 ~ 209`) — HD-2D `320 × 80` px (80×80 × 4프레임, 월드 40×40, 9종)
+| Art ID | 경로 | 규격 | 아트 컨셉 (태백산 산짐승 & 조선 도깨비 HD-2D) |
 | :---: | :--- | :---: | :--- |
-| `201` | `assets/monsters/squirrel.png` | 160×40 | 갈색 등줄무늬와 풍성한 꼬리를 가진 청운골 뒷산·산길 산다람쥐 (4프레임) |
-| `202` | `assets/monsters/fox.png` | 160×40 | 붉은 털과 흰 꼬리 끝이 빛나는 영물 요괴 구미 산여우 (4프레임) |
-| `203` | `assets/monsters/skeleton.png` | 160×40 | 작은 뿔과 푸른 도깨비불을 손에 띄운 조선 불도깨비 (4프레임) |
-| `204` | `assets/monsters/ember_wraith.png` | 160×40 | 붉은 한복 자락과 화염을 두르고 부유하는 조선 전설 화귀(불귀신) (4프레임) |
-| `205` | `assets/monsters/pheasant.png` | 160×40 | 화려한 녹색 목깃과 긴 붉은 꼬리깃의 한국 장끼 산꿩 (4프레임) |
-| `206` | `assets/monsters/mountain_wolf.png` | 160×40 | 은회색 털과 날카로운 송곳니를 드러낸 태백산 산늑대 (4프레임) |
-| `207` | `assets/monsters/mountain_tiger.png` | 160×40 | 황금빛 줄무늬와 흰 갈기를 갖춘 위엄 있는 백두 산군 호랑이 (4프레임) |
-| `208` | `assets/monsters/club_dokkaebi.png` | 160×40 | 붉은 피부·쌍뿔에 거대한 징 박힌 쇠방망이를 멘 방망이 도깨비 (4프레임) |
+| `201` | `assets/monsters/squirrel.png` | 320×80 | **산다람쥐** — 갈색 등줄무늬와 풍성한 꼬리의 청운골 뒷산·산길 산다람쥐 HD-2D (80×80 × 4프레임) |
+| `202` | `assets/monsters/fox.png` | 160×40 | **산여우** — 붉은 털과 흰 꼬리 끝의 조선 산여우 (`art_staging/monster_fox` 외꼬리 HD-2D `v2` 검토 대기) |
+| `203` | `assets/monsters/fire_dokkaebi.png` | 320×80 | **불도깨비** — 쪽빛 피부·쌍뿔·조선 배자 차림으로 푸른 도깨비불을 띄운 조선 불도깨비 HD-2D (80×80 × 4프레임) |
+| `204` | `assets/monsters/ember_wraith.png` | 320×80 | **화귀(불귀신)** — 긴 흑발·노란 안광·붉은 한복 자락 끝이 불타오르는 조선 전설 화귀 HD-2D (80×80 × 4프레임) |
+| `205` | `assets/monsters/pheasant.png` | 320×80 | **산꿩(장끼)** — 에메랄드 목깃·화려한 금빛 점무늬 깃털·긴 쌍꼬리의 한국 장끼 HD-2D (80×80 × 4프레임) |
+| `206` | `assets/monsters/mountain_wolf.png` | 320×80 | **산늑대** — 풍성한 은회색 목털과 날카로운 송곳니를 드러낸 태백산 산늑대 HD-2D (80×80 × 4프레임) |
+| `207` | `assets/monsters/mountain_tiger.png` | 320×80 | **백두 산군 호랑이** — 에메랄드 안광·황금빛 줄무늬·굵은 흰 갈기의 위엄 있는 백두 호랑이 HD-2D (80×80 × 4프레임) |
+| `208` | `assets/monsters/club_dokkaebi.png` | 320×80 | **방망이 도깨비** — 청동 피부·전통 도깨비 탈·붉은 허리띠와 금징 방망이를 든 조선 도깨비 HD-2D (80×80 × 4프레임) |
+| `209` | `assets/monsters/fallen_ember_wraith.png` | 320×80 | **타락 화귀(아류 몬스터 예비 에셋)** — 불꽃 왕관과 검붉은 한복·소용돌이 화염 꼬리의 맹렬한 아류 화귀 HD-2D (80×80 × 4프레임) |
 
-### 3.4 보스 몬스터 (`301`) — `320 × 160` px (80×80 × 4열 × 2행, 1종)
+### 3.4 보스 몬스터 (`301`) — HD-2D `640 × 320` px (160×160 × 4열 × 2행, 월드 80×80, 1종)
 | Art ID | 경로 | 규격 | 아트 컨셉 |
 | :---: | :--- | :---: | :--- |
-| `301` | `assets/boss/ashen_lord.png` | 320×160 | **대도깨비 왕 쇠뿔** — 거대한 쌍뿔·금빛 조선 갑주·거대 쇠방망이. 1행: 기본(1페이즈), 2행: 적염 요기 광폭화(2페이즈) |
+| `301` | `assets/boss/ashen_lord.png` | 640×320 | **대도깨비 왕 쇠뿔** — 옥관·거대 쌍뿔·호피 어깨털·금빛 부적 염주·금장 대방망이의 고대 산군 도사왕 HD-2D. 1행: 기본(1페이즈), 2행: 적염 요기 광폭화(2페이즈) |
 
 ### 3.5 마을 NPC (`401 ~ 408`) — `320 × 80` px (HD-2D 80×80 × 4프레임, 월드 40×40, 8종)
 | Art ID | 경로 | 규격 | 아트 컨셉 (청운골 산중 마을 주민 & 영지 HD-2D) |
@@ -131,15 +132,20 @@
 
 ---
 
-## 4. `[아트 모드]` 에셋 관리 및 문서 동기화 절차
+## 4. `[아트 모드]` 2단계 검토(`art_staging/`) 및 문서 동기화 절차
 
 1. **요구사항 확인**: `python tools/designer_tool.py art-req list --status pending --json`
-2. **신규 등록 / 기존 교체**:
+2. **1단계 — 시안 스테이징 (기본 3안 `v1_A/B/C`)**:
    ```powershell
-   python tools/designer_tool.py art upload --file <PNG경로> --category <카테고리> --id <ArtID> --name <파일명> [--resize WxH] [--overwrite] --concept "<조선 컨셉 설명>" [--fulfill-request REQ-XXX] --json
+   python tools/designer_tool.py art-stage create --id <세션ID> --category <카테고리> --art-id <ArtID> --name <파일명> --size <WxH> --concept "<설명>" --json
+   python tools/designer_tool.py art-stage add --session <세션ID> --label v1_A --file <PNG경로> --prompt "<변주 설명>" --json
    ```
-3. **아트 문서 편집 (`docs/art/` 전담)**:
+3. **2단계 — 최종 승인 및 정식 승격**:
+   ```powershell
+   python tools/designer_tool.py art-stage approve --session <세션ID> --candidate <라벨> [--overwrite] --json
+   ```
+4. **아트 문서 편집 (`docs/art/` 전담)**:
    ```powershell
    python tools/designer_tool.py docs write --role art --file art_resources.md --content-file <파일> --json
    ```
-4. **필수 검증**: `python tools/designer_tool.py art verify --json` → `python tools/designer_tool.py validate --json` → `.\build\Release\AshenCrownRPG.exe --smoke-test`
+5. **필수 검증**: `python tools/designer_tool.py art verify --json` → `python tools/designer_tool.py validate --json` → `.\build\Release\AshenCrownRPG.exe --smoke-test`

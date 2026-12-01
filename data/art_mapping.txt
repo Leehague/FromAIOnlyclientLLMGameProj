@@ -31,12 +31,13 @@
 # --- Field Monsters (201..299) ---
 201 assets/monsters/squirrel.png
 202 assets/monsters/fox.png
-203 assets/monsters/skeleton.png
+203 assets/monsters/fire_dokkaebi.png
 204 assets/monsters/ember_wraith.png
 205 assets/monsters/pheasant.png
 206 assets/monsters/mountain_wolf.png
 207 assets/monsters/mountain_tiger.png
 208 assets/monsters/club_dokkaebi.png
+209 assets/monsters/fallen_ember_wraith.png
 
 # --- Boss Monster (301..399) ---
 301 assets/boss/ashen_lord.png

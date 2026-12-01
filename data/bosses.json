@@ -25,8 +25,9 @@
       "gold_reward": 500,
       "drop_item_id": "ashen_crown",
       "art_id": 301,
-      "frame_size": 80,
-      "frames": 4
+      "frame_size": 160,
+      "frames": 4,
+      "render_size": 80
     }
   ]
 }

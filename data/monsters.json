@@ -14,9 +14,10 @@
       "gold_reward": 20,
       "respawn_time": 11.0,
       "art_id": 201,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "render_size": 40
     },
     {
       "id": "goblin",
@@ -50,9 +51,10 @@
       "gold_reward": 60,
       "respawn_time": 16.0,
       "art_id": 203,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": true
+      "ranged": true,
+      "render_size": 40
     },
     {
       "id": "ember_wraith",
@@ -68,9 +70,10 @@
       "gold_reward": 85,
       "respawn_time": 15.0,
       "art_id": 204,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": true
+      "ranged": true,
+      "render_size": 40
     },
     {
       "id": "pheasant",
@@ -86,9 +89,10 @@
       "gold_reward": 16,
       "respawn_time": 10.0,
       "art_id": 205,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "render_size": 40
     },
     {
       "id": "mountain_wolf",
@@ -104,9 +108,10 @@
       "gold_reward": 42,
       "respawn_time": 14.0,
       "art_id": 206,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "render_size": 40
     },
     {
       "id": "mountain_tiger",
@@ -122,9 +127,10 @@
       "gold_reward": 85,
       "respawn_time": 18.0,
       "art_id": 207,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "render_size": 40
     },
     {
       "id": "club_dokkaebi",
@@ -140,9 +146,10 @@
       "gold_reward": 72,
       "respawn_time": 16.0,
       "art_id": 208,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "render_size": 40
     }
   ]
 }
