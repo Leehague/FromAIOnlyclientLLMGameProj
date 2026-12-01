@@ -2,7 +2,7 @@
   "maps": [
     {
       "id": "town",
-      "name": "청운골 산중 마을",
+      "name": "청운골과 태백산 대지",
       "type": "town",
       "txt_path": "data/maps/town.txt",
       "safe_zone": true,
@@ -17,42 +17,200 @@
           "name": "청운골 산중 마을",
           "type": "town",
           "safe_zone": true,
-          "ambient_tint": [255, 250, 240],
-          "bounds": [0, 0, 26, 24]
+          "ambient_tint": [
+            255,
+            250,
+            240
+          ],
+          "bounds": [
+            0,
+            0,
+            26,
+            24
+          ]
         },
         {
           "id": "town_backhill",
           "name": "청운골 동쪽 뒷산",
           "type": "field",
           "safe_zone": false,
-          "ambient_tint": [240, 244, 232],
-          "bounds": [26, 0, 10, 24]
+          "ambient_tint": [
+            240,
+            244,
+            232
+          ],
+          "bounds": [
+            26,
+            0,
+            12,
+            24
+          ]
+        },
+        {
+          "id": "ow_taebaek_forest",
+          "name": "태백 산길 대숲",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            232,
+            242,
+            230
+          ],
+          "bounds": [
+            38,
+            0,
+            58,
+            32
+          ]
+        },
+        {
+          "id": "ow_southern_valley",
+          "name": "청운 남쪽 계곡",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            228,
+            240,
+            242
+          ],
+          "bounds": [
+            0,
+            24,
+            48,
+            40
+          ]
+        },
+        {
+          "id": "ow_dokkaebi_ridge",
+          "name": "도깨비 고개",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            236,
+            224,
+            238
+          ],
+          "bounds": [
+            48,
+            32,
+            28,
+            32
+          ]
+        },
+        {
+          "id": "ow_ash_crater",
+          "name": "화귀 화산 분지",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            252,
+            222,
+            206
+          ],
+          "bounds": [
+            76,
+            32,
+            20,
+            32
+          ]
         }
       ],
       "warps": [
         {
           "tile": [
-            34,
-            11
+            15,
+            4
           ],
-          "target_map": "field",
+          "target_map": "interior_elder",
           "target_tile": [
-            3,
-            11
+            7,
+            9
           ],
-          "label": "태백산길로"
+          "label": "이장 집 사랑방으로"
         },
         {
           "tile": [
-            34,
-            12
+            21,
+            18
+          ],
+          "target_map": "interior_inn",
+          "target_tile": [
+            7,
+            9
+          ],
+          "label": "산중 주막 내부로"
+        },
+        {
+          "tile": [
+            82,
+            4
+          ],
+          "target_map": "boss_room",
+          "target_tile": [
+            11,
+            14
+          ],
+          "label": "도깨비굴 알현실로"
+        },
+        {
+          "tile": [
+            83,
+            4
+          ],
+          "target_map": "boss_room",
+          "target_tile": [
+            12,
+            14
+          ],
+          "label": "도깨비굴 알현실로"
+        },
+        {
+          "tile": [
+            89,
+            52
+          ],
+          "target_map": "lava_crypt",
+          "target_tile": [
+            3,
+            8
+          ],
+          "label": "화귀 용암동굴로"
+        },
+        {
+          "tile": [
+            90,
+            52
+          ],
+          "target_map": "lava_crypt",
+          "target_tile": [
+            3,
+            9
+          ],
+          "label": "화귀 용암동굴로"
+        },
+        {
+          "tile": [
+            10,
+            56
+          ],
+          "target_map": "field",
+          "target_tile": [
+            3,
+            11
+          ],
+          "label": "고대 태백 협곡으로"
+        },
+        {
+          "tile": [
+            11,
+            56
           ],
           "target_map": "field",
           "target_tile": [
             3,
             12
           ],
-          "label": "태백산길로"
+          "label": "고대 태백 협곡으로"
         }
       ],
       "monster_spawns": [
@@ -104,13 +262,230 @@
             31,
             7
           ]
+        },
+        {
+          "monster_id": "slime",
+          "tile": [
+            42,
+            10
+          ]
+        },
+        {
+          "monster_id": "pheasant",
+          "tile": [
+            49,
+            8
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            52,
+            13
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            57,
+            22
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            50,
+            27
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            67,
+            13
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            74,
+            15
+          ]
+        },
+        {
+          "monster_id": "mountain_tiger",
+          "tile": [
+            76,
+            24
+          ]
+        },
+        {
+          "monster_id": "skeleton",
+          "tile": [
+            78,
+            9
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            87,
+            7
+          ]
+        },
+        {
+          "monster_id": "pheasant",
+          "tile": [
+            17,
+            29
+          ]
+        },
+        {
+          "monster_id": "slime",
+          "tile": [
+            20,
+            29
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            10,
+            40
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            19,
+            39
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            31,
+            38
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            35,
+            47
+          ]
+        },
+        {
+          "monster_id": "mountain_tiger",
+          "tile": [
+            28,
+            56
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            15,
+            49
+          ]
+        },
+        {
+          "monster_id": "skeleton",
+          "tile": [
+            54,
+            41
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            62,
+            41
+          ]
+        },
+        {
+          "monster_id": "skeleton",
+          "tile": [
+            55,
+            48
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            66,
+            48
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            58,
+            58
+          ]
+        },
+        {
+          "monster_id": "skeleton",
+          "tile": [
+            69,
+            55
+          ]
+        },
+        {
+          "monster_id": "mountain_tiger",
+          "tile": [
+            71,
+            38
+          ]
+        },
+        {
+          "monster_id": "ember_wraith",
+          "tile": [
+            79,
+            46
+          ]
+        },
+        {
+          "monster_id": "ember_wraith",
+          "tile": [
+            86,
+            44
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            82,
+            52
+          ]
+        },
+        {
+          "monster_id": "ember_wraith",
+          "tile": [
+            91,
+            46
+          ]
+        },
+        {
+          "monster_id": "ember_wraith",
+          "tile": [
+            88,
+            55
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            92,
+            53
+          ]
         }
       ],
       "boss_spawn": null
     },
     {
       "id": "field",
-      "name": "태백 산길 숲",
+      "name": "고대 태백 협곡",
       "type": "field",
       "txt_path": "data/maps/field.txt",
       "safe_zone": false,
@@ -125,16 +500,34 @@
           "name": "태백 산길 숲",
           "type": "field",
           "safe_zone": false,
-          "ambient_tint": [235, 240, 235],
-          "bounds": [0, 8, 32, 16]
+          "ambient_tint": [
+            235,
+            240,
+            235
+          ],
+          "bounds": [
+            0,
+            8,
+            32,
+            16
+          ]
         },
         {
           "id": "field_north_dokkaebi",
           "name": "도깨비굴 앞 산마루",
           "type": "field",
           "safe_zone": false,
-          "ambient_tint": [238, 228, 234],
-          "bounds": [0, 0, 32, 8]
+          "ambient_tint": [
+            238,
+            228,
+            234
+          ],
+          "bounds": [
+            0,
+            0,
+            32,
+            8
+          ]
         }
       ],
       "warps": [
@@ -145,10 +538,10 @@
           ],
           "target_map": "town",
           "target_tile": [
-            32,
-            11
+            10,
+            54
           ],
-          "label": "청운골로"
+          "label": "청운 남쪽 계곡으로"
         },
         {
           "tile": [
@@ -157,10 +550,10 @@
           ],
           "target_map": "town",
           "target_tile": [
-            32,
-            12
+            11,
+            54
           ],
-          "label": "청운골로"
+          "label": "청운 남쪽 계곡으로"
         },
         {
           "tile": [
@@ -316,24 +709,24 @@
             11,
             16
           ],
-          "target_map": "field",
+          "target_map": "town",
           "target_tile": [
-            15,
-            3
+            82,
+            6
           ],
-          "label": "태백산길로"
+          "label": "태백 산길 대숲으로"
         },
         {
           "tile": [
             12,
             16
           ],
-          "target_map": "field",
+          "target_map": "town",
           "target_tile": [
-            16,
-            3
+            83,
+            6
           ],
-          "label": "태백산길로"
+          "label": "태백 산길 대숲으로"
         }
       ],
       "monster_spawns": [],
@@ -362,24 +755,24 @@
             1,
             8
           ],
-          "target_map": "field",
+          "target_map": "town",
           "target_tile": [
-            28,
-            11
+            87,
+            51
           ],
-          "label": "태백산길로"
+          "label": "화귀 화산 분지로"
         },
         {
           "tile": [
             1,
             9
           ],
-          "target_map": "field",
+          "target_map": "town",
           "target_tile": [
-            28,
-            12
+            87,
+            51
           ],
-          "label": "태백산길로"
+          "label": "화귀 화산 분지로"
         }
       ],
       "monster_spawns": [
@@ -433,6 +826,88 @@
           ]
         }
       ],
+      "boss_spawn": null
+    },
+    {
+      "id": "interior_inn",
+      "name": "월향의 산중 주막 내부",
+      "type": "town",
+      "txt_path": "data/maps/interior_inn.txt",
+      "safe_zone": true,
+      "ambient_tint": [
+        255,
+        242,
+        218
+      ],
+      "regions": [],
+      "warps": [
+        {
+          "tile": [
+            7,
+            10
+          ],
+          "target_map": "town",
+          "target_tile": [
+            20,
+            19
+          ],
+          "label": "청운골 마을로"
+        },
+        {
+          "tile": [
+            8,
+            10
+          ],
+          "target_map": "town",
+          "target_tile": [
+            20,
+            19
+          ],
+          "label": "청운골 마을로"
+        }
+      ],
+      "monster_spawns": [],
+      "boss_spawn": null
+    },
+    {
+      "id": "interior_elder",
+      "name": "청운골 이장 집 사랑방",
+      "type": "town",
+      "txt_path": "data/maps/interior_elder.txt",
+      "safe_zone": true,
+      "ambient_tint": [
+        252,
+        246,
+        228
+      ],
+      "regions": [],
+      "warps": [
+        {
+          "tile": [
+            7,
+            10
+          ],
+          "target_map": "town",
+          "target_tile": [
+            14,
+            5
+          ],
+          "label": "청운골 마을로"
+        },
+        {
+          "tile": [
+            8,
+            10
+          ],
+          "target_map": "town",
+          "target_tile": [
+            14,
+            5
+          ],
+          "label": "청운골 마을로"
+        }
+      ],
+      "monster_spawns": [],
       "boss_spawn": null
     }
   ]
