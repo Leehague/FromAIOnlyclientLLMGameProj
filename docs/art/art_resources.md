@@ -1,7 +1,7 @@
 # 아트 리소스 명세서 (Art Resource Specification)
 
 본 문서는 게임에 필요한 모든 2D 아트 리소스의 **고유 번호(Art ID)**, **저장 경로**, **픽셀 규격**, **스프라이트 프레임 구조**, **아트 컨셉**을 정의한다.  
-게임 엔진(`ResourceManager`)은 본 문서를 바탕으로 생성된 번호-경로 전용 매핑 파일 [`data/art_mapping.txt`](../data/art_mapping.txt)만 읽어 모든 텍스처를 메모리에 로드한다.
+게임 엔진(`ResourceManager`)은 본 문서를 바탕으로 생성된 번호-경로 전용 매핑 파일 [`data/art_mapping.txt`](../../data/art_mapping.txt)만 읽어 모든 텍스처를 메모리에 로드한다.
 
 ---
 

@@ -4,7 +4,7 @@ Shared by BOTH the Desktop GUI (tools/designer_ui.py) and CLI (tools/designer_to
 
 Features:
 1. Map creation, editing, flood-fill, resize, validation (data/maps/*.txt + data/maps.json)
-2. Art resource upload, art_mapping.txt registration, docs/art_resources.md sync, verification
+2. Art resource upload, art_mapping.txt registration, docs/art/art_resources.md sync, verification
 3. Art resource requirement tracking (data/art_requests.json) for future LLM image generation
 4. Game design JSON document viewer, search (single & global), structured editing, validation
 """
@@ -55,6 +55,20 @@ SKILL_COST_TYPES: Tuple[str, ...] = ("mp", "energy", "hp", "none")
 SKILL_SCHOOLS: Tuple[str, ...] = ("martial", "dosul")
 SKILL_KINDS: Tuple[str, ...] = ("active", "passive", "gyeonggong")
 PASSIVE_TRIGGERS: Tuple[str, ...] = ("none", "always", "on_hit", "on_crit", "on_kill", "on_damaged", "on_low_hp")
+
+# Role-based documentation directories under docs/
+# Each role (designer / art / code) is strictly scoped to its own docs/<role>/ folder.
+DOC_ROLE_DIRS: Dict[str, str] = {
+    "designer": "designer",
+    "art":      "art",
+    "code":     "code",
+}
+DOC_ROLE_ALIASES: Dict[str, str] = {
+    "designer": "designer",
+    "art":      "art",
+    "code":     "code",
+    "coder":    "code",
+}
 
 SKILL_TARGETS: Tuple[str, ...] = (
     "self",
@@ -236,7 +250,7 @@ class DesignerCore:
         self.art_requests_path = self.data_dir / "art_requests.json"
         self.ui_layout_path = self.data_dir / "ui_layout.json"
         self.skills_path = self.data_dir / "skills.json"
-        self.art_doc_path = self.docs_dir / "art_resources.md"
+        self.art_doc_path = self.docs_dir / "art" / "art_resources.md"
 
     # ------------------------------------------------------------------
     # Low-level JSON I/O
@@ -646,15 +660,19 @@ class DesignerCore:
             return
         with open(self.art_doc_path, "r", encoding="utf-8") as f:
             content = f.read()
-        marker = f"| `{art_id}` |"
-        if marker in content:
+        row = f"| `{art_id}` | `{rel_path}` | {size_str} | {concept or '기획자 툴을 통해 업로드된 에셋'} |"
+        pattern = re.compile(rf"^\|\s*`{art_id}`\s*\|.*$", re.MULTILINE)
+        if pattern.search(content):
+            if concept:
+                content = pattern.sub(lambda _m: row, content, count=1)
+                with open(self.art_doc_path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(content)
             return
         section_header = "\n### 3.8 툴로 추가 업로드된 아트 리소스\n| Art ID | 경로 | 규격 | 아트 컨셉 |\n| :---: | :--- | :---: | :--- |\n"
-        row = f"| `{art_id}` | `{rel_path}` | {size_str} | {concept or '기획자 툴을 통해 업로드된 에셋'} |\n"
         if "### 3.8 툴로 추가 업로드된 아트 리소스" not in content:
-            content = content.rstrip() + "\n" + section_header + row
+            content = content.rstrip() + "\n" + section_header + row + "\n"
         else:
-            content = content.rstrip() + "\n" + row
+            content = content.rstrip() + "\n" + row + "\n"
         with open(self.art_doc_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(content)
 
@@ -1918,3 +1936,210 @@ class DesignerCore:
                 issues.append(f"[skills.json] default_gyeonggong '{dgy}' must have kind 'gyeonggong'")
 
         return {"ok": len(issues) == 0, "issues": issues}
+
+    # ==================================================================
+    # 8. ROLE-SCOPED MARKDOWN DOCS EDITOR (docs/designer, docs/art, docs/code)
+    # ==================================================================
+    @staticmethod
+    def normalize_doc_role(role: str) -> str:
+        key = str(role or "").strip().lower()
+        if key not in DOC_ROLE_ALIASES:
+            raise ValueError(f"Unknown docs role '{role}'. Valid roles: designer, art, code (alias: coder)")
+        return DOC_ROLE_ALIASES[key]
+
+    def _resolve_role_doc_path(self, role: str, filename: str) -> Tuple[str, Path]:
+        norm_role = self.normalize_doc_role(role)
+        fname = str(filename or "").strip()
+        if not fname:
+            raise ValueError("Document filename is required (e.g. 'game_design.md')")
+        if "/" in fname or "\\" in fname or ".." in fname or Path(fname).is_absolute():
+            raise PermissionError(
+                f"Access denied: '{filename}' must be a plain .md filename inside docs/{norm_role}/ "
+                "(cross-role or parent directory paths are forbidden)."
+            )
+        if not fname.lower().endswith(".md"):
+            fname += ".md"
+        role_dir = (self.docs_dir / DOC_ROLE_DIRS[norm_role]).resolve()
+        role_dir.mkdir(parents=True, exist_ok=True)
+        target = (role_dir / fname).resolve()
+        if target.parent != role_dir:
+            raise PermissionError(f"Access denied: target escapes docs/{norm_role}/")
+        return norm_role, target
+
+    def list_role_docs(self, role: str = "all") -> List[Dict[str, Any]]:
+        roles = list(DOC_ROLE_DIRS.keys()) if str(role).strip().lower() == "all" else [self.normalize_doc_role(role)]
+        out: List[Dict[str, Any]] = []
+        for r in roles:
+            rdir = self.docs_dir / DOC_ROLE_DIRS[r]
+            if not rdir.exists():
+                continue
+            for p in sorted(rdir.glob("*.md")):
+                text = p.read_text(encoding="utf-8")
+                lines = text.splitlines()
+                title = next((ln.lstrip("#").strip() for ln in lines if ln.strip().startswith("#")), p.stem)
+                out.append({
+                    "role": r,
+                    "file": p.name,
+                    "path": p.relative_to(self.root).as_posix(),
+                    "title": title,
+                    "lines": len(lines),
+                    "bytes": len(text.encode("utf-8")),
+                })
+        return out
+
+    def read_role_doc(
+        self,
+        role: str,
+        filename: str,
+        start_line: Optional[int] = None,
+        end_line: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        norm_role, target = self._resolve_role_doc_path(role, filename)
+        if not target.exists():
+            raise FileNotFoundError(f"Document not found in docs/{norm_role}/: {target.name}")
+        text = target.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        total = len(lines)
+        s = max(1, int(start_line)) if start_line is not None else 1
+        e = min(total, int(end_line)) if end_line is not None else total
+        sliced = "\n".join(lines[s - 1 : e]) if total > 0 and s <= e else ""
+        return {
+            "role": norm_role,
+            "file": target.name,
+            "path": target.relative_to(self.root).as_posix(),
+            "start_line": s,
+            "end_line": e,
+            "total_lines": total,
+            "content": sliced,
+        }
+
+    def write_role_doc(self, role: str, filename: str, content: str, create: bool = False) -> Dict[str, Any]:
+        norm_role, target = self._resolve_role_doc_path(role, filename)
+        existed = target.exists()
+        if not existed and not create:
+            raise FileNotFoundError(
+                f"Document not found in docs/{norm_role}/: {target.name}. Pass --create to create a new file."
+            )
+        normalized = content.replace("\r\n", "\n")
+        if normalized and not normalized.endswith("\n"):
+            normalized += "\n"
+        target.write_text(normalized, encoding="utf-8", newline="\n")
+        return {
+            "role": norm_role,
+            "file": target.name,
+            "path": target.relative_to(self.root).as_posix(),
+            "lines": len(normalized.splitlines()),
+            "bytes": len(normalized.encode("utf-8")),
+            "created": not existed,
+        }
+
+    def replace_in_role_doc(
+        self,
+        role: str,
+        filename: str,
+        target_text: str,
+        replacement: str,
+        replace_all: bool = False,
+    ) -> Dict[str, Any]:
+        norm_role, target = self._resolve_role_doc_path(role, filename)
+        if not target.exists():
+            raise FileNotFoundError(f"Document not found in docs/{norm_role}/: {target.name}")
+        if not target_text:
+            raise ValueError("target text must not be empty")
+        text = target.read_text(encoding="utf-8").replace("\r\n", "\n")
+        needle = target_text.replace("\r\n", "\n")
+        repl = replacement.replace("\r\n", "\n")
+        count = text.count(needle)
+        if count == 0:
+            raise ValueError(f"Target text not found in docs/{norm_role}/{target.name}")
+        replaced = count if replace_all else 1
+        new_text = text.replace(needle, repl) if replace_all else text.replace(needle, repl, 1)
+        if new_text and not new_text.endswith("\n"):
+            new_text += "\n"
+        target.write_text(new_text, encoding="utf-8", newline="\n")
+        return {
+            "role": norm_role,
+            "file": target.name,
+            "path": target.relative_to(self.root).as_posix(),
+            "occurrences_found": count,
+            "occurrences_replaced": replaced,
+            "lines": len(new_text.splitlines()),
+        }
+
+    def set_role_doc_section(self, role: str, filename: str, heading: str, body: str) -> Dict[str, Any]:
+        norm_role, target = self._resolve_role_doc_path(role, filename)
+        if not target.exists():
+            raise FileNotFoundError(f"Document not found in docs/{norm_role}/: {target.name}")
+        h_raw = heading.strip()
+        if not h_raw:
+            raise ValueError("heading must not be empty")
+        m_req = re.match(r"^(#{1,6})\s+(.+)$", h_raw)
+        req_level = len(m_req.group(1)) if m_req else None
+        req_title = m_req.group(2).strip() if m_req else h_raw
+
+        lines = target.read_text(encoding="utf-8").replace("\r\n", "\n").splitlines()
+        found_idx = -1
+        found_level = 0
+        for idx, ln in enumerate(lines):
+            mh = re.match(r"^(#{1,6})\s+(.+)$", ln.strip())
+            if not mh:
+                continue
+            lvl = len(mh.group(1))
+            ttl = mh.group(2).strip()
+            if ttl == req_title and (req_level is None or lvl == req_level):
+                found_idx = idx
+                found_level = lvl
+                break
+
+        body_lines = body.replace("\r\n", "\n").rstrip("\n").splitlines()
+        if found_idx >= 0:
+            end_idx = len(lines)
+            for j in range(found_idx + 1, len(lines)):
+                mh = re.match(r"^(#{1,6})\s+(.+)$", lines[j].strip())
+                if mh and len(mh.group(1)) <= found_level:
+                    end_idx = j
+                    break
+            new_lines = lines[: found_idx + 1] + body_lines + ([""] if end_idx < len(lines) else []) + lines[end_idx:]
+            action = "updated"
+        else:
+            hdr_line = h_raw if m_req else f"## {req_title}"
+            new_lines = lines + ([""] if lines and lines[-1].strip() else []) + [hdr_line] + body_lines
+            action = "appended"
+
+        new_text = "\n".join(new_lines).rstrip("\n") + "\n"
+        target.write_text(new_text, encoding="utf-8", newline="\n")
+        return {
+            "role": norm_role,
+            "file": target.name,
+            "path": target.relative_to(self.root).as_posix(),
+            "heading": req_title,
+            "action": action,
+            "lines": len(new_text.splitlines()),
+        }
+
+    def append_to_role_doc(self, role: str, filename: str, content: str) -> Dict[str, Any]:
+        norm_role, target = self._resolve_role_doc_path(role, filename)
+        if not target.exists():
+            raise FileNotFoundError(f"Document not found in docs/{norm_role}/: {target.name}")
+        existing = target.read_text(encoding="utf-8").replace("\r\n", "\n")
+        addition = content.replace("\r\n", "\n")
+        if existing and not existing.endswith("\n"):
+            existing += "\n"
+        new_text = existing + addition
+        if new_text and not new_text.endswith("\n"):
+            new_text += "\n"
+        target.write_text(new_text, encoding="utf-8", newline="\n")
+        return {
+            "role": norm_role,
+            "file": target.name,
+            "path": target.relative_to(self.root).as_posix(),
+            "lines": len(new_text.splitlines()),
+        }
+
+    def delete_role_doc(self, role: str, filename: str) -> Dict[str, Any]:
+        norm_role, target = self._resolve_role_doc_path(role, filename)
+        if not target.exists():
+            raise FileNotFoundError(f"Document not found in docs/{norm_role}/: {target.name}")
+        rel = target.relative_to(self.root).as_posix()
+        target.unlink()
+        return {"role": norm_role, "file": target.name, "deleted": rel}

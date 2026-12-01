@@ -1,6 +1,6 @@
 """
 Art Resource Generator for Chronicle of the Ashen Crown
-Reads data/art_mapping.txt and produces all 39 PNG assets specified in docs/art_resources.md
+Reads data/art_mapping.txt and produces PNG assets specified in docs/art/art_resources.md
 with cohesive dark-fantasy 2D pixel art and exact sprite-sheet alignment.
 """
 import math

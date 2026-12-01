@@ -7,7 +7,7 @@
 
 ## 1. 매니저 생명주기 및 순서 계약 (Lifecycle & Ordering Contracts)
 
-전역 진입점은 단일 싱글톤 `GameManager`([src/core/GameManager.h](../src/core/GameManager.h)) 하나뿐이며, 11개 기능 모듈이 모두 `IManager`([src/core/IManager.h](../src/core/IManager.h))를 구현해 `m_managers` 벡터에 소유·등록됩니다.
+전역 진입점은 단일 싱글톤 `GameManager`([src/core/GameManager.h](../../src/core/GameManager.h)) 하나뿐이며, 11개 기능 모듈이 모두 `IManager`([src/core/IManager.h](../../src/core/IManager.h))를 구현해 `m_managers` 벡터에 소유·등록됩니다.
 
 ### 1.1 `Init()` / `Shutdown()` 고정 순서
 `GameManager::GameManager()`의 `m_managers` 등록 순서를 그대로 사용하며, 종료 시 정확히 역순으로 해제합니다.
@@ -63,10 +63,11 @@ Shutdown (11 → 1):
 | `data/items.json` | `Types.h`(`ItemSpec`, `ItemVisualSpec`), `DataManager::LoadItems`, `ResourceManager`(방어구 팔레트 스왑 셰이더), `EconomyManager`, `EntityManager::RenderPlayer`(8방향 무기 손 소켓·오라)·`RecalculatePlayerStats`, `CombatManager`(무기별 검기 색상), `UIManager::RenderShopPanel`/`RenderInventoryPanel` | `designer_core.py`(`DESIGN_DOCS["items"]`, `validate_all` — `visual.weapon_art_id` 검증 포함) |
 | `data/quests.json` | `Types.h`(`QuestSpec`), `DataManager::LoadQuests`, `QuestManager`, `EntityManager`(NPC 마커·채집), `UIManager`(트래커·일지·대화) | `designer_core.py`(`validate_all` — `kill`/`talk`/`gather`/`deliver` 교차 검증) |
 | `data/npcs.json` | `Types.h`(`NpcSpec`), `DataManager::LoadNpcs`, `EntityManager::RenderNpc`, `UIManager::InteractWithNpc`/`RenderNpcServicePanel` | `designer_core.py`(`validate_all` — 역할·상점 아이템·좌표 통행성 검증) |
-| `data/tiles.json` + `data/maps/*.txt` + `data/maps.json` | `DataManager`(`MapRegionSpec`, `WarpSpec::interactOnly`), `MapManager`(프러스텀 컬링·`16×16` 청크 캐시·Bounded Local A\*·심리스 `regions[]`·베이크 미니맵·근접 워프 이름표/출입 프롬프트), `EntityManager`(`TryInteractWarp`), `UIManager::RenderMinimap` | `designer_core.py`(`map` 편집·최대 `512×512`·`validate_maps` 구역/워프 통행성 및 `interact_only` 검증), `docs/tile_design.md` |
+| `data/tiles.json` + `data/maps/*.txt` + `data/maps.json` | `DataManager`(`MapRegionSpec`, `WarpSpec::interactOnly`), `MapManager`(프러스텀 컬링·`16×16` 청크 캐시·Bounded Local A\*·심리스 `regions[]`·베이크 미니맵·근접 워프 이름표/출입 프롬프트), `EntityManager`(`TryInteractWarp`), `UIManager::RenderMinimap` | `designer_core.py`(`map` 편집·최대 `512×512`·`validate_maps` 구역/워프 통행성 및 `interact_only` 검증), `docs/designer/tile_design.md` |
 | `data/strings.json` | `DataManager::GetText`/`FormatText`, `ResourceManager::LoadUIFont`(자동 글리프 수집), 전체 매니저/UI | `designer_core.py`(`DESIGN_DOCS["strings"]`) |
 | `data/ui_layout.json` | `Types.h`(`UILayoutSpec`), `DataManager::LoadUILayout`, `UIManager`(로비·HUD·팝업 위젯 좌표/색상) | `designer_core.py`(`lobby`/`ui-hud` 편집·`validate_ui_layout`) |
-| `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art_resources.md` |
+| `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art/art_resources.md` |
+| `docs/{code,designer,art}/*.md` | 역할별 설계 문서 (`code`: 개발자, `designer`: 기획자, `art`: 아트 생산자) | `designer_core.py`(`DOC_ROLE_DIRS`, `*_role_doc*`), `designer_tool.py`(`docs --role <role>`) |
 | `data/player.json` / `monsters.json` / `bosses.json` | `DataManager`, `EntityManager`, `CombatManager` | `designer_core.py`(`validate_all`) |
 | `data/keybindings.json` | `InputManager`(26개 액션 매핑 + `saves/keybindings.json`), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
 

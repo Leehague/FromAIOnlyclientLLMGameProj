@@ -32,7 +32,7 @@ python tools/designer_tool.py validate --json
 ### 1.2 핵심 아키텍처: 싱글톤 통합 Manager + 추상 `IManager`
 이 프로젝트는 **Singleton + Facade 패턴**을 결합한 단일 진입점 구조를 채택합니다.  
 [src/main.cpp](src/main.cpp)는 오직 `GameManager::Get().Run()`만 호출하며, 모든 기능 모듈은 공통 추상 인터페이스 [IManager](src/core/IManager.h)를 구현해 [GameManager](src/core/GameManager.h) 내부에서 일관된 생명주기(`Init → Update → Render → Shutdown`)로 제어됩니다.  
-상세 순서 계약·데이터-코드-툴 영향 매트릭스·기능 확장 절차는 [코드 아키텍처 가이드](docs/architecture.md)를 참조하세요.
+상세 순서 계약·데이터-코드-툴 영향 매트릭스·기능 확장 절차는 [코드 아키텍처 가이드](docs/code/architecture.md)를 참조하세요.
 
 ```mermaid
 flowchart TD
@@ -77,14 +77,17 @@ flowchart TD
    * [InputManager](src/managers/InputManager.cpp): [data/keybindings.json](data/keybindings.json)의 26개 키 매핑(구르기 `Shift`, 경공 `F` 포함)을 로비/인플레이 설정창(`O`)에서 실시간 재지정(충돌 키 자동 스왑)하여 `saves/keybindings.json`에 영구 저장합니다.
    * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(326개 문자열, 16종 무공·도술·경공[초식 10+심법 5+경공 1], 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 의뢰, 6종 맵)·56개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·**무술/도술 계열 및 상시/조건 패시브 심법**·**구르기(뇌려타곤 8방향 애니메이션) & 전용 경공 스킬 시스템**·**장비 외형 연출(방어구 팔레트 스왑 셰이더·8방향 무기 소켓·검기 색상)**·4대 기본/추가 스탯·비전투 마을 의뢰(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)·오픈월드 시스템(프러스텀/청크/미니맵/심리스 구역/AOI)·**워프 근접 이름표 및 `interact_only` vs 자동 진입 분리**·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
 5. **데이터 드리븐 UI 레이아웃 (`data/ui_layout.json`) & 기획자용 통합 툴 (UI + CLI)**
-   * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/designer_tool_cli.md](docs/designer_tool_cli.md)를 참조합니다.
+   * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·**역할별 권한 분리 Markdown 문서 편집(`docs --role designer|art|code`)**·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 참조합니다.
 
 ### 1.4 프로젝트 디렉토리 구조
 ```text
 ├── AGENTS.md                 # Antigravity 상시 프로젝트 컨텍스트 및 모드 규칙 ([에이전트]/[기획자]/[아트]/[조언])
 ├── CMakeLists.txt / build.ps1 # CMake 빌드 설정 및 Windows 자동 빌드 스크립트
 ├── launch_designer_tool.ps1  # 기획자용 통합 툴(UI/CLI) 원클릭 실행 스크립트
-├── docs/                     # 설계 문서 (architecture.md, game_design.md, tile_design.md, art_resources.md, designer_tool_cli.md)
+├── docs/
+│   ├── code/                 # 개발자 문서 (architecture.md, designer_tool_cli.md)
+│   ├── designer/             # 기획자 문서 (game_design.md, tile_design.md)
+│   └── art/                  # 아트 문서 (art_resources.md)
 ├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(6종)
 ├── assets/                   # PNG 아트 리소스 56종 (tiles, characters, monsters, boss, npcs, items, effects)
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)
@@ -98,7 +101,7 @@ flowchart TD
 
 ## 2. 기획
 
-상세 명세는 [종합 게임 기획 문서](docs/game_design.md) 및 [타일·맵 설계 문서](docs/tile_design.md)에 정리되어 있습니다.
+상세 명세는 [종합 게임 기획 문서](docs/designer/game_design.md) 및 [타일·맵 설계 문서](docs/designer/tile_design.md)에 정리되어 있습니다.
 
 ### 2.1 세계관 및 코어 게임 루프
 조선시대 깊은 태백산 속 가상 마을 **청운골**을 배경으로, 산중 검객 **이도**가 **청운골 마을(비전투 순례·약초 채집·뒷산 입문 의뢰·대장간/주막/도술 정비) → 태백 산길 숲(산짐승·도깨비 전투·성장) → 도깨비굴 알현실(대도깨비 왕 쇠뿔) & 화귀 용암동굴** 루프를 탐험하는 솔로 액션 RPG입니다.
@@ -133,7 +136,7 @@ flowchart TD
 
 ## 3. 아트
 
-전체 리소스 목록·프레임 규격·아트 컨셉은 [아트 리소스 명세서](docs/art_resources.md)에 정의되어 있습니다.
+전체 리소스 목록·프레임 규격·아트 컨셉은 [아트 리소스 명세서](docs/art/art_resources.md)에 정의되어 있습니다.
 
 ### 3.1 아트 컨셉 및 리소스 매핑 체계
 * **비주얼 스타일**: 조선시대 산중 판타지 2D 픽셀아트 (한옥·기와·소나무·약초 꽃밭·장승 관문, 갓·도포·환도의 조선 검객, 산짐승·도깨비·대도깨비 왕 쇠뿔, 신비의 연못, 상평통보 화폐 아이콘).
@@ -151,5 +154,5 @@ flowchart TD
 | `601 ~ 604` | 전투 이펙트 & UI (참격·회오리·화염구·**상평통보**) | 4 | `128×32` (4프레임) / `32×32` | `assets/effects/` |
 
 ### 3.3 아트 에셋 생성 · 업로드 · `[아트 모드]` 전담 워크플로우
-* **일괄 생성 및 업로드**: [tools/generate_art.py](tools/generate_art.py) 및 기획자 툴(`art upload`)로 PNG 리소스 등록과 `data/art_mapping.txt`·`docs/art_resources.md` 자동 동기화를 지원합니다.
+* **일괄 생성 및 업로드**: [tools/generate_art.py](tools/generate_art.py) 및 기획자 툴(`art upload` + `docs --role art`)로 PNG 리소스 등록과 `data/art_mapping.txt`·`docs/art/art_resources.md` 자동 동기화를 지원합니다.
 * **`[아트 모드]` 전담 작업**: [AGENTS.md](AGENTS.md)에 정의된 `[아트 모드]`로 전환하면 [data/art_requests.json](data/art_requests.json)의 요구사항을 기반으로 코드/기획을 건드리지 않고 신규 PNG 에셋 생성·기존 에셋 교체(`--overwrite`)·완료 처리(`--fulfill-request`)·검증만 안전하게 수행할 수 있습니다.

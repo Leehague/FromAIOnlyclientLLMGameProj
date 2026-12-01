@@ -65,7 +65,7 @@ python tools/designer_tool.py map validate --json
 | 기능 | UI 동작 | CLI 명령어 |
 | :--- | :--- | :--- |
 | 매핑된 아트 목록 & 규격 조회 | 좌측 갤러리 목록 + PNG 미리보기 + 카테고리 필터 | `art list [--category all\|tiles\|characters\|monsters\|boss\|npcs\|items\|effects] [--json]` |
-| 이미지 업로드 & 자동 등록 | 파일 선택 → PNG 변환/리사이즈 → `assets/<카테고리>/` 저장 → `data/art_mapping.txt` & `docs/art_resources.md` 자동 갱신 (+ 대기중 요구사항 완료 연결 가능) | `art upload --file <경로> --category <카테고리> [--id <art_id>] [--name <파일명>] [--resize WxH] [--concept <설명>] [--fulfill-request REQ-001] [--overwrite] [--json]` |
+| 이미지 업로드 & 자동 등록 | 파일 선택 → PNG 변환/리사이즈 → `assets/<카테고리>/` 저장 → `data/art_mapping.txt` & `docs/art/art_resources.md` 자동 갱신 (+ 대기중 요구사항 완료 연결 가능) | `art upload --file <경로> --category <카테고리> [--id <art_id>] [--name <파일명>] [--resize WxH] [--concept <설명>] [--fulfill-request REQ-001] [--overwrite] [--json]` |
 | 아트 매핑 제거 | — | `art remove --id <art_id> [--delete-file] [--json]` |
 | 아트 파일 누락 검증 | `무결성 검증` 버튼 | `art verify [--json]` |
 
@@ -95,7 +95,7 @@ python tools/designer_tool.py art verify --json
 ### LLM 자동화 워크플로우 (대기중 아트 일괄 생성 시)
 1. `python tools/designer_tool.py art-req list --status pending --json`으로 아직 생성되지 않은(`pending`) 아트 목록과 `prompt`, `category`, `size`, `suggested_art_id`, `target_path` 확인.
 2. 각 항목의 `prompt`와 `size`를 바탕으로 이미지 생성 모델 호출하여 이미지 생성.
-3. `python tools/designer_tool.py art upload --file <생성된이미지> --category <category> --id <suggested_art_id> --resize <size> --concept "<prompt>" --fulfill-request <request_id> --json` 실행 → `assets/` 저장, `data/art_mapping.txt` 등록, `docs/art_resources.md` 기록, `REQ-XXX`의 `fulfilled` 전환까지 한 번에 완료.
+3. `python tools/designer_tool.py art upload --file <생성된이미지> --category <category> --id <suggested_art_id> --resize <size> --concept "<prompt>" --fulfill-request <request_id> --json` 실행 → `assets/` 저장, `data/art_mapping.txt` 등록, `docs/art/art_resources.md` 기록, `REQ-XXX`의 `fulfilled` 전환까지 한 번에 완료.
 
 ---
 
@@ -211,4 +211,39 @@ python tools/designer_tool.py skill add-effect --id frost_nova_orb --parent 0.on
 python tools/designer_tool.py skill add-effect --id frost_nova_orb --parent 0.on_hit.0 --type stun --params-json '{"radius":52,"duration":1.5}' --json
 python tools/designer_tool.py skill show --id frost_nova_orb
 python tools/designer_tool.py skill validate --json
+```
+
+---
+
+## 8. 역할별 설계 문서 편집기 (`docs`)
+
+프로젝트 설계 문서는 3개 역할 디렉토리로 분리되며, `docs` 서브커맨드는 `--role` 인자에 따라 **해당 역할 디렉토리 내부의 `.md` 파일만** 편집하도록 권한을 강제합니다. (상위 경로 `..`나 타 역할 디렉토리 접근 시 즉시 차단)
+
+| 역할 (`--role`) | 대응 모드 | 허용 디렉토리 | 주요 문서 |
+| :--- | :--- | :--- | :--- |
+| `designer` | `[기획자 모드]` | `docs/designer/` | `game_design.md`, `tile_design.md` |
+| `art` | `[아트 모드]` | `docs/art/` | `art_resources.md` |
+| `code` (별칭 `coder`) | `[에이전트 모드]` | `docs/code/` | `architecture.md`, `designer_tool_cli.md` |
+
+### 구현된 기능 목록 (CLI)
+| 기능 | CLI 명령어 |
+| :--- | :--- |
+| 역할별 문서 목록 조회 | `docs list [--role all\|designer\|art\|code\|coder] [--json]` |
+| 문서 읽기 (전체 / 줄 범위) | `docs read --role <role> --file <name.md> [--start-line N] [--end-line M] [--json]` |
+| 문서 전체 덮어쓰기 / 신규 생성 | `docs write --role <role> --file <name.md> (--content "<텍스트>" \| --content-file <파일>) [--create] [--json]` |
+| 문서 내 특정 문자열 치환 | `docs replace --role <role> --file <name.md> (--target "<원본>" \| --target-file <파일>) (--replacement "<교체>" \| --replacement-file <파일>) [--all] [--json]` |
+| 특정 마크다운 헤딩 섹션 교체/추가 | `docs set-section --role <role> --file <name.md> --heading "<## 제목>" (--content "<본문>" \| --content-file <파일>) [--json]` |
+| 문서 끝 내용 추가 | `docs append --role <role> --file <name.md> (--content "<내용>" \| --content-file <파일>) [--json]` |
+| 문서 삭제 | `docs delete --role <role> --file <name.md> [--json]` |
+
+### CLI 예시
+```powershell
+# 전체 역할별 문서 목록 확인
+python tools/designer_tool.py docs list --json
+
+# [기획자 모드] docs/designer/tile_design.md 섹션 갱신
+python tools/designer_tool.py docs set-section --role designer --file tile_design.md --heading "## 3.2 맵별 배치 설계" --content-file C:\tmp\section.md --json
+
+# [아트 모드] docs/art/art_resources.md 전체 재작성
+python tools/designer_tool.py docs write --role art --file art_resources.md --content-file C:\tmp\art_resources_joseon.md --json
 ```

@@ -7,6 +7,7 @@ Usage:
   python tools/designer_tool.py art <subcommand> ...        # Art upload & verification
   python tools/designer_tool.py art-req <subcommand> ...    # Art requirement queue (for LLM)
   python tools/designer_tool.py doc <subcommand> ...        # Design JSON viewer, search & editor
+  python tools/designer_tool.py docs <subcommand> ...       # Role-scoped Markdown docs editor (designer/art/code)
   python tools/designer_tool.py validate [--json]           # Full cross-reference validation
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ if str(THIS_DIR) not in sys.path:
 from designer_core import (
     ART_CATEGORIES,
     DESIGN_DOCS,
+    DOC_ROLE_ALIASES,
     PASSIVE_TRIGGERS,
     SKILL_COST_TYPES,
     SKILL_EFFECT_CATALOG,
@@ -141,7 +143,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", type=int, default=None, dest="art_id")
     p.add_argument("--name", default=None, dest="target_name")
     p.add_argument("--resize", default=None, help="Optional WxH resize (nearest-neighbor), e.g. 32x32")
-    p.add_argument("--concept", default="", help="Art concept note to append to docs/art_resources.md")
+    p.add_argument("--concept", default="", help="Art concept note to sync into docs/art/art_resources.md")
     p.add_argument("--fulfill-request", default=None, help="Optional REQ-XXX ID to mark fulfilled")
     p.add_argument("--overwrite", action="store_true", help="Allow replacing an existing Art ID")
     p.add_argument("--json", action="store_true", dest="as_json")
@@ -397,6 +399,60 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", dest="as_json")
 
     p = sk_sub.add_parser("validate", help="Validate data/skills.json effect types, art IDs, costs, and slot bounds")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    # --- 8. ROLE-SCOPED MARKDOWN DOCS EDITOR (docs/designer, docs/art, docs/code) ---
+    role_choices = list(DOC_ROLE_ALIASES.keys())
+    p_docs = sub.add_parser("docs", help="Read and edit role-scoped Markdown docs under docs/{designer,art,code}/")
+    docs_sub = p_docs.add_subparsers(dest="subcmd", required=True)
+
+    p = docs_sub.add_parser("list", help="List Markdown docs for one role or all roles")
+    p.add_argument("--role", default="all", choices=["all"] + role_choices)
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = docs_sub.add_parser("read", help="Read a Markdown doc inside a role's directory")
+    p.add_argument("--role", required=True, choices=role_choices)
+    p.add_argument("--file", required=True, dest="doc_file")
+    p.add_argument("--start-line", type=int, default=None, dest="start_line")
+    p.add_argument("--end-line", type=int, default=None, dest="end_line")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = docs_sub.add_parser("write", help="Overwrite (or create with --create) a Markdown doc inside a role's directory")
+    p.add_argument("--role", required=True, choices=role_choices)
+    p.add_argument("--file", required=True, dest="doc_file")
+    p.add_argument("--content", default=None)
+    p.add_argument("--content-file", default=None, dest="content_file", help="Read UTF-8 Markdown content from file")
+    p.add_argument("--create", action="store_true", help="Allow creating a new .md file in docs/<role>/")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = docs_sub.add_parser("replace", help="Replace exact text inside a role's Markdown doc")
+    p.add_argument("--role", required=True, choices=role_choices)
+    p.add_argument("--file", required=True, dest="doc_file")
+    p.add_argument("--target", default=None)
+    p.add_argument("--target-file", default=None, dest="target_file")
+    p.add_argument("--replacement", default=None)
+    p.add_argument("--replacement-file", default=None, dest="replacement_file")
+    p.add_argument("--all", action="store_true", dest="replace_all", help="Replace all occurrences instead of first")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = docs_sub.add_parser("set-section", help="Replace (or append) a Markdown heading section in a role's doc")
+    p.add_argument("--role", required=True, choices=role_choices)
+    p.add_argument("--file", required=True, dest="doc_file")
+    p.add_argument("--heading", required=True, help="Exact heading text, e.g. '## 2. 세계관' or '2. 세계관'")
+    p.add_argument("--content", default=None)
+    p.add_argument("--content-file", default=None, dest="content_file")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = docs_sub.add_parser("append", help="Append Markdown lines/rows to a role's doc")
+    p.add_argument("--role", required=True, choices=role_choices)
+    p.add_argument("--file", required=True, dest="doc_file")
+    p.add_argument("--content", default=None)
+    p.add_argument("--content-file", default=None, dest="content_file")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = docs_sub.add_parser("delete", help="Delete a Markdown doc inside a role's directory")
+    p.add_argument("--role", required=True, choices=role_choices)
+    p.add_argument("--file", required=True, dest="doc_file")
     p.add_argument("--json", action="store_true", dest="as_json")
 
     return parser
@@ -737,6 +793,50 @@ def main(argv=None) -> int:
                 res = core.validate_skills()
                 _emit(res, as_json)
                 return 0 if res["ok"] else 1
+            return 0
+
+        # ---------- ROLE-SCOPED MARKDOWN DOCS ----------
+        if args.command == "docs":
+            sc = args.subcmd
+
+            def _load_text_arg(inline_val, file_path, label: str) -> str:
+                if file_path is not None:
+                    return Path(file_path).read_text(encoding="utf-8")
+                if inline_val is not None:
+                    return inline_val
+                raise ValueError(f"Provide either --{label} or --{label}-file")
+
+            if sc == "list":
+                data = core.list_role_docs(args.role)
+                _emit(data, as_json, lambda rows: (
+                    print("(문서 없음)") if not rows else [
+                        print(f"{r['role']:8s} | {r['file']:24s} | {r['lines']:4d} lines | {r['title']}")
+                        for r in rows
+                    ]
+                ))
+            elif sc == "read":
+                res = core.read_role_doc(args.role, args.doc_file, args.start_line, args.end_line)
+                _emit(res, as_json, lambda r: print(r["content"]))
+            elif sc == "write":
+                content = _load_text_arg(args.content, args.content_file, "content")
+                res = core.write_role_doc(args.role, args.doc_file, content, create=args.create)
+                _emit(res, as_json)
+            elif sc == "replace":
+                target_txt = _load_text_arg(args.target, args.target_file, "target")
+                repl_txt = _load_text_arg(args.replacement, args.replacement_file, "replacement")
+                res = core.replace_in_role_doc(args.role, args.doc_file, target_txt, repl_txt, replace_all=args.replace_all)
+                _emit(res, as_json)
+            elif sc == "set-section":
+                body = _load_text_arg(args.content, args.content_file, "content")
+                res = core.set_role_doc_section(args.role, args.doc_file, args.heading, body)
+                _emit(res, as_json)
+            elif sc == "append":
+                content = _load_text_arg(args.content, args.content_file, "content")
+                res = core.append_to_role_doc(args.role, args.doc_file, content)
+                _emit(res, as_json)
+            elif sc == "delete":
+                res = core.delete_role_doc(args.role, args.doc_file)
+                _emit(res, as_json)
             return 0
 
     except Exception as e:
