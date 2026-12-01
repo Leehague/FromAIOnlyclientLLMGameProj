@@ -63,8 +63,10 @@ flowchart TD
 2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션**
    * [Types.h](src/core/Types.h)의 `Direction8`(`0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE`)과 정규화 벡터($1/\sqrt{2}$)로 8방향 동일 속도를 구현했습니다.
    * [EntityManager](src/managers/EntityManager.cpp)의 `MoveEntityWithCollision()`은 X축과 Y축 충돌을 분리 검사해 벽면을 부드럽게 슬라이딩하며, Y좌표 기준 정렬(Y-Sorting)로 탑뷰 원근감을 유지합니다.
-3. **8방향 타일 기반 A\* 길찾기 (몬스터 & 보스 AI)**
-   * [MapManager::FindPath](src/managers/MapManager.cpp)에 정수 비용(직교 `10`, 대각선 `14`)과 **Octile 휴리스틱** 기반 8방향 A\*를 구현했습니다. 대각선 코너 끼임 방지, 대형 보스 여유 반경(Clearance) 탐색, `0.25초` 분산 재탐색(Repath Throttling)을 지원합니다.
+3. **오픈월드 대응 타일맵 엔진 · 경계 제한 8방향 A\* · 경량 `SpatialGrid` AOI**
+   * [MapManager](src/managers/MapManager.cpp): 카메라 프러스텀 컬링 + **`16×16` 타일 청크 `RenderTexture2D` 지연 캐싱(LRU 36청크 상한)** + `LoadMap()` 시 1회 베이크되는 **단일 드로우콜 로컬 윈도우 미니맵 텍스처** + **`data/maps.json`의 심리스 `regions[]` 구역 볼륨**(실시간 구역 배너·안전지대·`ambientTint` 부드러운 색감 보간)을 구현했습니다.
+   * `MapManager::FindPath`: 정수 비용(직교 `10`, 대각선 `14`)과 Octile 휴리스틱 기반 8방향 A\*에 **세대 스탬프(Generation-Stamped) 무할당 버퍼 재사용 + 로컬 탐색 경계(`±24` 타일) 및 노드 상한(`600`)**을 적용해 대형 맵에서도 `<0.1ms`로 동작합니다.
+   * [SpatialGrid](src/core/SpatialGrid.h) & [EntityManager](src/managers/EntityManager.cpp): `16×16` 타일(`512px`) 균일 격자 AOI로 **활성 버블(`768px`) 내 AI Wake / 원거리 Sleep**, 카메라 프러스텀 엔티티 컬링, `CombatManager`·`SkillManager`·NPC 상호작용 인접 섹터 공간 쿼리(`O(K)`)를 제공합니다.
 4. **전투 · 조합형 무술/도술 스킬 · 비전투/전투 퀘스트 · 6종 NPC 역할 · 저장 & 자동 검증**
    * [CombatManager](src/managers/CombatManager.cpp): 8방향 전방 부채꼴 검격, 무적 대시, 넉백, 아군/적군 투사체(`on_hit` 체이닝) 및 예고 장판(`on_explode` 체이닝), 보호막 피해 흡수, 기절(스턴) CC, 보스 2페이즈 패턴 처리.
    * [SkillManager](src/managers/SkillManager.cpp): **Data-Driven Composite + Atomic Effect Registry 패턴**으로 11종 공용 원자 효과(`damage_aoe`, `damage_target`, `stun`, `heal`, `shield`, `buff_stat`, `dash_impulse`, `spawn_projectile`, `spawn_zone`, `vfx`, `restore_resource`)를 조합해 [data/skills.json](data/skills.json)에서 재컴파일 없이 신규 무술/도술을 제작합니다. **`school`(`martial` 무술 / `dosul` 도술)**, **`kind`(`active` 능동 초식 / `passive` 심법)**, **패시브 발동 조건(`always` 상시 능력치 합산, `on_hit`/`on_crit`/`on_kill`/`on_damaged`/`on_low_hp` 조건부 자동 발동 + 내부 재사용 대기)**, **자원 코스트(내공·기력·생명력)** 및 **확장 장착 슬롯(기본 3개, 최대 10개, 기본 키 `1~0`)**을 지원하며, 비급서 UI(`K`)에서 좌·우 2단(무술|도술) 분리 및 4종 필터 탭(전체/무술/도술/심법)으로 관리합니다.
@@ -87,7 +89,7 @@ flowchart TD
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)
 └── src/
     ├── main.cpp              # 단일 진입점 (GameManager::Get().Run)
-    ├── core/                 # Types.h, IManager.h, GameManager.h/.cpp
+    ├── core/                 # Types.h, IManager.h, SpatialGrid.h, GameManager.h/.cpp
     └── managers/             # 11개 IManager 구현체 (Data, Resource, Input, Map, Economy, Quest, Entity, Combat, Skill, Save, UI)
 ```
 

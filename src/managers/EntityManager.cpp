@@ -412,6 +412,42 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
             }
         }
     }
+
+    // Configure & populate AOI SpatialGrids for the newly loaded map dimensions
+    float worldW = static_cast<float>(std::max(1, mapMgr.GetWidth() * mapMgr.GetTileSize()));
+    float worldH = static_cast<float>(std::max(1, mapMgr.GetHeight() * mapMgr.GetTileSize()));
+    m_monsterGrid.Configure(worldW, worldH, kSpatialCellPx);
+    m_npcGrid.Configure(worldW, worldH, kSpatialCellPx);
+    RebuildSpatialGrids();
+}
+
+void EntityManager::RebuildSpatialGrids() {
+    m_npcGrid.ClearEntries();
+    for (size_t i = 0; i < m_npcs.size(); ++i) {
+        m_npcGrid.Insert(i, m_npcs[i].pos);
+    }
+    m_monsterGrid.ClearEntries();
+    for (size_t i = 0; i < m_monsters.size(); ++i) {
+        if (m_monsters[i].alive) {
+            m_monsterGrid.Insert(i, m_monsters[i].pos);
+        }
+    }
+}
+
+void EntityManager::QueryMonstersInRadius(Vector2 center, float radius, std::vector<size_t>& outIndices) const {
+    m_monsterGrid.QueryCircle(center, radius, outIndices);
+}
+
+void EntityManager::QueryMonstersInRect(Rectangle rect, std::vector<size_t>& outIndices) const {
+    m_monsterGrid.QueryRect(rect, outIndices);
+}
+
+void EntityManager::QueryNpcsInRadius(Vector2 center, float radius, std::vector<size_t>& outIndices) const {
+    m_npcGrid.QueryCircle(center, radius, outIndices);
+}
+
+void EntityManager::QueryNpcsInRect(Rectangle rect, std::vector<size_t>& outIndices) const {
+    m_npcGrid.QueryRect(rect, outIndices);
 }
 
 void EntityManager::MoveEntityWithCollision(Vector2& pos, float radius, Vector2 delta) {
@@ -430,7 +466,10 @@ const NpcSpec* EntityManager::FindNearestInteractableNpc(float maxRange) const {
     const auto& data = GameManager::Get().Data();
     const NpcSpec* best = nullptr;
     float bestDistSq = maxRange * maxRange;
-    for (const auto& npc : m_npcs) {
+    m_npcGrid.QueryCircle(m_player.pos, maxRange + 32.0f, m_queryScratch);
+    for (size_t idx : m_queryScratch) {
+        if (idx >= m_npcs.size()) continue;
+        const auto& npc = m_npcs[idx];
         float dx = npc.pos.x - m_player.pos.x;
         float dy = npc.pos.y - m_player.pos.y;
         float d2 = dx * dx + dy * dy;
@@ -447,6 +486,7 @@ void EntityManager::Update(float dt) {
     UpdateNpcs(dt);
     UpdateMonsters(dt);
     UpdateBoss(dt);
+    RebuildSpatialGrids();
 }
 
 void EntityManager::UpdatePlayer(float dt) {
@@ -596,7 +636,10 @@ void EntityManager::UpdatePlayer(float dt) {
 
 void EntityManager::UpdateNpcs(float dt) {
     const auto& data = GameManager::Get().Data();
-    for (auto& npc : m_npcs) {
+    m_npcGrid.QueryCircle(m_player.pos, kActiveBubbleRadiusPx, m_queryScratch);
+    for (size_t idx : m_queryScratch) {
+        if (idx >= m_npcs.size()) continue;
+        auto& npc = m_npcs[idx];
         const NpcSpec* spec = data.GetNpcSpec(npc.specId);
         int frames = spec ? spec->frames : 4;
         npc.animTimer += dt * 3.5f;
@@ -610,6 +653,9 @@ void EntityManager::UpdateNpcs(float dt) {
 void EntityManager::UpdateMonsters(float dt) {
     const auto& data = GameManager::Get().Data();
     auto& combat = GameManager::Get().Combat();
+    const float activeRadiusSq = kActiveBubbleRadiusPx * kActiveBubbleRadiusPx;
+    m_lastActiveMonsterCount = 0;
+    m_lastSleepingMonsterCount = 0;
 
     for (auto& m : m_monsters) {
         const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
@@ -628,6 +674,17 @@ void EntityManager::UpdateMonsters(float dt) {
             }
             continue;
         }
+
+        // AOI Active Bubble: sleep faraway idle monsters to keep open-world CPU O(local)
+        float dxP = m_player.pos.x - m.pos.x;
+        float dyP = m_player.pos.y - m.pos.y;
+        float distSqP = dxP * dxP + dyP * dyP;
+        bool hasTransientState = (m.hitFlashTimer > 0.0f || m.status.IsStunned() || VecLen(m.knockbackVel) > 4.0f);
+        if (distSqP > activeRadiusSq && !hasTransientState) {
+            ++m_lastSleepingMonsterCount;
+            continue;
+        }
+        ++m_lastActiveMonsterCount;
 
         if (m.hitFlashTimer > 0.0f) m.hitFlashTimer -= dt;
         if (m.attackCooldownTimer > 0.0f) m.attackCooldownTimer -= dt;
@@ -1002,24 +1059,44 @@ void EntityManager::RenderBoss() const {
 }
 
 void EntityManager::Render() {
-    // Y-sorted render list for clean top-down overlapping depth
+    // Camera Frustum Culling via SpatialGrid + Y-sorted draw list
+    Rectangle vis = GameManager::Get().Map().GetVisibleWorldRect(64.0f);
+    auto inRect = [&](Vector2 p) {
+        return p.x >= vis.x && p.x <= vis.x + vis.width && p.y >= vis.y && p.y <= vis.y + vis.height;
+    };
+
     struct DrawItem {
         float y;
         int kind; // 0=player, 1=npc, 2=monster, 3=boss
         size_t idx;
     };
     std::vector<DrawItem> list;
+    list.reserve(32);
     list.push_back({m_player.pos.y, 0, 0});
-    for (size_t i = 0; i < m_npcs.size(); ++i) list.push_back({m_npcs[i].pos.y, 1, i});
-    for (size_t i = 0; i < m_monsters.size(); ++i) {
-        if (m_monsters[i].alive) list.push_back({m_monsters[i].pos.y, 2, i});
+
+    m_npcGrid.QueryRect(vis, m_queryScratch);
+    for (size_t idx : m_queryScratch) {
+        if (idx < m_npcs.size() && inRect(m_npcs[idx].pos)) {
+            list.push_back({m_npcs[idx].pos.y, 1, idx});
+        }
     }
-    if (m_boss.active && m_boss.alive) list.push_back({m_boss.pos.y, 3, 0});
+
+    m_monsterGrid.QueryRect(vis, m_queryScratch);
+    for (size_t idx : m_queryScratch) {
+        if (idx < m_monsters.size() && m_monsters[idx].alive && inRect(m_monsters[idx].pos)) {
+            list.push_back({m_monsters[idx].pos.y, 2, idx});
+        }
+    }
+
+    if (m_boss.active && m_boss.alive && inRect(m_boss.pos)) {
+        list.push_back({m_boss.pos.y, 3, 0});
+    }
 
     std::sort(list.begin(), list.end(), [](const DrawItem& a, const DrawItem& b) {
         return a.y < b.y;
     });
 
+    m_lastRenderedEntityCount = static_cast<int>(list.size());
     for (const auto& item : list) {
         switch (item.kind) {
             case 0: RenderPlayer(); break;

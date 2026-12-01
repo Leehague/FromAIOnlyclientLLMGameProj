@@ -501,7 +501,12 @@ void SkillManager::HandleDamageAoe(const SkillEffectSpec& ef, const SkillExecCon
     bool useCone = (ef.target == "front_cone");
 
     if (ctx.fromPlayer) {
-        for (auto& m : ent.GetMonsters()) {
+        std::vector<size_t> candidates;
+        ent.QueryMonstersInRadius(ctx.origin, ef.radius + 32.0f, candidates);
+        auto& monsters = ent.GetMonsters();
+        for (size_t idx : candidates) {
+            if (idx >= monsters.size()) continue;
+            auto& m = monsters[idx];
             if (!m.alive) continue;
             float rSum = ef.radius + m.radius;
             bool hit = useCone
@@ -587,7 +592,12 @@ void SkillManager::HandleStun(const SkillEffectSpec& ef, const SkillExecContext&
     }
 
     bool useCone = (ef.target == "front_cone");
-    for (auto& m : ent.GetMonsters()) {
+    std::vector<size_t> candidates;
+    ent.QueryMonstersInRadius(ctx.origin, ef.radius + 32.0f, candidates);
+    auto& monsters = ent.GetMonsters();
+    for (size_t idx : candidates) {
+        if (idx >= monsters.size()) continue;
+        auto& m = monsters[idx];
         if (!m.alive) continue;
         float rSum = ef.radius + m.radius;
         bool hit = useCone

@@ -11,6 +11,24 @@
         250,
         240
       ],
+      "regions": [
+        {
+          "id": "town_village",
+          "name": "청운골 산중 마을",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [255, 250, 240],
+          "bounds": [0, 0, 26, 24]
+        },
+        {
+          "id": "town_backhill",
+          "name": "청운골 동쪽 뒷산",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [240, 244, 232],
+          "bounds": [26, 0, 10, 24]
+        }
+      ],
       "warps": [
         {
           "tile": [
@@ -100,6 +118,24 @@
         235,
         240,
         235
+      ],
+      "regions": [
+        {
+          "id": "field_west_woods",
+          "name": "태백 산길 숲",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [235, 240, 235],
+          "bounds": [0, 8, 32, 16]
+        },
+        {
+          "id": "field_north_dokkaebi",
+          "name": "도깨비굴 앞 산마루",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [238, 228, 234],
+          "bounds": [0, 0, 32, 8]
+        }
       ],
       "warps": [
         {

@@ -1,14 +1,19 @@
 #pragma once
 
 #include "core/IManager.h"
+#include "core/SpatialGrid.h"
 #include "core/Types.h"
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
 // [Requirement 5, 7] Manages Player (8-dir movement & animation), NPCs, Field Monsters, and Boss Monster.
+// Open-World Ready: Uniform SpatialGrid AOI (Active Bubble AI Sleep/Wake, Fast Neighbor Queries & Frustum Culling).
 class EntityManager : public IManager {
 public:
+    static constexpr float kSpatialCellPx = 512.0f;       // 16x16 tiles per AOI sector
+    static constexpr float kActiveBubbleRadiusPx = 768.0f; // ~24 tiles around player (AI wake radius)
+
     const char* GetName() const override { return "EntityManager"; }
     bool Init() override;
     void Update(float dt) override;
@@ -40,6 +45,16 @@ public:
     const BossEntity& GetBoss() const { return m_boss; }
 
     const NpcSpec* FindNearestInteractableNpc(float maxRange = 54.0f) const;
+    void QueryMonstersInRadius(Vector2 center, float radius, std::vector<size_t>& outIndices) const;
+    void QueryMonstersInRect(Rectangle rect, std::vector<size_t>& outIndices) const;
+    void QueryNpcsInRadius(Vector2 center, float radius, std::vector<size_t>& outIndices) const;
+    void QueryNpcsInRect(Rectangle rect, std::vector<size_t>& outIndices) const;
+    void RebuildSpatialGrids();
+
+    int GetLastActiveMonsterCount() const { return m_lastActiveMonsterCount; }
+    int GetLastSleepingMonsterCount() const { return m_lastSleepingMonsterCount; }
+    int GetLastRenderedEntityCount() const { return m_lastRenderedEntityCount; }
+
     int GetExpToNextLevel() const { return m_player.level * 100; }
     int GetEffectivePlayerAtk() const;
 
@@ -67,4 +82,12 @@ private:
     BossEntity m_boss;
     int m_nextMonsterInstanceId = 1;
     std::unordered_map<int, float> m_gatherCooldowns;
+
+    // Lightweight Uniform Spatial Grid AOI (reused each frame with zero per-frame allocations)
+    SpatialGrid m_monsterGrid;
+    SpatialGrid m_npcGrid;
+    mutable std::vector<size_t> m_queryScratch;
+    int m_lastActiveMonsterCount = 0;
+    int m_lastSleepingMonsterCount = 0;
+    int m_lastRenderedEntityCount = 0;
 };

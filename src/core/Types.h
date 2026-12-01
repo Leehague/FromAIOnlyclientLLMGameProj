@@ -418,6 +418,22 @@ struct BossSpawnSpec {
     int tileY = 0;
 };
 
+struct MapRegionSpec {
+    std::string id;
+    std::string name;
+    std::string type = "field"; // "town", "field", "boss"
+    bool safeZone = false;
+    Color ambientTint = WHITE;
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+
+    bool ContainsTile(int tx, int ty) const {
+        return tx >= x && tx < x + width && ty >= y && ty < y + height;
+    }
+};
+
 struct MapSpec {
     std::string id;
     std::string name;
@@ -425,6 +441,7 @@ struct MapSpec {
     std::string txtPath;
     bool safeZone = false;
     Color ambientTint = WHITE;
+    std::vector<MapRegionSpec> regions;
     std::vector<WarpSpec> warps;
     std::vector<MonsterSpawnSpec> monsterSpawns;
     BossSpawnSpec bossSpawn;

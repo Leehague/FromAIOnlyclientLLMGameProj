@@ -521,6 +521,36 @@ bool DataManager::LoadMaps() {
                     255
                 };
             }
+            if (m.contains("regions") && m.at("regions").is_array()) {
+                for (const auto& r : m.at("regions")) {
+                    MapRegionSpec rs;
+                    rs.id = r.at("id").get<std::string>();
+                    rs.name = r.value("name", rs.id);
+                    rs.type = r.value("type", spec.type);
+                    rs.safeZone = r.value("safe_zone", spec.safeZone);
+                    rs.ambientTint = spec.ambientTint;
+                    if (r.contains("ambient_tint") && r["ambient_tint"].size() >= 3) {
+                        rs.ambientTint = Color{
+                            static_cast<unsigned char>(r["ambient_tint"][0].get<int>()),
+                            static_cast<unsigned char>(r["ambient_tint"][1].get<int>()),
+                            static_cast<unsigned char>(r["ambient_tint"][2].get<int>()),
+                            255
+                        };
+                    }
+                    if (r.contains("bounds") && r["bounds"].size() >= 4) {
+                        rs.x = r["bounds"][0].get<int>();
+                        rs.y = r["bounds"][1].get<int>();
+                        rs.width = std::max(1, r["bounds"][2].get<int>());
+                        rs.height = std::max(1, r["bounds"][3].get<int>());
+                    } else {
+                        rs.x = r.value("x", 0);
+                        rs.y = r.value("y", 0);
+                        rs.width = std::max(1, r.value("width", 1));
+                        rs.height = std::max(1, r.value("height", 1));
+                    }
+                    spec.regions.push_back(std::move(rs));
+                }
+            }
             if (m.contains("warps")) {
                 for (const auto& w : m.at("warps")) {
                     WarpSpec ws;

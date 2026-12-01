@@ -372,8 +372,8 @@ class DesignerCore:
     ) -> Dict[str, Any]:
         if not re.match(r"^[a-z0-9_]+$", map_id):
             raise ValueError("map_id must contain only lowercase letters, digits, and underscores")
-        if width < 4 or height < 4 or width > 128 or height > 128:
-            raise ValueError("width and height must be between 4 and 128")
+        if width < 4 or height < 4 or width > 512 or height > 512:
+            raise ValueError("width and height must be between 4 and 512")
         if map_type not in ("town", "field", "boss"):
             raise ValueError("map_type must be one of: town, field, boss")
 
@@ -397,6 +397,7 @@ class DesignerCore:
             "txt_path": rel_txt,
             "safe_zone": bool(safe_zone),
             "ambient_tint": tint,
+            "regions": [],
             "warps": [],
             "monster_spawns": [],
             "boss_spawn": None,
@@ -482,8 +483,8 @@ class DesignerCore:
     def resize_map(
         self, map_id: str, new_width: int, new_height: int, fill_tile: int = 0
     ) -> Dict[str, Any]:
-        if new_width < 4 or new_height < 4 or new_width > 128 or new_height > 128:
-            raise ValueError("new_width and new_height must be between 4 and 128")
+        if new_width < 4 or new_height < 4 or new_width > 512 or new_height > 512:
+            raise ValueError("new_width and new_height must be between 4 and 512")
         m = self.load_map(map_id)
         old_grid = m["grid"]
         old_h, old_w = m["height"], m["width"]
@@ -527,6 +528,16 @@ class DesignerCore:
                     issues.append(f"[{mid}] Monster spawn out of bounds: ({sx}, {sy})")
                 elif not tile_map.get(grid[sy][sx], {}).get("walkable", False):
                     issues.append(f"[{mid}] Monster spawn ({sx}, {sy}) is on non-walkable tile {grid[sy][sx]}")
+
+            for reg in m.get("regions", []):
+                rid = reg.get("id", "?")
+                bounds = reg.get("bounds")
+                if not isinstance(bounds, list) or len(bounds) < 4:
+                    issues.append(f"[{mid}] Region '{rid}' missing valid bounds [x,y,w,h]")
+                    continue
+                rx, ry, rw, rh = int(bounds[0]), int(bounds[1]), int(bounds[2]), int(bounds[3])
+                if rx < 0 or ry < 0 or rw <= 0 or rh <= 0 or rx + rw > w or ry + rh > h:
+                    issues.append(f"[{mid}] Region '{rid}' bounds ({rx},{ry},{rw},{rh}) exceed map size {w}x{h}")
 
             bs = m.get("boss_spawn")
             if bs:

@@ -1,6 +1,7 @@
 #include "managers/MapManager.h"
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
+#include "managers/EntityManager.h"
 #include "core/GameManager.h"
 
 #include <algorithm>
@@ -12,19 +13,88 @@
 #include <queue>
 #include <sstream>
 
+static uint64_t MakeChunkKey(int cx, int cy) {
+    return (static_cast<uint64_t>(static_cast<uint32_t>(cy)) << 32) |
+           static_cast<uint64_t>(static_cast<uint32_t>(cx));
+}
+
+static unsigned char LerpByte(unsigned char a, unsigned char b, float t) {
+    float v = static_cast<float>(a) + (static_cast<float>(b) - static_cast<float>(a)) * std::clamp(t, 0.0f, 1.0f);
+    return static_cast<unsigned char>(std::clamp(static_cast<int>(std::round(v)), 0, 255));
+}
+
 bool MapManager::Init() {
     m_tileSize = GameManager::Get().Data().GetTileSize();
     return true;
 }
 
-void MapManager::Update(float dt) {
-    m_animTime += dt;
+void MapManager::UnloadRenderCaches() {
+    for (auto& kv : m_chunkCache) {
+        if (kv.second.valid && kv.second.rt.id != 0) {
+            UnloadRenderTexture(kv.second.rt);
+        }
+    }
+    m_chunkCache.clear();
+    if (m_minimapValid && m_minimapTex.id != 0) {
+        UnloadTexture(m_minimapTex);
+    }
+    m_minimapTex = Texture2D{};
+    m_minimapValid = false;
+    m_lastDrawnChunkCount = 0;
+    m_lastVisibleTileCount = 0;
 }
 
 void MapManager::Shutdown() {
+    UnloadRenderCaches();
     m_grid.clear();
+    m_astarGScore.clear();
+    m_astarCameFrom.clear();
+    m_astarVisitedGen.clear();
+    m_astarClosedGen.clear();
+    m_astarGenCounter = 0;
+    m_activeRegion = nullptr;
+    m_activeRegionId.clear();
     m_currentMapSpec = nullptr;
     m_currentMapId.clear();
+}
+
+Color MapManager::GetMinimapTileColor(int tid) {
+    if (tid == 1) return Color{210, 188, 142, 255};                          // ochre dirt path
+    if (tid == 2) return Color{226, 214, 188, 255};                          // hanok stone plaza
+    if (tid == 3) return Color{154, 146, 132, 255};                          // cave slate
+    if (tid == 4) return Color{176, 68, 56, 255};                            // altar carpet
+    if (tid == 5) return Color{166, 122, 74, 255};                           // wooden bridge
+    if (tid == 6 || tid == 7 || tid == 8 || tid == 9) return Color{72, 62, 50, 255}; // trees/walls/giwa
+    if (tid == 16 || tid == 17) return Color{176, 138, 72, 255};             // thatched cottage
+    if (tid == 10) return Color{84, 146, 162, 255};                          // celadon stream
+    if (tid == 11) return Color{196, 74, 38, 255};                           // lava
+    if (tid == 12) return Color{118, 166, 98, 255};                          // herb flower grass
+    if (tid == 13) return Color{72, 168, 182, 255};                          // healing well
+    if (tid == 14) return Color{54, 118, 168, 255};                          // jangseung portal
+    if (tid == 15) return Color{198, 42, 38, 255};                           // boss barrier
+    return Color{178, 184, 144, 255};                                        // sage parchment grass
+}
+
+void MapManager::RebuildMinimapTexture() {
+    if (m_minimapValid && m_minimapTex.id != 0) {
+        UnloadTexture(m_minimapTex);
+        m_minimapTex = Texture2D{};
+        m_minimapValid = false;
+    }
+    if (m_width <= 0 || m_height <= 0 || !IsWindowReady()) return;
+
+    Image img = GenImageColor(m_width, m_height, Color{178, 184, 144, 255});
+    for (int ty = 0; ty < m_height; ++ty) {
+        for (int tx = 0; tx < m_width; ++tx) {
+            ImageDrawPixel(&img, tx, ty, GetMinimapTileColor(GetTileAt(tx, ty)));
+        }
+    }
+    m_minimapTex = LoadTextureFromImage(img);
+    UnloadImage(img);
+    if (m_minimapTex.id != 0) {
+        SetTextureFilter(m_minimapTex, TEXTURE_FILTER_POINT);
+        m_minimapValid = true;
+    }
 }
 
 bool MapManager::LoadMap(const std::string& mapId) {
@@ -63,12 +133,61 @@ bool MapManager::LoadMap(const std::string& mapId) {
         return false;
     }
 
+    UnloadRenderCaches();
     m_grid = std::move(parsedGrid);
     m_height = static_cast<int>(m_grid.size());
     m_width = static_cast<int>(m_grid[0].size());
     m_currentMapId = mapId;
     m_currentMapSpec = spec;
+    m_activeRegion = nullptr;
+    m_activeRegionId.clear();
+    m_currentAmbientTint = spec->ambientTint;
+
+    // Preallocate reusable A* scratch buffers once per map load
+    const size_t totalNodes = static_cast<size_t>(m_width) * static_cast<size_t>(m_height);
+    m_astarGScore.assign(totalNodes, std::numeric_limits<int>::max());
+    m_astarCameFrom.assign(totalNodes, -1);
+    m_astarVisitedGen.assign(totalNodes, 0);
+    m_astarClosedGen.assign(totalNodes, 0);
+    m_astarGenCounter = 0;
+
+    RebuildMinimapTexture();
     return true;
+}
+
+void MapManager::SyncActiveRegionImmediate(Vector2 worldPos) {
+    if (!m_currentMapSpec) return;
+    m_activeRegion = GetRegionAtWorldPos(worldPos);
+    m_activeRegionId = m_activeRegion ? m_activeRegion->id : "";
+    m_currentAmbientTint = m_activeRegion ? m_activeRegion->ambientTint : m_currentMapSpec->ambientTint;
+}
+
+void MapManager::Update(float dt) {
+    m_animTime += dt;
+    if (!m_currentMapSpec) return;
+
+    auto& gm = GameManager::Get();
+    if (gm.GetScreen() != GameScreen::Playing) return;
+
+    const auto& player = gm.Entities().GetPlayer();
+    const MapRegionSpec* curRegion = GetRegionAtWorldPos(player.pos);
+    std::string newRegionId = curRegion ? curRegion->id : "";
+
+    if (newRegionId != m_activeRegionId) {
+        m_activeRegion = curRegion;
+        m_activeRegionId = newRegionId;
+        if (curRegion) {
+            gm.AddToast(gm.Data().FormatText("toast.enter_map", {curRegion->name}), SKYBLUE, 2.2f);
+        }
+    }
+
+    // Smoothly interpolate ambient tint when walking across seamless open-world regions
+    Color targetTint = m_activeRegion ? m_activeRegion->ambientTint : m_currentMapSpec->ambientTint;
+    float blend = 1.0f - std::exp(-5.0f * dt);
+    m_currentAmbientTint.r = LerpByte(m_currentAmbientTint.r, targetTint.r, blend);
+    m_currentAmbientTint.g = LerpByte(m_currentAmbientTint.g, targetTint.g, blend);
+    m_currentAmbientTint.b = LerpByte(m_currentAmbientTint.b, targetTint.b, blend);
+    m_currentAmbientTint.a = 255;
 }
 
 int MapManager::GetTileAt(int tx, int ty) const {
@@ -111,9 +230,54 @@ void MapManager::WorldToTile(Vector2 worldPos, int& outTx, int& outTy) const {
     outTy = static_cast<int>(std::floor(worldPos.y / static_cast<float>(m_tileSize)));
 }
 
-std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld, float entityRadius) const {
+Rectangle MapManager::GetVisibleWorldRect(float marginPx) const {
+    const auto& gm = GameManager::Get();
+    const Camera2D& cam = gm.GetCamera();
+    float zoom = std::max(0.25f, cam.zoom);
+    float halfW = (static_cast<float>(gm.GetScreenWidthPx()) * 0.5f) / zoom + marginPx;
+    float halfH = (static_cast<float>(gm.GetScreenHeightPx()) * 0.5f) / zoom + marginPx;
+    return Rectangle{
+        cam.target.x - halfW,
+        cam.target.y - halfH,
+        halfW * 2.0f,
+        halfH * 2.0f
+    };
+}
+
+const MapRegionSpec* MapManager::GetRegionAtTile(int tx, int ty) const {
+    if (!m_currentMapSpec) return nullptr;
+    for (const auto& r : m_currentMapSpec->regions) {
+        if (r.ContainsTile(tx, ty)) return &r;
+    }
+    return nullptr;
+}
+
+const MapRegionSpec* MapManager::GetRegionAtWorldPos(Vector2 worldPos) const {
+    int tx = 0, ty = 0;
+    WorldToTile(worldPos, tx, ty);
+    return GetRegionAtTile(tx, ty);
+}
+
+bool MapManager::IsSafeZoneAt(Vector2 worldPos) const {
+    if (const MapRegionSpec* r = GetRegionAtWorldPos(worldPos)) {
+        return r->safeZone;
+    }
+    return m_currentMapSpec ? m_currentMapSpec->safeZone : false;
+}
+
+std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld, float entityRadius,
+                                          int maxExpandedNodes, int searchPaddingTiles) const {
     std::vector<Vector2> result;
     if (m_width <= 0 || m_height <= 0) return result;
+
+    const size_t totalNodes = static_cast<size_t>(m_width) * static_cast<size_t>(m_height);
+    if (m_astarVisitedGen.size() != totalNodes) {
+        m_astarGScore.assign(totalNodes, std::numeric_limits<int>::max());
+        m_astarCameFrom.assign(totalNodes, -1);
+        m_astarVisitedGen.assign(totalNodes, 0);
+        m_astarClosedGen.assign(totalNodes, 0);
+        m_astarGenCounter = 0;
+    }
 
     const bool useRadiusClearance = (entityRadius >= static_cast<float>(m_tileSize) * 0.5f);
     auto isPassable = [&](int tx, int ty, bool strictClearance) -> bool {
@@ -153,6 +317,16 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
         return false;
     };
 
+    auto nextGeneration = [&]() -> uint32_t {
+        ++m_astarGenCounter;
+        if (m_astarGenCounter == 0) {
+            std::fill(m_astarVisitedGen.begin(), m_astarVisitedGen.end(), 0);
+            std::fill(m_astarClosedGen.begin(), m_astarClosedGen.end(), 0);
+            m_astarGenCounter = 1;
+        }
+        return m_astarGenCounter;
+    };
+
     auto runAStar = [&](bool strictClearance) -> std::vector<Vector2> {
         std::vector<Vector2> path;
         int sx = 0, sy = 0, gx = 0, gy = 0;
@@ -167,13 +341,17 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
             return path;
         }
 
-        const int totalNodes = m_width * m_height;
+        // Bounded local search window so large open worlds remain O(1) bounded per repath
+        int pad = std::max(8, searchPaddingTiles);
+        int minBx = std::max(0, std::min(sx, gx) - pad);
+        int maxBx = std::min(m_width - 1, std::max(sx, gx) + pad);
+        int minBy = std::max(0, std::min(sy, gy) - pad);
+        int maxBy = std::min(m_height - 1, std::max(sy, gy) + pad);
+        int nodeCap = std::max(64, maxExpandedNodes);
+
+        const uint32_t gen = nextGeneration();
         const int startIdx = sy * m_width + sx;
         const int goalIdx = gy * m_width + gx;
-
-        std::vector<int> gScore(totalNodes, std::numeric_limits<int>::max());
-        std::vector<int> cameFrom(totalNodes, -1);
-        std::vector<uint8_t> closed(totalNodes, 0);
 
         struct OpenNode {
             int f;
@@ -191,7 +369,9 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
         };
 
         std::priority_queue<OpenNode, std::vector<OpenNode>, std::greater<OpenNode>> open;
-        gScore[startIdx] = 0;
+        m_astarVisitedGen[static_cast<size_t>(startIdx)] = gen;
+        m_astarGScore[static_cast<size_t>(startIdx)] = 0;
+        m_astarCameFrom[static_cast<size_t>(startIdx)] = -1;
         open.push(OpenNode{octileHeuristic(sx, sy), 0, startIdx});
 
         static constexpr int kDirs[8][3] = {
@@ -200,11 +380,16 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
         };
 
         bool found = false;
+        int expanded = 0;
+        int bestFallbackIdx = startIdx;
+        int bestFallbackH = octileHeuristic(sx, sy);
+
         while (!open.empty()) {
             OpenNode cur = open.top();
             open.pop();
-            if (closed[cur.idx]) continue;
-            closed[cur.idx] = 1;
+            size_t uIdx = static_cast<size_t>(cur.idx);
+            if (m_astarClosedGen[uIdx] == gen) continue;
+            m_astarClosedGen[uIdx] = gen;
 
             if (cur.idx == goalIdx) {
                 found = true;
@@ -213,6 +398,15 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
 
             int cx = cur.idx % m_width;
             int cy = cur.idx / m_width;
+            int ch = octileHeuristic(cx, cy);
+            if (ch < bestFallbackH) {
+                bestFallbackH = ch;
+                bestFallbackIdx = cur.idx;
+            }
+
+            if (++expanded >= nodeCap) {
+                break;
+            }
 
             for (int d = 0; d < 8; ++d) {
                 int dx = kDirs[d][0];
@@ -221,9 +415,10 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
                 int nx = cx + dx;
                 int ny = cy + dy;
 
-                if (nx < 0 || nx >= m_width || ny < 0 || ny >= m_height) continue;
+                if (nx < minBx || nx > maxBx || ny < minBy || ny > maxBy) continue;
                 int nIdx = ny * m_width + nx;
-                if (closed[nIdx]) continue;
+                size_t unIdx = static_cast<size_t>(nIdx);
+                if (m_astarClosedGen[unIdx] == gen) continue;
                 if (!isPassable(nx, ny, strictClearance)) continue;
 
                 // Prevent diagonal corner cutting across solid tile edges
@@ -235,23 +430,26 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
                 }
 
                 int tentativeG = cur.g + stepCost;
-                if (tentativeG < gScore[nIdx]) {
-                    gScore[nIdx] = tentativeG;
-                    cameFrom[nIdx] = cur.idx;
+                bool notVisited = (m_astarVisitedGen[unIdx] != gen);
+                if (notVisited || tentativeG < m_astarGScore[unIdx]) {
+                    m_astarVisitedGen[unIdx] = gen;
+                    m_astarGScore[unIdx] = tentativeG;
+                    m_astarCameFrom[unIdx] = cur.idx;
                     int f = tentativeG + octileHeuristic(nx, ny);
                     open.push(OpenNode{f, tentativeG, nIdx});
                 }
             }
         }
 
-        if (!found) return path;
+        int endIdx = found ? goalIdx : (expanded >= nodeCap ? bestFallbackIdx : -1);
+        if (endIdx < 0 || endIdx == startIdx) return path;
 
         // Reconstruct tile centers (excluding starting tile)
         std::vector<int> revIndices;
-        int trace = goalIdx;
+        int trace = endIdx;
         while (trace != -1 && trace != startIdx) {
             revIndices.push_back(trace);
-            trace = cameFrom[trace];
+            trace = m_astarCameFrom[static_cast<size_t>(trace)];
         }
         std::reverse(revIndices.begin(), revIndices.end());
 
@@ -259,7 +457,7 @@ std::vector<Vector2> MapManager::FindPath(Vector2 startWorld, Vector2 goalWorld,
         for (int idx : revIndices) {
             path.push_back(TileToWorldCenter(idx % m_width, idx / m_width));
         }
-        if (!path.empty() && IsCircleWalkable(goalWorld, entityRadius)) {
+        if (found && !path.empty() && IsCircleWalkable(goalWorld, entityRadius)) {
             path.back() = goalWorld;
         }
         return path;
@@ -320,28 +518,91 @@ bool MapManager::IsNearSpecialTile(Vector2 worldPos, const std::string& specialT
     return FindNearestSpecialTile(worldPos, specialType, rangeTiles, tx, ty);
 }
 
-void MapManager::Render() {
-    if (!m_currentMapSpec) return;
+void MapManager::EvictOldestChunkIfNeeded() {
+    while (m_chunkCache.size() >= kMaxCachedChunks) {
+        auto oldestIt = m_chunkCache.end();
+        for (auto it = m_chunkCache.begin(); it != m_chunkCache.end(); ++it) {
+            if (oldestIt == m_chunkCache.end() || it->second.lastUsedFrame < oldestIt->second.lastUsedFrame) {
+                oldestIt = it;
+            }
+        }
+        if (oldestIt == m_chunkCache.end()) break;
+        if (oldestIt->second.valid && oldestIt->second.rt.id != 0) {
+            UnloadRenderTexture(oldestIt->second.rt);
+        }
+        m_chunkCache.erase(oldestIt);
+    }
+}
+
+MapManager::TileChunkCache* MapManager::GetOrBakeChunk(int cx, int cy) {
+    uint64_t key = MakeChunkKey(cx, cy);
+    auto it = m_chunkCache.find(key);
+    if (it != m_chunkCache.end() && it->second.valid) {
+        it->second.lastUsedFrame = m_renderFrameCounter;
+        return &it->second;
+    }
+
+    if (!IsWindowReady()) return nullptr;
+    EvictOldestChunkIfNeeded();
+
+    int startTx = cx * kChunkTiles;
+    int startTy = cy * kChunkTiles;
+    int tilesW = std::min(kChunkTiles, m_width - startTx);
+    int tilesH = std::min(kChunkTiles, m_height - startTy);
+    if (tilesW <= 0 || tilesH <= 0) return nullptr;
+
+    RenderTexture2D rt = LoadRenderTexture(tilesW * m_tileSize, tilesH * m_tileSize);
+    if (rt.id == 0) return nullptr;
+    SetTextureFilter(rt.texture, TEXTURE_FILTER_POINT);
 
     auto& data = GameManager::Get().Data();
     auto& res = GameManager::Get().Resources();
-    Color tint = m_currentMapSpec->ambientTint;
 
-    for (int ty = 0; ty < m_height; ++ty) {
-        for (int tx = 0; tx < m_width; ++tx) {
+    // Bake static tile textures untinted (WHITE) so dynamic region ambient tint applies at draw time without re-baking
+    BeginTextureMode(rt);
+    ClearBackground(BLANK);
+    for (int ly = 0; ly < tilesH; ++ly) {
+        for (int lx = 0; lx < tilesW; ++lx) {
+            int tid = GetTileAt(startTx + lx, startTy + ly);
+            const TileSpec* ts = data.GetTileSpec(tid);
+            if (!ts) continue;
+            const Texture2D& tex = res.GetTexture(ts->artId);
+            Rectangle src{0.0f, 0.0f, static_cast<float>(tex.width), static_cast<float>(tex.height)};
+            Rectangle dst{
+                static_cast<float>(lx * m_tileSize),
+                static_cast<float>(ly * m_tileSize),
+                static_cast<float>(m_tileSize),
+                static_cast<float>(m_tileSize)
+            };
+            DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, WHITE);
+        }
+    }
+    EndTextureMode();
+
+    TileChunkCache entry;
+    entry.rt = rt;
+    entry.cx = cx;
+    entry.cy = cy;
+    entry.tilesW = tilesW;
+    entry.tilesH = tilesH;
+    entry.lastUsedFrame = m_renderFrameCounter;
+    entry.valid = true;
+
+    auto inserted = m_chunkCache.emplace(key, entry);
+    return &inserted.first->second;
+}
+
+void MapManager::RenderAnimatedTileOverlays(int minTx, int maxTx, int minTy, int maxTy) const {
+    const auto& data = GameManager::Get().Data();
+    for (int ty = minTy; ty <= maxTy; ++ty) {
+        for (int tx = minTx; tx <= maxTx; ++tx) {
             int tid = m_grid[ty][tx];
             const TileSpec* ts = data.GetTileSpec(tid);
             if (!ts) continue;
 
-            const Texture2D& tex = res.GetTexture(ts->artId);
             float px = static_cast<float>(tx * m_tileSize);
             float py = static_cast<float>(ty * m_tileSize);
 
-            Rectangle src{0.0f, 0.0f, static_cast<float>(tex.width), static_cast<float>(tex.height)};
-            Rectangle dst{px, py, static_cast<float>(m_tileSize), static_cast<float>(m_tileSize)};
-            DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, tint);
-
-            // Subtle dynamic glow on special animated tiles
             if (ts->special == "portal") {
                 float pulse = 0.5f + 0.5f * std::sin(m_animTime * 4.5f + tx + ty);
                 Color glow = (tid == 15)
@@ -358,15 +619,105 @@ void MapManager::Render() {
                 float pulse = 0.5f + 0.5f * std::sin(m_animTime * 3.5f);
                 DrawCircleLines(static_cast<int>(px + m_tileSize * 0.5f),
                                 static_cast<int>(py + m_tileSize * 0.5f),
-                                18.0f + pulse * 5.0f,
-                                Color{100, 230, 255, static_cast<unsigned char>(40 + 40 * pulse)});
-            } else if (ts->special == "herb") {
-                float pulse = 0.5f + 0.5f * std::sin(m_animTime * 2.8f + tx * 1.3f + ty * 0.9f);
-                DrawCircle(static_cast<int>(px + m_tileSize * 0.5f),
-                           static_cast<int>(py + m_tileSize * 0.5f - 2.0f),
-                           2.2f + pulse * 1.4f,
-                           Color{185, 255, 130, static_cast<unsigned char>(65 + 95 * pulse)});
+                                10.0f + pulse * 4.0f, Color{90, 235, 255, 110});
             }
         }
     }
+}
+
+void MapManager::PrepareVisibleChunks() {
+    if (!m_currentMapSpec || m_width <= 0 || m_height <= 0 || !IsWindowReady()) return;
+
+    ++m_renderFrameCounter;
+    Rectangle vis = GetVisibleWorldRect(static_cast<float>(m_tileSize * 2));
+    int minTx = std::clamp(static_cast<int>(std::floor(vis.x / static_cast<float>(m_tileSize))), 0, m_width - 1);
+    int maxTx = std::clamp(static_cast<int>(std::floor((vis.x + vis.width) / static_cast<float>(m_tileSize))), 0, m_width - 1);
+    int minTy = std::clamp(static_cast<int>(std::floor(vis.y / static_cast<float>(m_tileSize))), 0, m_height - 1);
+    int maxTy = std::clamp(static_cast<int>(std::floor((vis.y + vis.height) / static_cast<float>(m_tileSize))), 0, m_height - 1);
+
+    int minCx = minTx / kChunkTiles;
+    int maxCx = maxTx / kChunkTiles;
+    int minCy = minTy / kChunkTiles;
+    int maxCy = maxTy / kChunkTiles;
+
+    for (int cy = minCy; cy <= maxCy; ++cy) {
+        for (int cx = minCx; cx <= maxCx; ++cx) {
+            GetOrBakeChunk(cx, cy);
+        }
+    }
+}
+
+void MapManager::Render() {
+    if (!m_currentMapSpec || m_width <= 0 || m_height <= 0) return;
+
+    // Frustum culling: compute only visible tiles inside camera viewport (+ 2-tile safety margin)
+    Rectangle vis = GetVisibleWorldRect(static_cast<float>(m_tileSize * 2));
+    int minTx = std::clamp(static_cast<int>(std::floor(vis.x / static_cast<float>(m_tileSize))), 0, m_width - 1);
+    int maxTx = std::clamp(static_cast<int>(std::floor((vis.x + vis.width) / static_cast<float>(m_tileSize))), 0, m_width - 1);
+    int minTy = std::clamp(static_cast<int>(std::floor(vis.y / static_cast<float>(m_tileSize))), 0, m_height - 1);
+    int maxTy = std::clamp(static_cast<int>(std::floor((vis.y + vis.height) / static_cast<float>(m_tileSize))), 0, m_height - 1);
+
+    m_lastVisibleTileCount = (maxTx - minTx + 1) * (maxTy - minTy + 1);
+    m_lastDrawnChunkCount = 0;
+
+    int minCx = minTx / kChunkTiles;
+    int maxCx = maxTx / kChunkTiles;
+    int minCy = minTy / kChunkTiles;
+    int maxCy = maxTy / kChunkTiles;
+
+    Color tint = m_currentAmbientTint;
+    bool allChunksRendered = true;
+
+    for (int cy = minCy; cy <= maxCy; ++cy) {
+        for (int cx = minCx; cx <= maxCx; ++cx) {
+            uint64_t key = MakeChunkKey(cx, cy);
+            auto it = m_chunkCache.find(key);
+            if (it == m_chunkCache.end() || !it->second.valid) {
+                allChunksRendered = false;
+                continue;
+            }
+            TileChunkCache* chunk = &it->second;
+            chunk->lastUsedFrame = m_renderFrameCounter;
+            float wx = static_cast<float>(cx * kChunkTiles * m_tileSize);
+            float wy = static_cast<float>(cy * kChunkTiles * m_tileSize);
+            // OpenGL RenderTexture2D is Y-flipped; negative source height flips right-side up
+            Rectangle src{
+                0.0f, 0.0f,
+                static_cast<float>(chunk->rt.texture.width),
+                -static_cast<float>(chunk->rt.texture.height)
+            };
+            Rectangle dst{
+                wx, wy,
+                static_cast<float>(chunk->tilesW * m_tileSize),
+                static_cast<float>(chunk->tilesH * m_tileSize)
+            };
+            DrawTexturePro(chunk->rt.texture, src, dst, Vector2{0, 0}, 0.0f, tint);
+            ++m_lastDrawnChunkCount;
+        }
+    }
+
+    // Fallback direct frustum-culled tile rendering if RenderTexture2D could not be allocated
+    if (!allChunksRendered) {
+        auto& data = GameManager::Get().Data();
+        auto& res = GameManager::Get().Resources();
+        for (int ty = minTy; ty <= maxTy; ++ty) {
+            for (int tx = minTx; tx <= maxTx; ++tx) {
+                int tid = m_grid[ty][tx];
+                const TileSpec* ts = data.GetTileSpec(tid);
+                if (!ts) continue;
+                const Texture2D& tex = res.GetTexture(ts->artId);
+                Rectangle src{0.0f, 0.0f, static_cast<float>(tex.width), static_cast<float>(tex.height)};
+                Rectangle dst{
+                    static_cast<float>(tx * m_tileSize),
+                    static_cast<float>(ty * m_tileSize),
+                    static_cast<float>(m_tileSize),
+                    static_cast<float>(m_tileSize)
+                };
+                DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, tint);
+            }
+        }
+    }
+
+    // Draw animated overlays (portals, lava pulse, healing well shimmer) only inside visible frustum
+    RenderAnimatedTileOverlays(minTx, maxTx, minTy, maxTy);
 }

@@ -151,10 +151,14 @@ bool GameManager::ChangeMap(const std::string& mapId, int spawnTileX, int spawnT
     }
     m_combatManager->ClearTransientEffects();
     m_entityManager->OnMapChanged(mapId, spawnTileX, spawnTileY);
+    m_mapManager->SyncActiveRegionImmediate(m_entityManager->GetPlayer().pos);
     SnapCameraToPlayer();
 
+    const MapRegionSpec* activeRegion = m_mapManager->GetActiveRegion();
     const MapSpec* ms = m_dataManager->GetMapSpec(mapId);
-    if (ms) {
+    if (activeRegion) {
+        AddToast(m_dataManager->FormatText("toast.enter_map", {activeRegion->name}), SKYBLUE, 2.5f);
+    } else if (ms) {
         AddToast(m_dataManager->FormatText("toast.enter_map", {ms->name}), SKYBLUE, 2.5f);
     }
     if (autoSave) {
@@ -278,6 +282,11 @@ void GameManager::UpdateFrame(float dt) {
 }
 
 void GameManager::RenderFrame() {
+    if (m_screen != GameScreen::Title) {
+        // Bake any newly visible 16x16 static map chunks into RenderTexture2D before BeginDrawing()
+        m_mapManager->PrepareVisibleChunks();
+    }
+
     BeginDrawing();
     ClearBackground(Color{14, 16, 22, 255});
 
@@ -851,6 +860,59 @@ int GameManager::RunSmokeTestVerification() {
             return 53;
         }
         std::cout << "[SmokeTest] UTF-8 Korean UI wrap & fit overflow guards verified (" << wrapped.size() << " wrapped lines)\n";
+    }
+
+    // Test Open-World Engine Systems (Frustum Culling, 16x16 Chunk Cache, Baked Minimap, Seamless Regions & SpatialGrid AOI)
+    {
+        StartNewGame("OpenWorldTester");
+        SnapCameraToPlayer();
+        UpdateFrame(1.0f / 60.0f);
+        RenderFrame();
+
+        int totalTiles = m_mapManager->GetWidth() * m_mapManager->GetHeight();
+        if (!m_mapManager->HasMinimapTexture() ||
+            m_mapManager->GetMinimapTexture().width != m_mapManager->GetWidth() ||
+            m_mapManager->GetMinimapTexture().height != m_mapManager->GetHeight()) {
+            std::cerr << "[SmokeTest] FAIL: Baked minimap texture invalid\n";
+            return 60;
+        }
+        if (m_mapManager->GetLastDrawnChunkCount() < 1 ||
+            m_mapManager->GetCachedChunkCount() < 1 ||
+            m_mapManager->GetLastVisibleTileCount() >= totalTiles) {
+            std::cerr << "[SmokeTest] FAIL: Frustum culling or 16x16 chunk RenderTexture2D cache failed\n";
+            return 61;
+        }
+
+        // Seamless Region transition inside town (town_village safe -> town_backhill combat)
+        if (!m_mapManager->GetActiveRegion() || m_mapManager->GetActiveRegion()->id != "town_village" ||
+            !m_mapManager->IsSafeZoneAt(m_entityManager->GetPlayer().pos)) {
+            std::cerr << "[SmokeTest] FAIL: Initial seamless region detection failed\n";
+            return 62;
+        }
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(30, 12);
+        UpdateFrame(1.0f / 60.0f);
+        if (!m_mapManager->GetActiveRegion() || m_mapManager->GetActiveRegion()->id != "town_backhill" ||
+            m_mapManager->IsSafeZoneAt(m_entityManager->GetPlayer().pos)) {
+            std::cerr << "[SmokeTest] FAIL: Seamless region transition (town_village -> town_backhill) failed\n";
+            return 63;
+        }
+
+        // SpatialGrid AOI Active Bubble Sleep/Wake & Neighbor Query
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(2, 12);
+        SnapCameraToPlayer();
+        UpdateFrame(1.0f / 60.0f);
+        RenderFrame();
+        std::vector<size_t> nearWest;
+        m_entityManager->QueryMonstersInRadius(m_entityManager->GetPlayer().pos, 150.0f, nearWest);
+        std::vector<size_t> nearBackhill;
+        m_entityManager->QueryMonstersInRadius(m_mapManager->TileToWorldCenter(30, 12), 260.0f, nearBackhill);
+        if (m_entityManager->GetLastSleepingMonsterCount() < 1 || !nearWest.empty() || nearBackhill.empty()) {
+            std::cerr << "[SmokeTest] FAIL: SpatialGrid AOI sleep/wake or neighbor query failed\n";
+            return 64;
+        }
+        std::cout << "[SmokeTest] Open-World systems (Frustum Culling, "
+                  << m_mapManager->GetLastDrawnChunkCount() << " cached 16x16 chunks, Baked Minimap, Seamless Regions, "
+                  << "SpatialGrid AOI sleeping=" << m_entityManager->GetLastSleepingMonsterCount() << ") verified\n";
     }
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "

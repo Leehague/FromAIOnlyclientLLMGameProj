@@ -85,7 +85,12 @@ void CombatManager::PerformPlayerMeleeAttack() {
 
     float hitRadius = pSpec.attackRange * 0.72f;
     int effAtk = ent.GetEffectivePlayerAtk();
-    for (auto& m : ent.GetMonsters()) {
+    std::vector<size_t> candidates;
+    ent.QueryMonstersInRadius(hitCenter, hitRadius + 32.0f, candidates);
+    auto& monsters = ent.GetMonsters();
+    for (size_t idx : candidates) {
+        if (idx >= monsters.size()) continue;
+        auto& m = monsters[idx];
         if (!m.alive) continue;
         float rSum = hitRadius + m.radius;
         if (Dist2(hitCenter, m.pos) <= rSum * rSum) {
@@ -327,7 +332,12 @@ void CombatManager::Update(float dt) {
                 hitTarget = true;
             }
         } else {
-            for (auto& m : ent.GetMonsters()) {
+            std::vector<size_t> candidates;
+            ent.QueryMonstersInRadius(proj.pos, proj.radius + 32.0f, candidates);
+            auto& monsters = ent.GetMonsters();
+            for (size_t mIdx : candidates) {
+                if (mIdx >= monsters.size()) continue;
+                auto& m = monsters[mIdx];
                 if (!m.alive) continue;
                 float rSum = proj.radius + m.radius;
                 if (Dist2(proj.pos, m.pos) <= rSum * rSum) {
@@ -392,7 +402,12 @@ void CombatManager::Update(float dt) {
 
                 if (explodeEffects.empty() && zDmg > 0) {
                     SpawnVisualEffect(zPos, 0.0f, zRad / 16.0f, 602, 0.35f, Color{110, 210, 255, 230});
-                    for (auto& m : ent.GetMonsters()) {
+                    std::vector<size_t> candidates;
+                    ent.QueryMonstersInRadius(zPos, zRad + 32.0f, candidates);
+                    auto& monsters = ent.GetMonsters();
+                    for (size_t mIdx : candidates) {
+                        if (mIdx >= monsters.size()) continue;
+                        auto& m = monsters[mIdx];
                         if (!m.alive) continue;
                         float rSum = zRad + m.radius;
                         if (Dist2(zPos, m.pos) <= rSum * rSum) {

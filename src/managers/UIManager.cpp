@@ -661,26 +661,31 @@ void UIManager::RenderHUD() const {
                    static_cast<int>(cc.y + player.facingVec.y * 8.0f), 3.5f, accent);
     }
 
-    // --- Current Map Banner (Traditional Wooden Plaque / 현판) ---
+    // --- Current Map / Seamless Region Banner (Traditional Wooden Plaque / 현판) ---
     const HudWidgetSpec* bannerSpec = data.GetHudWidget("map_banner");
     if (!bannerSpec || bannerSpec->visible) {
         if (const MapSpec* ms = mapMgr.GetCurrentMapSpec()) {
-            std::string zoneTag = ms->safeZone
+            const MapRegionSpec* region = mapMgr.GetActiveRegion();
+            const std::string& dispName = region ? region->name : ms->name;
+            bool isSafe = region ? region->safeZone : ms->safeZone;
+            const std::string& zoneType = region ? region->type : ms->type;
+
+            std::string zoneTag = isSafe
                 ? data.GetText("hud.zone_safe")
-                : (ms->type == "boss" ? data.GetText("hud.zone_boss") : data.GetText("hud.zone_field"));
-            std::string mapTitle = ms->name + zoneTag;
+                : (zoneType == "boss" ? data.GetText("hud.zone_boss") : data.GetText("hud.zone_field"));
+            std::string mapTitle = dispName + zoneTag;
             float mw = res.MeasureTextKR(mapTitle, 17.5f);
 
             Rectangle base = WidgetRect(bannerSpec, Rectangle{510, 14, 260, 34});
             float drawW = std::max(base.width, mw + 44.0f);
             Rectangle banner{base.x + (base.width - drawW) * 0.5f, base.y, drawW, base.height};
             Color bg = bannerSpec ? bannerSpec->bgColor : Color{240, 231, 208, 236};
-            Color border = (ms->type == "boss") ? HanjiTheme::kSealRed : (bannerSpec ? bannerSpec->borderColor : HanjiTheme::kBorder);
+            Color border = (zoneType == "boss") ? HanjiTheme::kSealRed : (bannerSpec ? bannerSpec->borderColor : HanjiTheme::kBorder);
 
             DrawHanjiPanel(banner, bg, border, false);
             res.DrawTextKRFit(mapTitle, banner.x + 14.0f, banner.y + (banner.height - 17.5f) * 0.5f,
                               banner.width - 28.0f, 17.5f,
-                              ms->type == "boss" ? HanjiTheme::kSealRed : HanjiTheme::kInkDark, 12.0f, 1);
+                              zoneType == "boss" ? HanjiTheme::kSealRed : HanjiTheme::kInkDark, 12.0f, 1);
         }
     }
 }
@@ -785,60 +790,100 @@ void UIManager::RenderMinimap() const {
     Color bg = spec ? spec->bgColor : Color{232, 220, 192, 238};
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
 
-    float maxCellW = (box.width - 14.0f) / static_cast<float>(mw);
-    float maxCellH = (box.height - 14.0f) / static_cast<float>(mh);
+    // Small maps show full terrain; large open-world maps (>40x30) scroll a local window centered on player
+    const auto& p = ent.GetPlayer();
+    float ts = static_cast<float>(mapMgr.GetTileSize());
+    constexpr int kMaxWindowW = 38;
+    constexpr int kMaxWindowH = 28;
+    bool useLocalWindow = (mw > 40 || mh > 30);
+
+    float viewTilesW = useLocalWindow ? static_cast<float>(std::min(mw, kMaxWindowW)) : static_cast<float>(mw);
+    float viewTilesH = useLocalWindow ? static_cast<float>(std::min(mh, kMaxWindowH)) : static_cast<float>(mh);
+    float startTx = 0.0f;
+    float startTy = 0.0f;
+    if (useLocalWindow) {
+        float pTx = p.pos.x / ts;
+        float pTy = p.pos.y / ts;
+        startTx = std::clamp(pTx - viewTilesW * 0.5f, 0.0f, std::max(0.0f, static_cast<float>(mw) - viewTilesW));
+        startTy = std::clamp(pTy - viewTilesH * 0.5f, 0.0f, std::max(0.0f, static_cast<float>(mh) - viewTilesH));
+    }
+
+    float maxCellW = (box.width - 14.0f) / viewTilesW;
+    float maxCellH = (box.height - 14.0f) / viewTilesH;
     float preferred = spec ? spec->cellSize : 5.0f;
     float cell = std::max(2.0f, std::min({preferred, maxCellW, maxCellH}));
-    float w = mw * cell;
-    float h = mh * cell;
+    float w = viewTilesW * cell;
+    float h = viewTilesH * cell;
     float ox = box.x + (box.width - w) * 0.5f;
     float oy = box.y + (box.height - h) * 0.5f;
 
     DrawHanjiPanel(box, bg, border, false);
 
-    // Daedongyeojido antique parchment map palette
-    for (int ty = 0; ty < mh; ++ty) {
-        for (int tx = 0; tx < mw; ++tx) {
-            int tid = mapMgr.GetTileAt(tx, ty);
-            Color c{178, 184, 144, 255};                          // 0: sage parchment grass
-            if (tid == 1) c = Color{210, 188, 142, 255};          // 1: ochre dirt path
-            else if (tid == 2) c = Color{226, 214, 188, 255};     // 2: hanok stone plaza
-            else if (tid == 3) c = Color{154, 146, 132, 255};     // 3: cave slate
-            else if (tid == 4) c = Color{176, 68, 56, 255};       // 4: altar carpet
-            else if (tid == 5) c = Color{166, 122, 74, 255};      // 5: wooden bridge
-            else if (tid == 6 || tid == 7 || tid == 8 || tid == 9) c = Color{72, 62, 50, 255}; // trees/walls/giwa roofs (ink)
-            else if (tid == 16 || tid == 17) c = Color{176, 138, 72, 255}; // thatched cottage (warm straw ochre)
-            else if (tid == 10) c = Color{84, 146, 162, 255};     // 10: celadon stream
-            else if (tid == 11) c = Color{196, 74, 38, 255};      // 11: lava
-            else if (tid == 12) c = Color{118, 166, 98, 255};     // 12: herb flower grass
-            else if (tid == 13) c = Color{72, 168, 182, 255};     // 13: healing well
-            else if (tid == 14) c = Color{54, 118, 168, 255};     // 14: jangseung portal
-            else if (tid == 15) c = Color{198, 42, 38, 255};      // 15: boss barrier
-            DrawRectangle(static_cast<int>(ox + tx * cell), static_cast<int>(oy + ty * cell),
-                          static_cast<int>(std::ceil(cell)), static_cast<int>(std::ceil(cell)), c);
+    // Single draw-call baked minimap texture (1px per tile, POINT filtered)
+    if (mapMgr.HasMinimapTexture()) {
+        Rectangle src{startTx, startTy, viewTilesW, viewTilesH};
+        Rectangle dst{ox, oy, w, h};
+        DrawTexturePro(mapMgr.GetMinimapTexture(), src, dst, Vector2{0, 0}, 0.0f, WHITE);
+    } else {
+        int iMinX = std::max(0, static_cast<int>(std::floor(startTx)));
+        int iMaxX = std::min(mw - 1, static_cast<int>(std::ceil(startTx + viewTilesW)) - 1);
+        int iMinY = std::max(0, static_cast<int>(std::floor(startTy)));
+        int iMaxY = std::min(mh - 1, static_cast<int>(std::ceil(startTy + viewTilesH)) - 1);
+        for (int ty = iMinY; ty <= iMaxY; ++ty) {
+            for (int tx = iMinX; tx <= iMaxX; ++tx) {
+                DrawRectangle(static_cast<int>(ox + (tx - startTx) * cell),
+                              static_cast<int>(oy + (ty - startTy) * cell),
+                              static_cast<int>(std::ceil(cell)), static_cast<int>(std::ceil(cell)),
+                              MapManager::GetMinimapTileColor(mapMgr.GetTileAt(tx, ty)));
+            }
         }
     }
     DrawRectangleLinesEx(Rectangle{ox, oy, w, h}, 1.0f, HanjiTheme::kBorder);
 
-    float ts = static_cast<float>(mapMgr.GetTileSize());
-    for (const auto& npc : ent.GetNpcs()) {
-        DrawCircle(static_cast<int>(ox + (npc.pos.x / ts) * cell),
-                   static_cast<int>(oy + (npc.pos.y / ts) * cell), 2.6f, HanjiTheme::kIndigo);
+    // Draw only markers inside the visible minimap window via SpatialGrid AOI
+    Rectangle worldWindow{startTx * ts, startTy * ts, viewTilesW * ts, viewTilesH * ts};
+    auto toMiniPos = [&](Vector2 wp, int& mx, int& my) -> bool {
+        float relX = (wp.x / ts) - startTx;
+        float relY = (wp.y / ts) - startTy;
+        if (relX < 0.0f || relX > viewTilesW || relY < 0.0f || relY > viewTilesH) return false;
+        mx = static_cast<int>(ox + relX * cell);
+        my = static_cast<int>(oy + relY * cell);
+        return true;
+    };
+
+    std::vector<size_t> visibleIds;
+    ent.QueryNpcsInRect(worldWindow, visibleIds);
+    const auto& npcs = ent.GetNpcs();
+    for (size_t idx : visibleIds) {
+        if (idx >= npcs.size()) continue;
+        int mx = 0, my = 0;
+        if (toMiniPos(npcs[idx].pos, mx, my)) {
+            DrawCircle(mx, my, 2.6f, HanjiTheme::kIndigo);
+        }
     }
-    for (const auto& m : ent.GetMonsters()) {
-        if (!m.alive) continue;
-        DrawCircle(static_cast<int>(ox + (m.pos.x / ts) * cell),
-                   static_cast<int>(oy + (m.pos.y / ts) * cell), 2.3f, HanjiTheme::kSealRed);
+
+    ent.QueryMonstersInRect(worldWindow, visibleIds);
+    const auto& monsters = ent.GetMonsters();
+    for (size_t idx : visibleIds) {
+        if (idx >= monsters.size() || !monsters[idx].alive) continue;
+        int mx = 0, my = 0;
+        if (toMiniPos(monsters[idx].pos, mx, my)) {
+            DrawCircle(mx, my, 2.3f, HanjiTheme::kSealRed);
+        }
     }
+
     if (ent.GetBoss().active && ent.GetBoss().alive) {
-        DrawCircle(static_cast<int>(ox + (ent.GetBoss().pos.x / ts) * cell),
-                   static_cast<int>(oy + (ent.GetBoss().pos.y / ts) * cell), 4.0f, Color{148, 24, 32, 255});
+        int bx = 0, by = 0;
+        if (toMiniPos(ent.GetBoss().pos, bx, by)) {
+            DrawCircle(bx, by, 4.0f, Color{148, 24, 32, 255});
+        }
     }
-    const auto& p = ent.GetPlayer();
-    int px = static_cast<int>(ox + (p.pos.x / ts) * cell);
-    int py = static_cast<int>(oy + (p.pos.y / ts) * cell);
-    DrawCircle(px, py, 3.8f, HanjiTheme::kInkDark);
-    DrawCircle(px, py, 2.2f, Color{252, 248, 236, 255});
+
+    int px = 0, py = 0;
+    if (toMiniPos(p.pos, px, py)) {
+        DrawCircle(px, py, 3.8f, HanjiTheme::kInkDark);
+        DrawCircle(px, py, 2.2f, Color{252, 248, 236, 255});
+    }
 }
 
 void UIManager::RenderActionBar() {

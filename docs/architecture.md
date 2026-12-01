@@ -47,8 +47,9 @@ Shutdown (11 → 1):
 ### 1.4 프레임 `Update` / `Render` 순서
 * **입력 차단 우선순위**: `ExitDialogOpen` 최우선(월드 시뮬레이션 정지) → `Title` / `GameOver` / `Victory` 화면 → `Playing` 상태에서 `m_managers` 순차 `Update(dt)` → `UpdateCamera(dt)`.
 * **렌더링 계층 (`RenderFrame`)**:
-  1. **월드 공간(`BeginMode2D`)**: `Map::Render()` → `Combat::RenderGroundEffects()`(예고 장판) → `Entity::Render()`(Y-Sorting) → `Combat::Render()`(투사체·이펙트·플로팅 텍스트)
-  2. **화면 공간**: `UI::Render()` (HUD → 보스바 → 의뢰 트래커 → 미니맵 → 액션바 → 토스트 → 팝업 패널 → 종료 모달)
+  1. **사전 오프스크린 베이크(`BeginDrawing()` 직전)**: `Map::PrepareVisibleChunks()` (신규 진입한 `16×16` 타일 청크를 `RenderTexture2D`로 지연 베이크 — `BeginMode2D` 내부 FBO 전환 충돌 방지)
+  2. **월드 공간(`BeginMode2D`)**: `Map::Render()`(프러스텀 컬링 청크 드로우 + 가시 범위 애니메이션 오버레이) → `Combat::RenderGroundEffects()`(예고 장판) → `Entity::Render()`(`SpatialGrid` 프러스텀 컬링 + Y-Sorting) → `Combat::Render()`(투사체·이펙트·플로팅 텍스트)
+  3. **화면 공간**: `UI::Render()` (HUD + 심리스 구역 배너 → 보스바 → 의뢰 트래커 → 1-드로우콜 베이크 로컬 윈도우 미니맵 → 액션바 → 토스트 → 팝업 패널 → 종료 모달)
 
 ---
 
@@ -62,7 +63,7 @@ Shutdown (11 → 1):
 | `data/items.json` | `Types.h`(`ItemSpec`), `DataManager::LoadItems`, `EconomyManager`, `EntityManager::RecalculatePlayerStats`, `UIManager::RenderShopPanel`/`RenderInventoryPanel` | `designer_core.py`(`DESIGN_DOCS["items"]`, `validate_all`) |
 | `data/quests.json` | `Types.h`(`QuestSpec`), `DataManager::LoadQuests`, `QuestManager`, `EntityManager`(NPC 마커·채집), `UIManager`(트래커·일지·대화) | `designer_core.py`(`validate_all` — `kill`/`talk`/`gather`/`deliver` 교차 검증) |
 | `data/npcs.json` | `Types.h`(`NpcSpec`), `DataManager::LoadNpcs`, `EntityManager::RenderNpc`, `UIManager::InteractWithNpc`/`RenderNpcServicePanel` | `designer_core.py`(`validate_all` — 역할·상점 아이템·좌표 통행성 검증) |
-| `data/tiles.json` + `data/maps/*.txt` + `data/maps.json` | `DataManager`, `MapManager`(A\*·특수 타일·워프), `UIManager::RenderMinimap`(타일 색상 분기) | `designer_core.py`(`map` 편집·`validate_maps`), `docs/tile_design.md` |
+| `data/tiles.json` + `data/maps/*.txt` + `data/maps.json` | `DataManager`(`MapRegionSpec`), `MapManager`(프러스텀 컬링·`16×16` 청크 캐시·Bounded Local A\*·심리스 `regions[]`·베이크 미니맵), `UIManager::RenderMinimap` | `designer_core.py`(`map` 편집·최대 `512×512`·`validate_maps` 구역 경계 검증), `docs/tile_design.md` |
 | `data/strings.json` | `DataManager::GetText`/`FormatText`, `ResourceManager::LoadUIFont`(자동 글리프 수집), 전체 매니저/UI | `designer_core.py`(`DESIGN_DOCS["strings"]`) |
 | `data/ui_layout.json` | `Types.h`(`UILayoutSpec`), `DataManager::LoadUILayout`, `UIManager`(로비·HUD·팝업 위젯 좌표/색상) | `designer_core.py`(`lobby`/`ui-hud` 편집·`validate_ui_layout`) |
 | `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art_resources.md` |
@@ -111,7 +112,11 @@ Shutdown (11 → 1):
 4. **Windows 빌드 & 리소스 경로 분기**:
    * 개발 워크스페이스 내부에서 실행할 때는 `GameManager::ResolveProjectBasePath()`가 프로젝트 루트의 `data/`·`assets/`를 우선 참조해 편집 즉시 반영한다.
    * 배포용 실행 디렉토리(`build/Release/`)는 CMake `SyncRuntimeAssets ALL` 타겟이 매 빌드마다 `data/`·`assets/`를 클린 미러링한다.
-5. **스모크 테스트(`--smoke-test`) 작성 규칙**:
+5. **오픈월드 렌더링·AOI·A\* 불변 규칙**:
+   * `MapManager::PrepareVisibleChunks()`는 반드시 `BeginDrawing()` **직전**에 호출해 `BeginMode2D` 카메라 행렬이 FBO 전환으로 초기화되지 않도록 유지하며, 청크는 무색(`WHITE`)으로 베이크하고 `m_currentAmbientTint`는 드로우 시 적용한다.
+   * `EntityManager`는 `SpatialGrid`(`src/core/SpatialGrid.h`, `512px = 16×16` 타일 섹터)로 몬스터·NPC를 색인해 활성 버블(`kActiveBubbleRadiusPx = 768px`) 외곽 AI를 Sleep시키고, `CombatManager`·`SkillManager`·`UIManager::RenderMinimap()`은 전역 배열 대신 공간 쿼리를 사용한다.
+   * `MapManager::FindPath()`는 `LoadMap()` 시 1회 할당한 세대 스탬프(Generation-Stamped) 버퍼를 재사용하고 로컬 박스(`±24` 타일) 및 확장 상한(`maxExpandedNodes = 600`)으로 탐색 비용을 고정한다.
+6. **스모크 테스트(`--smoke-test`) 작성 규칙**:
    * 격리된 테스트 슬롯(`96~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
    * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다.
    * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
