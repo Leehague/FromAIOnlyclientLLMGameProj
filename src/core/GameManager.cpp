@@ -296,6 +296,7 @@ void GameManager::RenderFrame() {
         m_mapManager->Render();
         m_combatManager->RenderGroundEffects();
         m_entityManager->Render();
+        m_mapManager->RenderWarpLabels();
         m_combatManager->Render();
         EndMode2D();
     }
@@ -913,6 +914,60 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Open-World systems (Frustum Culling, "
                   << m_mapManager->GetLastDrawnChunkCount() << " cached 16x16 chunks, Baked Minimap, Seamless Regions, "
                   << "SpatialGrid AOI sleeping=" << m_entityManager->GetLastSleepingMonsterCount() << ") verified\n";
+    }
+
+    // Test Warp Label Proximity Rendering & interact_only vs Auto-Step-In Warp Separation
+    {
+        StartNewGame("WarpTester");
+        const WarpSpec* elderDoor = m_mapManager->FindWarpAtWorldPos(m_mapManager->TileToWorldCenter(15, 4));
+        const WarpSpec* bossGate = m_mapManager->FindWarpAtWorldPos(m_mapManager->TileToWorldCenter(82, 4));
+        if (!elderDoor || !elderDoor->interactOnly || elderDoor->label.empty() ||
+            !bossGate || bossGate->interactOnly || bossGate->label.empty()) {
+            std::cerr << "[SmokeTest] FAIL: WarpSpec interact_only/label metadata invalid\n";
+            return 65;
+        }
+
+        // Standing on interact_only doorway MUST NOT auto-warp
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(15, 4);
+        m_entityManager->GetPlayerMutable().warpCooldownTimer = 0.0f;
+        SnapCameraToPlayer();
+        UpdateFrame(1.0f / 60.0f);
+        RenderFrame();
+        if (m_mapManager->GetCurrentMapId() != "town") {
+            std::cerr << "[SmokeTest] FAIL: interact_only warp auto-triggered on step-in\n";
+            return 66;
+        }
+
+        // Pressing Interact ([E]) on interact_only doorway enters interior_elder
+        if (!m_entityManager->TryInteractWarp() || m_mapManager->GetCurrentMapId() != "interior_elder") {
+            std::cerr << "[SmokeTest] FAIL: TryInteractWarp failed to enter interior_elder\n";
+            return 67;
+        }
+        RenderFrame();
+
+        // Stepping on interior_elder interact_only exit MUST NOT auto-exit, while TryInteractWarp returns to town
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(7, 10);
+        m_entityManager->GetPlayerMutable().warpCooldownTimer = 0.0f;
+        UpdateFrame(1.0f / 60.0f);
+        if (m_mapManager->GetCurrentMapId() != "interior_elder") {
+            std::cerr << "[SmokeTest] FAIL: interior_elder interact_only exit auto-triggered\n";
+            return 68;
+        }
+        if (!m_entityManager->TryInteractWarp() || m_mapManager->GetCurrentMapId() != "town") {
+            std::cerr << "[SmokeTest] FAIL: TryInteractWarp failed to return from interior_elder to town\n";
+            return 69;
+        }
+
+        // Stepping on automatic step-in portal (interact_only == false) MUST auto-warp into boss_room
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(82, 4);
+        m_entityManager->GetPlayerMutable().warpCooldownTimer = 0.0f;
+        SnapCameraToPlayer();
+        UpdateFrame(1.0f / 60.0f);
+        if (m_mapManager->GetCurrentMapId() != "boss_room") {
+            std::cerr << "[SmokeTest] FAIL: Automatic step-in warp (boss_room) did not trigger\n";
+            return 70;
+        }
+        std::cout << "[SmokeTest] Warp proximity labels & interact_only vs auto step-in warps verified\n";
     }
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "

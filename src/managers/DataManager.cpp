@@ -560,6 +560,7 @@ bool DataManager::LoadMaps() {
                     ws.targetTileX = w.at("target_tile")[0].get<int>();
                     ws.targetTileY = w.at("target_tile")[1].get<int>();
                     ws.label = w.value("label", "");
+                    ws.interactOnly = w.value("interact_only", false);
                     spec.warps.push_back(ws);
                 }
             }

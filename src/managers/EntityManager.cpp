@@ -259,6 +259,16 @@ bool EntityManager::TryGatherNearHerb() {
     return true;
 }
 
+bool EntityManager::TryInteractWarp() {
+    if (m_player.warpCooldownTimer > 0.0f) return false;
+    auto& mapMgr = GameManager::Get().Map();
+    if (const WarpSpec* warp = mapMgr.FindNearestInteractableWarp(m_player.pos, MapManager::kWarpInteractRangePx)) {
+        GameManager::Get().ChangeMap(warp->targetMap, warp->targetTileX, warp->targetTileY, true);
+        return true;
+    }
+    return false;
+}
+
 void EntityManager::GrantStatPoints(int points, bool showToast) {
     if (points <= 0) return;
     m_player.statPoints += points;
@@ -523,10 +533,13 @@ void EntityManager::UpdatePlayer(float dt) {
         if (input.IsActionPressed(InputAction::Potion2)) GameManager::Get().Economy().UseOrEquipItem("potion_hi");
     }
 
-    // Interact with NPC or gather nearby herb tile
+    // Interact with NPC, interact-only warp doorway, or nearby herb tile
     if (!uiBlocking && !stunned && input.IsActionPressed(InputAction::Interact)) {
         if (const NpcSpec* npc = FindNearestInteractableNpc(54.0f)) {
             ui.InteractWithNpc(*npc);
+            return;
+        }
+        if (TryInteractWarp()) {
             return;
         }
         if (TryGatherNearHerb()) {
@@ -626,10 +639,12 @@ void EntityManager::UpdatePlayer(float dt) {
         }
     }
 
-    // Portal Warp Detection
+    // Portal Warp Detection (automatic step-in warps only; interact_only warps use [E] via TryInteractWarp)
     if (m_player.warpCooldownTimer <= 0.0f) {
         if (const WarpSpec* warp = mapMgr.FindWarpAtWorldPos(m_player.pos)) {
-            GameManager::Get().ChangeMap(warp->targetMap, warp->targetTileX, warp->targetTileY, true);
+            if (!warp->interactOnly) {
+                GameManager::Get().ChangeMap(warp->targetMap, warp->targetTileX, warp->targetTileY, true);
+            }
         }
     }
 }

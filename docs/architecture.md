@@ -48,7 +48,7 @@ Shutdown (11 → 1):
 * **입력 차단 우선순위**: `ExitDialogOpen` 최우선(월드 시뮬레이션 정지) → `Title` / `GameOver` / `Victory` 화면 → `Playing` 상태에서 `m_managers` 순차 `Update(dt)` → `UpdateCamera(dt)`.
 * **렌더링 계층 (`RenderFrame`)**:
   1. **사전 오프스크린 베이크(`BeginDrawing()` 직전)**: `Map::PrepareVisibleChunks()` (신규 진입한 `16×16` 타일 청크를 `RenderTexture2D`로 지연 베이크 — `BeginMode2D` 내부 FBO 전환 충돌 방지)
-  2. **월드 공간(`BeginMode2D`)**: `Map::Render()`(프러스텀 컬링 청크 드로우 + 가시 범위 애니메이션 오버레이) → `Combat::RenderGroundEffects()`(예고 장판) → `Entity::Render()`(`SpatialGrid` 프러스텀 컬링 + Y-Sorting) → `Combat::Render()`(투사체·이펙트·플로팅 텍스트)
+  2. **월드 공간(`BeginMode2D`)**: `Map::Render()`(프러스텀 컬링 청크 드로우 + 가시 범위 애니메이션 오버레이) → `Combat::RenderGroundEffects()`(예고 장판) → `Entity::Render()`(`SpatialGrid` 프러스텀 컬링 + Y-Sorting) → `Map::RenderWarpLabels()`(근접 워프 이름표·`[E]` 출입 프롬프트) → `Combat::Render()`(투사체·이펙트·플로팅 텍스트)
   3. **화면 공간**: `UI::Render()` (HUD + 심리스 구역 배너 → 보스바 → 의뢰 트래커 → 1-드로우콜 베이크 로컬 윈도우 미니맵 → 액션바 → 토스트 → 팝업 패널 → 종료 모달)
 
 ---
@@ -63,7 +63,7 @@ Shutdown (11 → 1):
 | `data/items.json` | `Types.h`(`ItemSpec`), `DataManager::LoadItems`, `EconomyManager`, `EntityManager::RecalculatePlayerStats`, `UIManager::RenderShopPanel`/`RenderInventoryPanel` | `designer_core.py`(`DESIGN_DOCS["items"]`, `validate_all`) |
 | `data/quests.json` | `Types.h`(`QuestSpec`), `DataManager::LoadQuests`, `QuestManager`, `EntityManager`(NPC 마커·채집), `UIManager`(트래커·일지·대화) | `designer_core.py`(`validate_all` — `kill`/`talk`/`gather`/`deliver` 교차 검증) |
 | `data/npcs.json` | `Types.h`(`NpcSpec`), `DataManager::LoadNpcs`, `EntityManager::RenderNpc`, `UIManager::InteractWithNpc`/`RenderNpcServicePanel` | `designer_core.py`(`validate_all` — 역할·상점 아이템·좌표 통행성 검증) |
-| `data/tiles.json` + `data/maps/*.txt` + `data/maps.json` | `DataManager`(`MapRegionSpec`), `MapManager`(프러스텀 컬링·`16×16` 청크 캐시·Bounded Local A\*·심리스 `regions[]`·베이크 미니맵), `UIManager::RenderMinimap` | `designer_core.py`(`map` 편집·최대 `512×512`·`validate_maps` 구역 경계 검증), `docs/tile_design.md` |
+| `data/tiles.json` + `data/maps/*.txt` + `data/maps.json` | `DataManager`(`MapRegionSpec`, `WarpSpec::interactOnly`), `MapManager`(프러스텀 컬링·`16×16` 청크 캐시·Bounded Local A\*·심리스 `regions[]`·베이크 미니맵·근접 워프 이름표/출입 프롬프트), `EntityManager`(`TryInteractWarp`), `UIManager::RenderMinimap` | `designer_core.py`(`map` 편집·최대 `512×512`·`validate_maps` 구역/워프 통행성 및 `interact_only` 검증), `docs/tile_design.md` |
 | `data/strings.json` | `DataManager::GetText`/`FormatText`, `ResourceManager::LoadUIFont`(자동 글리프 수집), 전체 매니저/UI | `designer_core.py`(`DESIGN_DOCS["strings"]`) |
 | `data/ui_layout.json` | `Types.h`(`UILayoutSpec`), `DataManager::LoadUILayout`, `UIManager`(로비·HUD·팝업 위젯 좌표/색상) | `designer_core.py`(`lobby`/`ui-hud` 편집·`validate_ui_layout`) |
 | `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art_resources.md` |

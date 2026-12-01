@@ -16,12 +16,15 @@ class MapManager : public IManager {
 public:
     static constexpr int kChunkTiles = 16;
     static constexpr size_t kMaxCachedChunks = 36;
+    static constexpr float kWarpInteractRangePx = 46.0f;
+    static constexpr float kWarpLabelRangePx = 108.0f;
 
     const char* GetName() const override { return "MapManager"; }
     bool Init() override;
     void Update(float dt) override;
     void PrepareVisibleChunks(); // Call BEFORE BeginDrawing() so RenderTexture2D baking never resets BeginMode2D
     void Render() override;
+    void RenderWarpLabels() const; // Draw proximity warp nameplates & [E] prompts above entities in world space
     void Shutdown() override;
 
     bool LoadMap(const std::string& mapId);
@@ -59,6 +62,7 @@ public:
                                   int maxExpandedNodes = 600, int searchPaddingTiles = 24) const;
 
     const WarpSpec* FindWarpAtWorldPos(Vector2 worldPos) const;
+    const WarpSpec* FindNearestInteractableWarp(Vector2 worldPos, float maxRangePx = kWarpInteractRangePx) const;
     bool IsNearSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles = 1.7f) const;
     bool FindNearestSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles, int& outTx, int& outTy) const;
 

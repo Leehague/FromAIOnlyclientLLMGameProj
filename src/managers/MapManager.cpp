@@ -2,6 +2,7 @@
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
 #include "managers/EntityManager.h"
+#include "managers/InputManager.h"
 #include "core/GameManager.h"
 
 #include <algorithm>
@@ -483,6 +484,24 @@ const WarpSpec* MapManager::FindWarpAtWorldPos(Vector2 worldPos) const {
     return nullptr;
 }
 
+const WarpSpec* MapManager::FindNearestInteractableWarp(Vector2 worldPos, float maxRangePx) const {
+    if (!m_currentMapSpec || maxRangePx <= 0.0f) return nullptr;
+    const WarpSpec* best = nullptr;
+    float bestDistSq = maxRangePx * maxRangePx;
+    for (const auto& w : m_currentMapSpec->warps) {
+        if (!w.interactOnly) continue;
+        Vector2 c = TileToWorldCenter(w.tileX, w.tileY);
+        float dx = c.x - worldPos.x;
+        float dy = c.y - worldPos.y;
+        float d2 = dx * dx + dy * dy;
+        if (d2 <= bestDistSq) {
+            bestDistSq = d2;
+            best = &w;
+        }
+    }
+    return best;
+}
+
 bool MapManager::FindNearestSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles, int& outTx, int& outTy) const {
     int cx = static_cast<int>(std::floor(worldPos.x / static_cast<float>(m_tileSize)));
     int cy = static_cast<int>(std::floor(worldPos.y / static_cast<float>(m_tileSize)));
@@ -720,4 +739,162 @@ void MapManager::Render() {
 
     // Draw animated overlays (portals, lava pulse, healing well shimmer) only inside visible frustum
     RenderAnimatedTileOverlays(minTx, maxTx, minTy, maxTy);
+}
+
+void MapManager::RenderWarpLabels() const {
+    if (!m_currentMapSpec || m_currentMapSpec->warps.empty()) return;
+
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+    const auto& entities = GameManager::Get().Entities();
+    const auto& input = GameManager::Get().Input();
+
+    const Vector2 playerPos = entities.GetPlayer().pos;
+    const bool npcHasPriority = (entities.FindNearestInteractableNpc(54.0f) != nullptr);
+    const std::string interactKeyName = InputManager::GetKeyDisplayName(input.GetPrimaryKey(InputAction::Interact));
+
+    // Group contiguous/nearby multi-tile warps sharing (targetMap, label, interactOnly) so 2-tile gates draw 1 centered label
+    struct WarpCluster {
+        const WarpSpec* rep = nullptr;
+        float sumX = 0.0f;
+        float minTopY = 0.0f;
+        int count = 0;
+        float minDistPx = std::numeric_limits<float>::max();
+        int repTileId = 0;
+        std::vector<std::pair<int, int>> tiles;
+    };
+
+    std::vector<WarpCluster> clusters;
+    clusters.reserve(m_currentMapSpec->warps.size());
+
+    for (const auto& w : m_currentMapSpec->warps) {
+        Vector2 c = TileToWorldCenter(w.tileX, w.tileY);
+        float dx = c.x - playerPos.x;
+        float dy = c.y - playerPos.y;
+        float distPx = std::sqrt(dx * dx + dy * dy);
+        if (distPx > kWarpLabelRangePx) continue;
+
+        float topY = static_cast<float>(w.tileY * m_tileSize);
+        int tid = GetTileAt(w.tileX, w.tileY);
+
+        WarpCluster* matched = nullptr;
+        for (auto& cl : clusters) {
+            if (cl.rep->targetMap == w.targetMap &&
+                cl.rep->label == w.label &&
+                cl.rep->interactOnly == w.interactOnly) {
+                for (const auto& t : cl.tiles) {
+                    if (std::abs(t.first - w.tileX) <= 2 && std::abs(t.second - w.tileY) <= 2) {
+                        matched = &cl;
+                        break;
+                    }
+                }
+                if (matched) break;
+            }
+        }
+
+        if (matched) {
+            matched->sumX += c.x;
+            matched->minTopY = std::min(matched->minTopY, topY);
+            matched->count += 1;
+            matched->minDistPx = std::min(matched->minDistPx, distPx);
+            matched->tiles.emplace_back(w.tileX, w.tileY);
+        } else {
+            WarpCluster cl;
+            cl.rep = &w;
+            cl.sumX = c.x;
+            cl.minTopY = topY;
+            cl.count = 1;
+            cl.minDistPx = distPx;
+            cl.repTileId = tid;
+            cl.tiles.emplace_back(w.tileX, w.tileY);
+            clusters.push_back(std::move(cl));
+        }
+    }
+
+    auto scaleAlpha = [](Color c, float factor) -> Color {
+        c.a = static_cast<unsigned char>(std::clamp(static_cast<int>(std::round(c.a * factor)), 0, 255));
+        return c;
+    };
+
+    for (const auto& cl : clusters) {
+        float fadeStart = kWarpLabelRangePx * 0.68f;
+        float alphaFactor = (cl.minDistPx <= fadeStart)
+            ? 1.0f
+            : std::clamp((kWarpLabelRangePx - cl.minDistPx) / (kWarpLabelRangePx - fadeStart), 0.0f, 1.0f);
+        if (alphaFactor <= 0.02f) continue;
+
+        std::string title = cl.rep->label;
+        if (title.empty()) {
+            if (const MapSpec* targetSpec = data.GetMapSpec(cl.rep->targetMap)) {
+                title = targetSpec->name;
+            } else {
+                title = data.GetText("world.warp_enter_fallback");
+            }
+        }
+
+        bool canInteractNow = cl.rep->interactOnly &&
+                              (cl.minDistPx <= kWarpInteractRangePx) &&
+                              !npcHasPriority;
+
+        std::string displayText = canInteractNow
+            ? data.FormatText("world.warp_interact_fmt", {interactKeyName, title})
+            : title;
+
+        float fontSize = canInteractNow ? 11.0f : 10.0f;
+        float textW = res.MeasureTextKR(displayText, fontSize);
+        float padX = 7.0f;
+        float pillW = textW + padX * 2.0f;
+        float pillH = canInteractNow ? 18.0f : 16.0f;
+        float centerX = cl.sumX / static_cast<float>(cl.count);
+        float bobY = std::sin(m_animTime * (canInteractNow ? 4.2f : 2.6f)) * (canInteractNow ? 1.8f : 1.0f);
+        float pillX = centerX - pillW * 0.5f;
+        float pillY = cl.minTopY - pillH - 6.0f + bobY;
+
+        Color bgColor{16, 18, 26, 212};
+        Color borderColor{115, 195, 235, 210};
+        Color textColor{195, 240, 255, 255};
+
+        if (canInteractNow) {
+            bgColor = Color{28, 22, 14, 232};
+            borderColor = Color{242, 202, 112, 245};
+            textColor = Color{255, 240, 178, 255};
+        } else if (cl.rep->interactOnly) {
+            bgColor = Color{22, 19, 16, 208};
+            borderColor = Color{192, 168, 122, 195};
+            textColor = Color{245, 232, 198, 255};
+        } else if (cl.repTileId == 15) {
+            bgColor = Color{28, 14, 16, 216};
+            borderColor = Color{238, 108, 92, 220};
+            textColor = Color{255, 198, 182, 255};
+        }
+
+        // Subtle doorway threshold glow for interact_only warps (which often use non-portal tiles like carpet/stone)
+        if (cl.rep->interactOnly) {
+            float pulse = 0.5f + 0.5f * std::sin(m_animTime * 4.0f);
+            Color ringColor = canInteractNow
+                ? scaleAlpha(Color{255, 220, 120, static_cast<unsigned char>(135 + 75 * pulse)}, alphaFactor)
+                : scaleAlpha(Color{230, 200, 135, static_cast<unsigned char>(65 + 45 * pulse)}, alphaFactor);
+            for (const auto& t : cl.tiles) {
+                Vector2 tc = TileToWorldCenter(t.first, t.second);
+                DrawCircleLines(static_cast<int>(tc.x), static_cast<int>(tc.y),
+                                9.0f + pulse * 2.5f, ringColor);
+            }
+        }
+
+        Rectangle pill{pillX, pillY, pillW, pillH};
+        DrawRectangleRounded(pill, 0.35f, 4, scaleAlpha(bgColor, alphaFactor));
+        DrawRectangleRoundedLinesEx(pill, 0.35f, 4, 1.0f, scaleAlpha(borderColor, alphaFactor));
+
+        // Downward pointer notch towards the portal/doorway
+        Vector2 v1{centerX - 3.5f, pillY + pillH};
+        Vector2 v2{centerX + 3.5f, pillY + pillH};
+        Vector2 v3{centerX, pillY + pillH + 3.5f};
+        DrawTriangle(v1, v3, v2, scaleAlpha(borderColor, alphaFactor));
+
+        res.DrawTextKR(displayText,
+                       pillX + padX,
+                       pillY + (pillH - fontSize) * 0.5f - 0.5f,
+                       fontSize,
+                       scaleAlpha(textColor, alphaFactor));
+    }
 }

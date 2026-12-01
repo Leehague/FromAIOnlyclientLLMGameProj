@@ -63,8 +63,8 @@ flowchart TD
 2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션**
    * [Types.h](src/core/Types.h)의 `Direction8`(`0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE`)과 정규화 벡터($1/\sqrt{2}$)로 8방향 동일 속도를 구현했습니다.
    * [EntityManager](src/managers/EntityManager.cpp)의 `MoveEntityWithCollision()`은 X축과 Y축 충돌을 분리 검사해 벽면을 부드럽게 슬라이딩하며, Y좌표 기준 정렬(Y-Sorting)로 탑뷰 원근감을 유지합니다.
-3. **오픈월드 대응 타일맵 엔진 · 경계 제한 8방향 A\* · 경량 `SpatialGrid` AOI**
-   * [MapManager](src/managers/MapManager.cpp): 카메라 프러스텀 컬링 + **`16×16` 타일 청크 `RenderTexture2D` 지연 캐싱(LRU 36청크 상한)** + `LoadMap()` 시 1회 베이크되는 **단일 드로우콜 로컬 윈도우 미니맵 텍스처** + **`data/maps.json`의 심리스 `regions[]` 구역 볼륨**(실시간 구역 배너·안전지대·`ambientTint` 부드러운 색감 보간)을 구현했습니다.
+3. **오픈월드 대응 타일맵 엔진 · 경계 제한 8방향 A\* · 경량 `SpatialGrid` AOI · 워프 이름표 & 선택적 상호작용 출입**
+   * [MapManager](src/managers/MapManager.cpp): 카메라 프러스텀 컬링 + **`16×16` 타일 청크 `RenderTexture2D` 지연 캐싱(LRU 36청크 상한)** + `LoadMap()` 시 1회 베이크되는 **단일 드로우콜 로컬 윈도우 미니맵 텍스처** + **`data/maps.json`의 심리스 `regions[]` 구역 볼륨**(실시간 구역 배너·안전지대·`ambientTint` 부드러운 색감 보간) + **근접 워프 이름표(`WarpSpec::label`, 인접 다중 타일 포탈 자동 병합) 및 선택적 `interact_only` 출입 분리**(던전 포탈은 밟기 자동 진입, 실내 가옥 문턱은 `[E]` 상호작용 진입 + 커스텀 키바인딩 연동 프롬프트)를 구현했습니다.
    * `MapManager::FindPath`: 정수 비용(직교 `10`, 대각선 `14`)과 Octile 휴리스틱 기반 8방향 A\*에 **세대 스탬프(Generation-Stamped) 무할당 버퍼 재사용 + 로컬 탐색 경계(`±24` 타일) 및 노드 상한(`600`)**을 적용해 대형 맵에서도 `<0.1ms`로 동작합니다.
    * [SpatialGrid](src/core/SpatialGrid.h) & [EntityManager](src/managers/EntityManager.cpp): `16×16` 타일(`512px`) 균일 격자 AOI로 **활성 버블(`768px`) 내 AI Wake / 원거리 Sleep**, 카메라 프러스텀 엔티티 컬링, `CombatManager`·`SkillManager`·NPC 상호작용 인접 섹터 공간 쿼리(`O(K)`)를 제공합니다.
 4. **전투 · 조합형 무술/도술 스킬 · 비전투/전투 퀘스트 · 6종 NPC 역할 · 저장 & 자동 검증**
@@ -74,7 +74,7 @@ flowchart TD
    * [EconomyManager](src/managers/EconomyManager.cpp) / [EntityManager](src/managers/EntityManager.cpp) / [UIManager](src/managers/UIManager.cpp): **6종 NPC 역할**(`quest`, `shop`, `healer`, **`blacksmith`(무기/방어구 `+0~+5` 연마 강화 + 무구 상점)**, **`innkeeper`(전통 음식 버프 + 휴식)**, **`dosa`(기본 스탯 초기화 + 도술 보호막 축복)**)을 전용 서비스 UI와 퀘스트 전환 버튼으로 통합 제공하며, **조선 한지 & 수묵화 두루마리 테마 UI**(수묵 산수화 로비 배경·두루마리 축봉 패널·창살 모서리 장식·주홍 낙관 배지·붓터치 게이지·대동여지도풍 미니맵·스크롤 퀘스트 일지)를 구현했습니다.
    * [SaveManager](src/managers/SaveManager.cpp): **Memento / Snapshot 패턴**으로 캐릭터 이름·스탯·자원·장비·대장간 강화 단계·퀘스트 진행·확장 스킬 슬롯을 JSON(`saves/slot1.json`)으로 `.tmp → .bak → rename` **원자적 저장**하며, 창 닫기(`X`) / `ESC` 시 `종료 및 저장` 확인 모달(`exit_panel`)을 띄웁니다.
    * [InputManager](src/managers/InputManager.cpp): [data/keybindings.json](data/keybindings.json)의 25개 키 매핑을 로비/인플레이 설정창(`O`)에서 실시간 재지정(충돌 키 자동 스왑)하여 `saves/keybindings.json`에 영구 저장합니다.
-   * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(315개 문자열, 15종 무공·도술[초식 10+심법 5], 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 의뢰, 4종 맵)·55개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·**무술/도술 계열 및 상시/조건 패시브 심법**·4대 기본/추가 스탯·비전투 마을 의뢰(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
+   * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(317개 문자열, 15종 무공·도술[초식 10+심법 5], 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 의뢰, 6종 맵)·55개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·**무술/도술 계열 및 상시/조건 패시브 심법**·4대 기본/추가 스탯·비전투 마을 의뢰(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)·오픈월드 시스템(프러스텀/청크/미니맵/심리스 구역/AOI)·**워프 근접 이름표 및 `interact_only` vs 자동 진입 분리**·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
 5. **데이터 드리븐 UI 레이아웃 (`data/ui_layout.json`) & 기획자용 통합 툴 (UI + CLI)**
    * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/designer_tool_cli.md](docs/designer_tool_cli.md)를 참조합니다.
 
@@ -84,7 +84,7 @@ flowchart TD
 ├── CMakeLists.txt / build.ps1 # CMake 빌드 설정 및 Windows 자동 빌드 스크립트
 ├── launch_designer_tool.ps1  # 기획자용 통합 툴(UI/CLI) 원클릭 실행 스크립트
 ├── docs/                     # 설계 문서 (architecture.md, game_design.md, tile_design.md, art_resources.md, designer_tool_cli.md)
-├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(4종)
+├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(6종)
 ├── assets/                   # PNG 아트 리소스 55종 (tiles, characters, monsters, boss, npcs, items, effects)
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)
 └── src/
@@ -105,7 +105,7 @@ flowchart TD
 ### 2.2 조작키 · 스탯 · 무술/도술 스킬 (`data/player.json`, `data/skills.json`)
 * **이동**: `WASD` / 방향키 (8방향 이동)
 * **전투 & 무술/도술**: `J` / `Space` / 좌클릭(기본 검격), **`1~0` 키**(장착 무술·도술 슬롯 1~10 — 기본 3슬롯, 최대 10슬롯 확장), 우클릭(1번 스킬 빠른 시전), `Left Shift`(회피 대시)
-* **상호작용 / UI / 저장 / 설정 / 종료**: `E`(NPC 대화·대장간·주막·도술 수련·상점·치유 / 약초 꽃밭 산약초 채집), `C`(스탯창), `K`(스킬북), `R`/`T`(산삼 달임물/천년 산삼고), `I`(인벤토리·장비), `Q`(스크롤 퀘스트 일지), `F5`(빠른 저장), `O`(조작키 설정), `ESC` / 창 닫기(`X`)(종료·저장 확인 화면)
+* **상호작용 / UI / 저장 / 설정 / 종료**: `E`(NPC 대화·대장간·주막·도술 수련·상점·치유 / 약초 꽃밭 산약초 채집 / 실내 출입구 `interact_only` 출입), `C`(스탯창), `K`(스킬북), `R`/`T`(산삼 달임물/천년 산삼고), `I`(인벤토리·장비), `Q`(스크롤 퀘스트 일지), `F5`(빠른 저장), `O`(조작키 설정), `ESC` / 창 닫기(`X`)(종료·저장 확인 화면)
 * **4대 기본 스탯 & 추가 스탯**: 힘(STR)·민첩(AGI)·지능(INT)·운(LUK) 포인트 투자(청운 도사에게 100G 초기화 가능) + 퀘스트 영구 보상 및 특수 장비/유물 추가 스탯.
 * **무술·도술 비급서 15종 (`school: martial/dosul`, `kind: active/passive`)**:
   * **무술(6종)**: 초식 `회풍참`·`벽력장`·`맹호 연격` + 심법 `철검 심법`(상시)·`백호 투기`(적 처치 시)·`검기 여진`(치명타 시)
@@ -114,10 +114,12 @@ flowchart TD
 ### 2.3 맵 구성 및 타일 데이터 규칙 (`data/maps.json`, `data/maps/*.txt`)
 | 맵 ID | 지역명 | 크기 | 역할 및 주요 요소 |
 | :--- | :--- | :---: | :--- |
-| `town` | 청운골 산중 마을 | **`36×24`** | 안전지대 + 동쪽 뒷산 구역, 한옥 7채, 청운 약수 우물, 계곡물·다리 3개, 약초 꽃밭(`herb`), NPC 8명, 뒷산 산꿩·산다람쥐, 동쪽 장승 관문 |
-| `field` | 태백 산길 숲 | `32×24` | 전투지대, 강·다리 2개, 산짐승(다람쥐·꿩·여우·늑대·호랑이) 및 도깨비(불도깨비·방망이 도깨비) 리스폰, 마을·도깨비굴·용암동굴 포탈 |
+| `town` | 청운골과 태백산 대지 | **`96×64`** | **단일 심리스 오픈월드(6개 구역)**: 청운골 마을(안전지대, NPC 8명, 실내 출입구 2곳) + 동쪽 뒷산 + 태백 산길 대숲 + 남쪽 계곡 + 도깨비 고개 + 화귀 화산 분지 (몬스터 38개체 분산 스폰, 특수 구역 포탈 5곳 배치) |
+| `interior_elder` | 청운골 이장 집 사랑방 | `16×12` | 마을 실내 특수 구역 (`[E]` 상호작용 출입 `interact_only: true`) |
+| `interior_inn` | 월향의 산중 주막 내부 | `16×12` | 주막 실내 특수 구역 (`[E]` 상호작용 출입 `interact_only: true`) |
+| `field` | 고대 태백 협곡 | `32×24` | 외곽 협곡 인스턴스, 강·다리 2개, 산짐승·도깨비 전투 및 복귀 포탈 |
 | `boss_room` | 도깨비굴 알현실 | `24×18` | 보스 아레나, 산성 돌기둥 4개 & 외곽 용암, 보스 **대도깨비 왕 쇠뿔**, 남쪽 퇴각 포탈 |
-| `lava_crypt` | 화귀 용암동굴 | `24×18` | 확장 던전 필드, 중앙 용암 해자와 나무 다리 2개, 화귀·불도깨비·방망이 도깨비 배치, 서쪽 복귀 포탈 |
+| `lava_crypt` | 화귀 용암동굴 | `24×18` | 화산 던전, 중앙 용암 해자와 나무 다리 2개, 화귀·도깨비 배치, 서쪽 복귀 포탈 |
 
 ### 2.4 NPC · 몬스터 · 퀘스트 · 아이템 요약
 * **마을 NPC 8명 (`data/npcs.json`)**: 청운골 이장 최노인(`quest`), 보부상 박서방(`shop`), **신비의 연못(`healer`: 나레이션형 회복 + 비전투 공양 의뢰)**, 산포수 김덕수(`quest`), **청운 도사(`dosa`: 스탯 초기화·도술 보호막·의뢰)**, **대장장이 쇠돌이(`blacksmith`: 무기/방어구 `+0~+5` 연마 강화·무구 상점)**, 산사 노승(`healer`), **주모 월향(`innkeeper`: 산채 국밥/쑥떡 약주 버프·마을 의뢰)**.

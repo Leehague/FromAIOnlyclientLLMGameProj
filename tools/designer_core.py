@@ -519,8 +519,12 @@ class DesignerCore:
                 wx, wy = warp["tile"]
                 if not (0 <= wx < w and 0 <= wy < h):
                     issues.append(f"[{mid}] Warp out of bounds: ({wx}, {wy})")
+                elif not tile_map.get(grid[wy][wx], {}).get("walkable", False):
+                    issues.append(f"[{mid}] Warp ({wx}, {wy}) is on non-walkable tile {grid[wy][wx]}")
                 if warp["target_map"] not in map_ids:
                     issues.append(f"[{mid}] Warp targets unknown map: {warp['target_map']}")
+                if "interact_only" in warp and not isinstance(warp["interact_only"], bool):
+                    issues.append(f"[{mid}] Warp ({wx}, {wy}) interact_only must be boolean")
 
             for sp in m.get("monster_spawns", []):
                 sx, sy = sp["tile"]

@@ -126,7 +126,8 @@
             7,
             9
           ],
-          "label": "이장 집 사랑방으로"
+          "label": "이장 집 사랑방으로",
+          "interact_only": true
         },
         {
           "tile": [
@@ -138,7 +139,8 @@
             7,
             9
           ],
-          "label": "산중 주막 내부로"
+          "label": "산중 주막 내부로",
+          "interact_only": true
         },
         {
           "tile": [
@@ -851,7 +853,8 @@
             20,
             19
           ],
-          "label": "청운골 마을로"
+          "label": "청운골 마을로",
+          "interact_only": true
         },
         {
           "tile": [
@@ -863,7 +866,8 @@
             20,
             19
           ],
-          "label": "청운골 마을로"
+          "label": "청운골 마을로",
+          "interact_only": true
         }
       ],
       "monster_spawns": [],
@@ -892,7 +896,8 @@
             14,
             5
           ],
-          "label": "청운골 마을로"
+          "label": "청운골 마을로",
+          "interact_only": true
         },
         {
           "tile": [
@@ -904,7 +909,8 @@
             14,
             5
           ],
-          "label": "청운골 마을로"
+          "label": "청운골 마을로",
+          "interact_only": true
         }
       ],
       "monster_spawns": [],

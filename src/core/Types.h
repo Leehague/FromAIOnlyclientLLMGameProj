@@ -403,6 +403,7 @@ struct WarpSpec {
     int targetTileX = 0;
     int targetTileY = 0;
     std::string label;
+    bool interactOnly = false; // If true, requires Interact key ([E]) instead of automatic step-in warp
 };
 
 struct MonsterSpawnSpec {

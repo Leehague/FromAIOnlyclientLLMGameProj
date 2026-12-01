@@ -31,6 +31,7 @@ public:
     bool ApplyInnkeeperMeal(int tier);
     bool ApplyDosaBlessing(int goldCost = 50);
     bool TryGatherNearHerb();
+    bool TryInteractWarp();
     void GrantStatPoints(int points, bool showToast = true);
     void GrantPermanentBonusStats(const std::unordered_map<std::string, float>& bonusStats, bool showToast = true);
     std::string FormatBonusStatsSummary(const std::unordered_map<std::string, float>& bonusStats) const;
