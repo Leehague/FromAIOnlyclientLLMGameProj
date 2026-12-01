@@ -970,6 +970,71 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Warp proximity labels & interact_only vs auto step-in warps verified\n";
     }
 
+    // Test Roll (뇌려타곤) animation/physics & Dedicated Gyeonggong (경공) Skill System + Save/Load
+    {
+        StartNewGame("GyeonggongTester");
+        const auto& pSpec = m_dataManager->GetPlayerSpec();
+        if (pSpec.anim.rollArtId != 104 || m_resourceManager->GetTexture(104).id == 0 ||
+            pSpec.dashSpeed > 260.0f || pSpec.dashCooldown > 0.7f ||
+            m_inputManager->GetPrimaryKey(InputAction::Gyeonggong) <= 0) {
+            std::cerr << "[SmokeTest] FAIL: Roll sprite/physics or Gyeonggong keybinding invalid\n";
+            return 71;
+        }
+
+        // Verify Gyeonggong is equipped in its dedicated slot and rejected from normal active slots
+        if (m_skillManager->GetEquippedGyeonggongId() != "wind_step_gyeonggong" ||
+            m_skillManager->EquipSkill(0, "wind_step_gyeonggong", false)) {
+            std::cerr << "[SmokeTest] FAIL: Gyeonggong dedicated slot isolation failed\n";
+            return 72;
+        }
+
+        // Verify Roll animation state renders cleanly
+        auto& p = m_entityManager->GetPlayerMutable();
+        p.dashTimer = pSpec.dashDuration;
+        p.dashDurationTotal = pSpec.dashDuration;
+        p.dashSpeed = pSpec.dashSpeed;
+        p.dashIsRoll = true;
+        p.animState = AnimState::Roll;
+        UpdateFrame(1.0f / 60.0f);
+        RenderFrame();
+        if (p.animState != AnimState::Roll) {
+            std::cerr << "[SmokeTest] FAIL: Roll AnimState did not stay active during roll\n";
+            return 73;
+        }
+
+        // Clear roll, then cast Gyeonggong and verify distinct dashSpeed (> roll speed), speed buff & cooldown
+        p.dashTimer = 0.0f;
+        p.dashIsRoll = false;
+        p.energy = static_cast<float>(p.maxEnergy);
+        float energyBefore = p.energy;
+        if (!m_skillManager->TryCastGyeonggong() ||
+            p.dashIsRoll || p.dashSpeed <= pSpec.dashSpeed + 50.0f ||
+            p.status.speedBuffMult < 1.3f ||
+            m_skillManager->GetGyeonggongCooldown() <= 0.0f ||
+            p.energy >= energyBefore) {
+            std::cerr << "[SmokeTest] FAIL: Gyeonggong skill cast/dash_impulse speed/buff failed\n";
+            return 74;
+        }
+        RenderFrame();
+
+        // Verify Gyeonggong save/load persistence in isolated slot 97
+        m_saveManager->DeleteSave(97);
+        if (!m_saveManager->SaveGame(97, false)) {
+            std::cerr << "[SmokeTest] FAIL: Gyeonggong SaveGame failed\n";
+            return 75;
+        }
+        m_skillManager->UnequipGyeonggong();
+        if (!m_skillManager->GetEquippedGyeonggongId().empty() ||
+            !m_saveManager->LoadGame(97, false) ||
+            m_skillManager->GetEquippedGyeonggongId() != "wind_step_gyeonggong") {
+            m_saveManager->DeleteSave(97);
+            std::cerr << "[SmokeTest] FAIL: Gyeonggong LoadGame restoration failed\n";
+            return 76;
+        }
+        m_saveManager->DeleteSave(97);
+        std::cout << "[SmokeTest] Roll (뇌려타곤 8-dir anim) & Dedicated Gyeonggong Skill System verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

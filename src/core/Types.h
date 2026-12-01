@@ -20,7 +20,8 @@ enum class Direction8 : int {
 enum class AnimState {
     Idle,
     Walk,
-    Attack
+    Attack,
+    Roll
 };
 
 enum class GameScreen {
@@ -51,6 +52,7 @@ enum class InputAction : int {
     MoveRight,
     Attack,
     Dash,
+    Gyeonggong,
     Interact,
     Skill1,
     Skill2,
@@ -90,8 +92,9 @@ enum class SkillSchool {
 };
 
 enum class SkillKind {
-    Active,  // 액티브 초식 ("active")
-    Passive  // 패시브 심법 ("passive")
+    Active,     // 액티브 초식 ("active")
+    Passive,    // 패시브 심법 ("passive")
+    Gyeonggong  // 경공 보법 ("gyeonggong", 전용 슬롯/키 발동)
 };
 
 enum class PassiveTrigger {
@@ -153,6 +156,7 @@ struct SkillSystemConfig {
     int maxEquipSlots = 10;
     int slotExpandGoldCost = 100;
     std::vector<std::string> defaultEquipped;
+    std::string defaultGyeonggong;
 };
 
 struct SkillExecContext {
@@ -254,6 +258,7 @@ struct PlayerAnimSpec {
     int idleArtId = 101;
     int walkArtId = 102;
     int attackArtId = 103;
+    int rollArtId = 104;
     int frameWidth = 48;
     int frameHeight = 48;
     int framesPerRow = 4;
@@ -261,6 +266,7 @@ struct PlayerAnimSpec {
     float idleFps = 4.5f;
     float walkFps = 10.0f;
     float attackFps = 15.0f;
+    float rollFps = 13.5f;
 };
 
 struct StartItemEntry {
@@ -561,7 +567,10 @@ struct PlayerEntity {
 
     float skillCooldownTimer = 0.0f;
     float dashTimer = 0.0f;
+    float dashDurationTotal = 0.30f;
     float dashCooldownTimer = 0.0f;
+    float dashSpeed = 235.0f;
+    bool dashIsRoll = false;
     Vector2 dashDir{0.0f, 1.0f};
 
     float warpCooldownTimer = 0.0f;

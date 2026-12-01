@@ -53,7 +53,7 @@ DESIGN_DOCS: Dict[str, Dict[str, Any]] = {
 
 SKILL_COST_TYPES: Tuple[str, ...] = ("mp", "energy", "hp", "none")
 SKILL_SCHOOLS: Tuple[str, ...] = ("martial", "dosul")
-SKILL_KINDS: Tuple[str, ...] = ("active", "passive")
+SKILL_KINDS: Tuple[str, ...] = ("active", "passive", "gyeonggong")
 PASSIVE_TRIGGERS: Tuple[str, ...] = ("none", "always", "on_hit", "on_crit", "on_kill", "on_damaged", "on_low_hp")
 
 SKILL_TARGETS: Tuple[str, ...] = (
@@ -1475,6 +1475,7 @@ class DesignerCore:
             "max_equip_slots": int(d.get("max_equip_slots", 10)),
             "slot_expand_gold_cost": int(d.get("slot_expand_gold_cost", 100)),
             "default_equipped": list(d.get("default_equipped", [])),
+            "default_gyeonggong": str(d.get("default_gyeonggong", "")),
         }
 
     def update_skill_config(
@@ -1483,6 +1484,7 @@ class DesignerCore:
         max_equip_slots: Optional[int] = None,
         slot_expand_gold_cost: Optional[int] = None,
         default_equipped: Optional[List[str]] = None,
+        default_gyeonggong: Optional[str] = None,
     ) -> Dict[str, Any]:
         d = self.load_skills_data()
         if max_equip_slots is not None:
@@ -1498,12 +1500,22 @@ class DesignerCore:
             d["default_equip_slots"] = df
         if slot_expand_gold_cost is not None:
             d["slot_expand_gold_cost"] = max(0, int(slot_expand_gold_cost))
+        skill_map = {s.get("id"): s for s in d.get("skills", [])}
         if default_equipped is not None:
-            valid_ids = {s.get("id") for s in d.get("skills", [])}
             for sid in default_equipped:
-                if sid not in valid_ids:
+                if sid not in skill_map:
                     raise ValueError(f"Unknown skill ID in default_equipped: '{sid}'")
+                if skill_map[sid].get("kind", "active") != "active":
+                    raise ValueError(f"default_equipped requires active skill, got '{sid}' ({skill_map[sid].get('kind')})")
             d["default_equipped"] = list(default_equipped)
+        if default_gyeonggong is not None:
+            gid = default_gyeonggong.strip()
+            if gid:
+                if gid not in skill_map:
+                    raise ValueError(f"Unknown skill ID in default_gyeonggong: '{gid}'")
+                if skill_map[gid].get("kind", "active") != "gyeonggong":
+                    raise ValueError(f"default_gyeonggong requires kind='gyeonggong', got '{gid}' ({skill_map[gid].get('kind')})")
+            d["default_gyeonggong"] = gid
         self.save_skills_data(d)
         return self.get_skill_config()
 
@@ -1892,6 +1904,12 @@ class DesignerCore:
             if dsid not in skill_map:
                 issues.append(f"[skills.json] default_equipped references unknown skill '{dsid}'")
             elif skill_map[dsid].get("kind", "active") != "active":
-                issues.append(f"[skills.json] default_equipped cannot include passive skill '{dsid}'")
+                issues.append(f"[skills.json] default_equipped cannot include non-active skill '{dsid}'")
+        dgy = str(sdata.get("default_gyeonggong", "")).strip()
+        if dgy:
+            if dgy not in skill_map:
+                issues.append(f"[skills.json] default_gyeonggong references unknown skill '{dgy}'")
+            elif skill_map[dgy].get("kind", "active") != "gyeonggong":
+                issues.append(f"[skills.json] default_gyeonggong '{dgy}' must have kind 'gyeonggong'")
 
         return {"ok": len(issues) == 0, "issues": issues}

@@ -46,6 +46,8 @@ void SkillManager::Shutdown() {
     m_effectRegistry.clear();
     m_equippedSlots.clear();
     m_slotCooldowns.clear();
+    m_equippedGyeonggongId.clear();
+    m_gyeonggongCooldown = 0.0f;
     m_unlockedSkills.clear();
     m_passiveCooldowns.clear();
     m_inPassiveTrigger = false;
@@ -81,6 +83,8 @@ void SkillManager::Reset() {
     m_unlockedSlotCount = std::clamp(cfg.defaultEquipSlots, 1, std::clamp(cfg.maxEquipSlots, 1, 10));
     m_equippedSlots.assign(static_cast<size_t>(m_unlockedSlotCount), "");
     m_slotCooldowns.assign(static_cast<size_t>(m_unlockedSlotCount), 0.0f);
+    m_equippedGyeonggongId.clear();
+    m_gyeonggongCooldown = 0.0f;
     m_unlockedSkills.clear();
     m_passiveCooldowns.clear();
     m_inPassiveTrigger = false;
@@ -94,6 +98,13 @@ void SkillManager::Reset() {
         if (spec && spec->kind == SkillKind::Active) {
             UnlockSkill(sid, false);
             m_equippedSlots[i] = sid;
+        }
+    }
+    if (!cfg.defaultGyeonggong.empty()) {
+        const SkillSpec* gspec = data.GetSkillSpec(cfg.defaultGyeonggong);
+        if (gspec && gspec->kind == SkillKind::Gyeonggong) {
+            UnlockSkill(cfg.defaultGyeonggong, false);
+            m_equippedGyeonggongId = cfg.defaultGyeonggong;
         }
     }
     GameManager::Get().Entities().RecalculatePlayerStats();
@@ -127,9 +138,16 @@ bool SkillManager::UnlockSkill(const std::string& skillId, bool showToast) {
         GameManager::Get().Entities().RecalculatePlayerStats();
     }
     if (showToast) {
-        const char* toastKey = (spec->kind == SkillKind::Passive) ? "toast.passive_unlocked" : "toast.skill_unlocked";
-        GameManager::Get().AddToast(data.FormatText(toastKey, {spec->name}),
-                                    spec->kind == SkillKind::Passive ? GOLD : SKYBLUE, 3.2f);
+        const char* toastKey = "toast.skill_unlocked";
+        Color toastCol = SKYBLUE;
+        if (spec->kind == SkillKind::Passive) {
+            toastKey = "toast.passive_unlocked";
+            toastCol = GOLD;
+        } else if (spec->kind == SkillKind::Gyeonggong) {
+            toastKey = "toast.gyeonggong_unlocked";
+            toastCol = Color{130, 240, 215, 255};
+        }
+        GameManager::Get().AddToast(data.FormatText(toastKey, {spec->name}), toastCol, 3.2f);
     }
     return true;
 }
@@ -233,6 +251,58 @@ float SkillManager::GetSlotCooldown(int slotIdx) const {
     return m_slotCooldowns[static_cast<size_t>(slotIdx)];
 }
 
+bool SkillManager::EquipGyeonggong(const std::string& skillId, bool showToast) {
+    const auto& data = GameManager::Get().Data();
+    const SkillSpec* spec = data.GetSkillSpec(skillId);
+    if (!spec || spec->kind != SkillKind::Gyeonggong || !IsSkillUnlocked(skillId)) return false;
+    if (m_equippedGyeonggongId == skillId) return true;
+
+    m_equippedGyeonggongId = skillId;
+    m_gyeonggongCooldown = 0.0f;
+    if (showToast) {
+        GameManager::Get().AddToast(data.FormatText("toast.gyeonggong_equipped", {spec->name}),
+                                    Color{130, 240, 215, 255}, 2.2f);
+    }
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
+bool SkillManager::UnequipGyeonggong() {
+    m_equippedGyeonggongId.clear();
+    m_gyeonggongCooldown = 0.0f;
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
+bool SkillManager::TryCastGyeonggong(bool ignoreCooldown) {
+    if (m_equippedGyeonggongId.empty()) return false;
+    if (!ignoreCooldown && m_gyeonggongCooldown > 0.0f) return false;
+
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(m_equippedGyeonggongId);
+    if (!spec || spec->kind != SkillKind::Gyeonggong) return false;
+
+    auto& ent = GameManager::Get().Entities();
+    auto& player = ent.GetPlayerMutable();
+    if (player.hp <= 0) return false;
+    if (player.status.IsStunned()) {
+        GameManager::Get().AddToast(GameManager::Get().Data().GetText("toast.skill_stunned"), ORANGE, 1.6f);
+        return false;
+    }
+
+    if (!DeductCost(*spec, true)) return false;
+
+    m_gyeonggongCooldown = spec->cooldown;
+
+    // Gyeonggong glides along current facing direction without forcing an attack swing animation
+    SkillExecContext ctx;
+    ctx.origin = player.pos;
+    ctx.direction = SafeNorm(player.facingVec);
+    ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
+    ctx.fromPlayer = true;
+    ExecuteEffects(spec->effects, ctx);
+    return true;
+}
+
 bool SkillManager::CanPayCost(const SkillSpec& spec) const {
     const auto& player = GameManager::Get().Entities().GetPlayer();
     switch (spec.costType) {
@@ -324,12 +394,29 @@ bool SkillManager::TryCastSlot(int slotIdx) {
 }
 
 bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCooldown) {
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
+    if (!spec) return false;
+    if (spec->kind == SkillKind::Gyeonggong) {
+        if (m_equippedGyeonggongId == skillId) {
+            return TryCastGyeonggong(ignoreCooldown);
+        }
+        auto& ent = GameManager::Get().Entities();
+        const auto& player = ent.GetPlayer();
+        if (player.hp <= 0 || player.status.IsStunned()) return false;
+        if (!DeductCost(*spec, true)) return false;
+        SkillExecContext ctx;
+        ctx.origin = player.pos;
+        ctx.direction = SafeNorm(player.facingVec);
+        ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
+        ctx.fromPlayer = true;
+        ExecuteEffects(spec->effects, ctx);
+        return true;
+    }
     int slotIdx = FindEquippedSlot(skillId);
     if (slotIdx >= 0 && !ignoreCooldown) {
         return TryCastSlot(slotIdx);
     }
-    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
-    if (!spec || spec->kind != SkillKind::Active) return false;
+    if (spec->kind != SkillKind::Active) return false;
     auto& ent = GameManager::Get().Entities();
     const auto& player = ent.GetPlayer();
     if (player.hp <= 0 || player.status.IsStunned()) return false;
@@ -457,6 +544,9 @@ void SkillManager::Update(float dt) {
     for (float& cd : m_slotCooldowns) {
         if (cd > 0.0f) cd = std::max(0.0f, cd - dt);
     }
+    if (m_gyeonggongCooldown > 0.0f) {
+        m_gyeonggongCooldown = std::max(0.0f, m_gyeonggongCooldown - dt);
+    }
     for (auto& kv : m_passiveCooldowns) {
         if (kv.second > 0.0f) kv.second = std::max(0.0f, kv.second - dt);
     }
@@ -466,6 +556,10 @@ void SkillManager::Update(float dt) {
     if (gm.UI().IsBlockingGameplayInput()) return;
 
     const auto& input = gm.Input();
+    if (input.IsActionPressed(InputAction::Gyeonggong)) {
+        TryCastGyeonggong();
+        return;
+    }
     for (int i = 0; i < m_unlockedSlotCount && i < 10; ++i) {
         if (input.IsActionPressed(SkillSlotToInputAction(i))) {
             TryCastSlot(i);
@@ -659,9 +753,13 @@ void SkillManager::HandleBuffStat(const SkillEffectSpec& ef, const SkillExecCont
 void SkillManager::HandleDashImpulse(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
     p.dashDir = SafeNorm(ctx.direction);
-    p.dashTimer = std::max(p.dashTimer, std::max(0.08f, ef.duration));
+    float dur = std::max(0.08f, ef.duration);
+    p.dashTimer = std::max(p.dashTimer, dur);
+    p.dashDurationTotal = dur;
+    p.dashSpeed = (ef.speed > 1.0f) ? ef.speed : GameManager::Get().Data().GetPlayerSpec().dashSpeed;
+    p.dashIsRoll = false;
     if (ef.grantInvuln) {
-        p.invulnTimer = std::max(p.invulnTimer, ef.duration + 0.08f);
+        p.invulnTimer = std::max(p.invulnTimer, dur + 0.08f);
     }
 }
 
@@ -729,6 +827,7 @@ nlohmann::json SkillManager::Serialize() const {
     return {
         {"unlocked_slot_count", m_unlockedSlotCount},
         {"equipped_slots", m_equippedSlots},
+        {"equipped_gyeonggong", m_equippedGyeonggongId},
         {"unlocked_skills", m_unlockedSkills}
     };
 }
@@ -761,6 +860,20 @@ void SkillManager::Deserialize(const nlohmann::json& j) {
             }
             ++idx;
         }
+    }
+
+    if (j.contains("equipped_gyeonggong") && j["equipped_gyeonggong"].is_string()) {
+        std::string gsid = j["equipped_gyeonggong"].get<std::string>();
+        if (gsid.empty()) {
+            m_equippedGyeonggongId.clear();
+        } else {
+            const SkillSpec* gspec = data.GetSkillSpec(gsid);
+            if (gspec && gspec->kind == SkillKind::Gyeonggong) {
+                UnlockSkill(gsid, false);
+                m_equippedGyeonggongId = gsid;
+            }
+        }
+        m_gyeonggongCooldown = 0.0f;
     }
     GameManager::Get().Entities().RecalculatePlayerStats();
 }

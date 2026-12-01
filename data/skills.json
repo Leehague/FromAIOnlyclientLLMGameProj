@@ -7,6 +7,7 @@
     "aegis_heal",
     "ember_bolt"
   ],
+  "default_gyeonggong": "wind_step_gyeonggong",
   "skills": [
     {
       "id": "whirlwind_slash",
@@ -538,6 +539,42 @@
           "target": "caster_aoe",
           "radius": 82.0,
           "duration": 1.4
+        }
+      ]
+    },
+    {
+      "id": "wind_step_gyeonggong",
+      "name": "청풍 경공보",
+      "school": "martial",
+      "kind": "gyeonggong",
+      "passive_trigger": "none",
+      "description": "몸을 가볍게 날려 전방으로 쾌속 질주하고 4초간 바람처럼 빠르게 이동합니다.",
+      "icon_art_id": 602,
+      "cost_type": "energy",
+      "cost_amount": 20,
+      "cooldown": 4.0,
+      "unlock_level": 1,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.4,
+          "duration": 0.28,
+          "tint": [150, 245, 225, 225]
+        },
+        {
+          "type": "dash_impulse",
+          "target": "self",
+          "speed": 460.0,
+          "duration": 0.24,
+          "grant_invuln": true
+        },
+        {
+          "type": "buff_stat",
+          "target": "self",
+          "atk_buff_mult": 1.0,
+          "speed_buff_mult": 1.45,
+          "duration": 4.0
         }
       ]
     }

@@ -74,6 +74,7 @@ void EntityManager::RevivePlayerFull() {
     m_player.invulnTimer = 1.5f;
     m_player.attackTimer = 0.0f;
     m_player.dashTimer = 0.0f;
+    m_player.dashIsRoll = false;
 }
 
 int EntityManager::GetEffectivePlayerAtk() const {
@@ -369,6 +370,7 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
     m_player.pos = mapMgr.TileToWorldCenter(spawnTileX, spawnTileY);
     m_player.warpCooldownTimer = 0.65f;
     m_player.dashTimer = 0.0f;
+    m_player.dashIsRoll = false;
     m_gatherCooldowns.clear();
 
     // Populate NPCs for this map
@@ -563,16 +565,25 @@ void EntityManager::UpdatePlayer(float dt) {
         m_player.facingVec = Direction8ToVector(m_player.dir);
     }
 
-    // Dash Input
+    // Roll Input (뇌려타곤 — short moderate-speed continuous evasion roll with dedicated 8-dir roll animation)
     if (!uiBlocking && !stunned && input.IsActionPressed(InputAction::Dash) && m_player.dashCooldownTimer <= 0.0f && m_player.dashTimer <= 0.0f) {
         m_player.dashTimer = spec.dashDuration;
+        m_player.dashDurationTotal = std::max(0.05f, spec.dashDuration);
         m_player.dashCooldownTimer = spec.dashCooldown;
-        m_player.invulnTimer = std::max(m_player.invulnTimer, spec.dashDuration + 0.06f);
+        m_player.dashSpeed = spec.dashSpeed;
+        m_player.dashIsRoll = true;
+        m_player.invulnTimer = std::max(m_player.invulnTimer, spec.dashDuration + 0.04f);
         m_player.dashDir = moving ? VecNorm(Vector2{ix, iy}) : m_player.facingVec;
+        m_player.dir = VectorToDirection8(m_player.dashDir.x, m_player.dashDir.y, m_player.dir);
+        m_player.facingVec = Direction8ToVector(m_player.dir);
+        m_player.attackTimer = 0.0f;
+        m_player.animState = AnimState::Roll;
+        m_player.animFrame = 0;
+        m_player.animTimer = 0.0f;
     }
 
-    // Melee Attack Input (customizable key or Left Mouse)
-    bool attackPressed = !uiBlocking && !stunned &&
+    // Melee Attack Input (customizable key or Left Mouse; blocked mid-roll)
+    bool attackPressed = !uiBlocking && !stunned && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll) &&
         (input.IsActionPressed(InputAction::Attack) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
     if (attackPressed && m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) {
         m_player.attackTimer = spec.attackDuration;
@@ -583,11 +594,16 @@ void EntityManager::UpdatePlayer(float dt) {
         m_player.animTimer = 0.0f;
     }
 
-    // Movement execution (incorporates skill speed buffs)
+    // Movement execution (roll uses spec.dashSpeed; Gyeonggong / dash_impulse skills use their own effect speed)
     if (m_player.dashTimer > 0.0f) {
         m_player.dashTimer -= dt;
-        Vector2 delta{m_player.dashDir.x * spec.dashSpeed * dt, m_player.dashDir.y * spec.dashSpeed * dt};
+        float speed = (m_player.dashSpeed > 1.0f) ? m_player.dashSpeed : spec.dashSpeed;
+        Vector2 delta{m_player.dashDir.x * speed * dt, m_player.dashDir.y * speed * dt};
         MoveEntityWithCollision(m_player.pos, m_player.radius, delta);
+        if (m_player.dashTimer <= 0.0f) {
+            m_player.dashTimer = 0.0f;
+            m_player.dashIsRoll = false;
+        }
     } else if (moving) {
         Vector2 moveDir = VecNorm(Vector2{ix, iy});
         float speedScale = ((m_player.attackTimer > 0.0f) ? 0.55f : 1.0f) * m_player.moveSpeedMult * m_player.status.speedBuffMult;
@@ -596,7 +612,9 @@ void EntityManager::UpdatePlayer(float dt) {
     }
 
     // Attack timer & hit trigger mid-swing
-    if (m_player.attackTimer > 0.0f) {
+    if (m_player.dashTimer > 0.0f && m_player.dashIsRoll) {
+        m_player.animState = AnimState::Roll;
+    } else if (m_player.attackTimer > 0.0f) {
         m_player.attackTimer -= dt;
         if (!m_player.attackHitApplied && m_player.attackTimer <= spec.attackDuration * 0.65f) {
             m_player.attackHitApplied = true;
@@ -608,14 +626,20 @@ void EntityManager::UpdatePlayer(float dt) {
     }
 
     // 8-Direction Sprite Frame Advancement
-    float fps = spec.anim.idleFps;
-    if (m_player.animState == AnimState::Walk) fps = spec.anim.walkFps;
-    else if (m_player.animState == AnimState::Attack) fps = spec.anim.attackFps;
+    if (m_player.animState == AnimState::Roll) {
+        float progress = 1.0f - std::clamp(m_player.dashTimer / std::max(0.05f, m_player.dashDurationTotal), 0.0f, 1.0f);
+        m_player.animFrame = std::clamp(static_cast<int>(progress * static_cast<float>(spec.anim.framesPerRow)),
+                                        0, std::max(0, spec.anim.framesPerRow - 1));
+    } else {
+        float fps = spec.anim.idleFps;
+        if (m_player.animState == AnimState::Walk) fps = spec.anim.walkFps;
+        else if (m_player.animState == AnimState::Attack) fps = spec.anim.attackFps;
 
-    m_player.animTimer += dt * fps;
-    if (m_player.animTimer >= 1.0f) {
-        m_player.animTimer -= 1.0f;
-        m_player.animFrame = (m_player.animFrame + 1) % spec.anim.framesPerRow;
+        m_player.animTimer += dt * fps;
+        if (m_player.animTimer >= 1.0f) {
+            m_player.animTimer -= 1.0f;
+            m_player.animFrame = (m_player.animFrame + 1) % spec.anim.framesPerRow;
+        }
     }
 
     // Town Healing Fountain aura (restores HP, MP & Energy)
@@ -917,7 +941,8 @@ void EntityManager::RenderPlayer() const {
     const auto& res = GameManager::Get().Resources();
 
     int artId = spec.anim.idleArtId;
-    if (m_player.animState == AnimState::Walk) artId = spec.anim.walkArtId;
+    if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
+    else if (m_player.animState == AnimState::Walk) artId = spec.anim.walkArtId;
     else if (m_player.animState == AnimState::Attack) artId = spec.anim.attackArtId;
 
     const Texture2D& tex = res.GetTexture(artId);
@@ -931,6 +956,24 @@ void EntityManager::RenderPlayer() const {
 
     // Ground shadow & status auras (Shield / Buff)
     DrawEllipse(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 8.0f), 11.0f, 5.0f, Color{0, 0, 0, 110});
+
+    // Roll ground dust trail vs Gyeonggong wind-glide afterimages
+    if (m_player.dashTimer > 0.0f) {
+        if (m_player.dashIsRoll) {
+            Vector2 dust1{m_player.pos.x - m_player.dashDir.x * 10.0f, m_player.pos.y + 7.0f - m_player.dashDir.y * 6.0f};
+            Vector2 dust2{m_player.pos.x - m_player.dashDir.x * 18.0f, m_player.pos.y + 8.0f - m_player.dashDir.y * 11.0f};
+            DrawCircleV(dust1, 4.5f, Color{214, 198, 170, 150});
+            DrawCircleV(dust2, 3.0f, Color{234, 222, 198, 105});
+        } else {
+            for (int ghost = 2; ghost >= 1; --ghost) {
+                float off = static_cast<float>(ghost) * 11.0f;
+                Rectangle gDst{dst.x - m_player.dashDir.x * off, dst.y - m_player.dashDir.y * off, dst.width, dst.height};
+                unsigned char ga = (ghost == 1) ? 130 : 75;
+                DrawTexturePro(tex, src, gDst, Vector2{0, 0}, 0.0f, Color{135, 240, 225, ga});
+            }
+        }
+    }
+
     if (m_player.status.buffTimer > 0.0f) {
         DrawCircleLines(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y - 2.0f), 19.0f, Color{255, 210, 70, 190});
     }
@@ -941,7 +984,8 @@ void EntityManager::RenderPlayer() const {
 
     Color tint = WHITE;
     if (m_player.hitFlashTimer > 0.0f) tint = RED;
-    else if (m_player.dashTimer > 0.0f) tint = Color{150, 230, 255, 200};
+    else if (m_player.dashTimer > 0.0f && !m_player.dashIsRoll) tint = Color{165, 248, 235, 225};
+    else if (m_player.dashTimer > 0.0f && m_player.dashIsRoll) tint = Color{248, 242, 230, 245};
     else if (m_player.invulnTimer > 0.0f && static_cast<int>(m_player.invulnTimer * 18.0f) % 2 == 0) {
         tint = Color{255, 255, 255, 140};
     }

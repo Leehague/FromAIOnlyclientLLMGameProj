@@ -14,9 +14,10 @@ bool InputManager::ParseActionId(const std::string& id, InputAction& outAction) 
     if (id == "move_down")  { outAction = InputAction::MoveDown;  return true; }
     if (id == "move_left")  { outAction = InputAction::MoveLeft;  return true; }
     if (id == "move_right") { outAction = InputAction::MoveRight; return true; }
-    if (id == "attack")     { outAction = InputAction::Attack;    return true; }
-    if (id == "dash")       { outAction = InputAction::Dash;      return true; }
-    if (id == "interact")   { outAction = InputAction::Interact;  return true; }
+    if (id == "attack")     { outAction = InputAction::Attack;     return true; }
+    if (id == "dash")       { outAction = InputAction::Dash;       return true; }
+    if (id == "gyeonggong") { outAction = InputAction::Gyeonggong; return true; }
+    if (id == "interact")   { outAction = InputAction::Interact;   return true; }
     if (id == "skill_1")    { outAction = InputAction::Skill1;    return true; }
     if (id == "skill_2")    { outAction = InputAction::Skill2;    return true; }
     if (id == "skill_3")    { outAction = InputAction::Skill3;    return true; }

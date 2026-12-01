@@ -6,6 +6,7 @@
     { "action": "move_right", "label_key": "key.action.move_right", "primary": 68,  "secondary": 262 },
     { "action": "attack",     "label_key": "key.action.attack",     "primary": 74,  "secondary": 32  },
     { "action": "dash",       "label_key": "key.action.dash",       "primary": 340, "secondary": 0   },
+    { "action": "gyeonggong", "label_key": "key.action.gyeonggong", "primary": 70,  "secondary": 0   },
     { "action": "interact",   "label_key": "key.action.interact",   "primary": 69,  "secondary": 0   },
     { "action": "skill_1",    "label_key": "key.action.skill_1",    "primary": 49,  "secondary": 0   },
     { "action": "skill_2",    "label_key": "key.action.skill_2",    "primary": 50,  "secondary": 0   },

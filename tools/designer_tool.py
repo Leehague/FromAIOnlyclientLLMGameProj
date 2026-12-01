@@ -310,11 +310,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sk_sub.add_parser("effects", help="List all registered atomic skill effect handlers and parameters")
     p.add_argument("--json", action="store_true", dest="as_json")
 
-    p = sk_sub.add_parser("config", help="View or update global skill slot config (default 3 .. max 10)")
+    p = sk_sub.add_parser("config", help="View or update global skill slot & default gyeonggong config")
     p.add_argument("--default-slots", type=int, default=None, dest="default_slots")
     p.add_argument("--max-slots", type=int, default=None, dest="max_slots")
     p.add_argument("--expand-cost", type=int, default=None, dest="expand_cost")
-    p.add_argument("--default-equipped", default=None, help="Comma-separated default equipped skill IDs")
+    p.add_argument("--default-equipped", default=None, help="Comma-separated default equipped active skill IDs")
+    p.add_argument("--default-gyeonggong", default=None, dest="default_gyeonggong", help="Default equipped Gyeonggong skill ID (empty to clear)")
     p.add_argument("--json", action="store_true", dest="as_json")
 
     p = sk_sub.add_parser("list", help="List all skills and their composed effect pipelines")
@@ -658,9 +659,9 @@ def main(argv=None) -> int:
                     for r in rows
                 ])
             elif sc == "config":
-                if any(v is not None for v in (args.default_slots, args.max_slots, args.expand_cost, args.default_equipped)):
+                if any(v is not None for v in (args.default_slots, args.max_slots, args.expand_cost, args.default_equipped, args.default_gyeonggong)):
                     deq = [s.strip() for s in args.default_equipped.split(",") if s.strip()] if args.default_equipped is not None else None
-                    res = core.update_skill_config(args.default_slots, args.max_slots, args.expand_cost, deq)
+                    res = core.update_skill_config(args.default_slots, args.max_slots, args.expand_cost, deq, args.default_gyeonggong)
                 else:
                     res = core.get_skill_config()
                 _emit(res, as_json)

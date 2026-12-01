@@ -45,6 +45,13 @@ public:
     int FindEquippedSlot(const std::string& skillId) const;
     float GetSlotCooldown(int slotIdx) const;
 
+    // Dedicated Gyeonggong (경공) movement skill slot (separate from 1..0 active combat slots)
+    bool EquipGyeonggong(const std::string& skillId, bool showToast = false);
+    bool UnequipGyeonggong();
+    const std::string& GetEquippedGyeonggongId() const { return m_equippedGyeonggongId; }
+    float GetGyeonggongCooldown() const { return m_gyeonggongCooldown; }
+    bool TryCastGyeonggong(bool ignoreCooldown = false);
+
     // Resource cost & casting (Active skills)
     bool CanPayCost(const SkillSpec& spec) const;
     bool TryCastSlot(int slotIdx);
@@ -86,6 +93,8 @@ private:
     int m_unlockedSlotCount = 3;
     std::vector<std::string> m_equippedSlots;
     std::vector<float> m_slotCooldowns;
+    std::string m_equippedGyeonggongId;
+    float m_gyeonggongCooldown = 0.0f;
     std::vector<std::string> m_unlockedSkills;
     std::unordered_map<std::string, float> m_passiveCooldowns;
     bool m_inPassiveTrigger = false;

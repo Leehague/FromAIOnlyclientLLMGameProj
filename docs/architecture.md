@@ -59,7 +59,7 @@ Shutdown (11 → 1):
 
 | 데이터 파일 | 핵심 C++ 소비처 | 기획자 툴 연동 (`tools/`) |
 | :--- | :--- | :--- |
-| `data/skills.json` | `Types.h`(`SkillSpec`), `DataManager::LoadSkills`, `SkillManager`, `EntityManager::RecalculatePlayerStats`, `CombatManager`, `UIManager::RenderSkillPanel` | `designer_core.py`(`SKILL_*`, `create_skill`, `update_skill_meta`, `validate_skills`), `designer_tool.py`(`skill` 서브커맨드) |
+| `data/skills.json` | `Types.h`(`SkillSpec`, `SkillKind::Gyeonggong`), `DataManager::LoadSkills`, `SkillManager`(전투 초식·심법·전용 경공 슬롯), `EntityManager::RecalculatePlayerStats`, `CombatManager`, `UIManager::RenderSkillPanel`/`RenderActionBar` | `designer_core.py`(`SKILL_*`, `SKILL_KINDS`, `create_skill`, `update_skill_config`, `validate_skills`), `designer_tool.py`(`skill` 서브커맨드) |
 | `data/items.json` | `Types.h`(`ItemSpec`), `DataManager::LoadItems`, `EconomyManager`, `EntityManager::RecalculatePlayerStats`, `UIManager::RenderShopPanel`/`RenderInventoryPanel` | `designer_core.py`(`DESIGN_DOCS["items"]`, `validate_all`) |
 | `data/quests.json` | `Types.h`(`QuestSpec`), `DataManager::LoadQuests`, `QuestManager`, `EntityManager`(NPC 마커·채집), `UIManager`(트래커·일지·대화) | `designer_core.py`(`validate_all` — `kill`/`talk`/`gather`/`deliver` 교차 검증) |
 | `data/npcs.json` | `Types.h`(`NpcSpec`), `DataManager::LoadNpcs`, `EntityManager::RenderNpc`, `UIManager::InteractWithNpc`/`RenderNpcServicePanel` | `designer_core.py`(`validate_all` — 역할·상점 아이템·좌표 통행성 검증) |
@@ -68,7 +68,7 @@ Shutdown (11 → 1):
 | `data/ui_layout.json` | `Types.h`(`UILayoutSpec`), `DataManager::LoadUILayout`, `UIManager`(로비·HUD·팝업 위젯 좌표/색상) | `designer_core.py`(`lobby`/`ui-hud` 편집·`validate_ui_layout`) |
 | `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art_resources.md` |
 | `data/player.json` / `monsters.json` / `bosses.json` | `DataManager`, `EntityManager`, `CombatManager` | `designer_core.py`(`validate_all`) |
-| `data/keybindings.json` | `InputManager`(25개 액션 매핑 + `saves/keybindings.json`), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
+| `data/keybindings.json` | `InputManager`(26개 액션 매핑 + `saves/keybindings.json`), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
 
 ---
 

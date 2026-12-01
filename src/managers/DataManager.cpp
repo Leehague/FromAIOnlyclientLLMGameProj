@@ -299,6 +299,7 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.idleArtId = a.value("idle_art_id", 101);
         m_playerSpec.anim.walkArtId = a.value("walk_art_id", 102);
         m_playerSpec.anim.attackArtId = a.value("attack_art_id", 103);
+        m_playerSpec.anim.rollArtId = a.value("roll_art_id", 104);
         m_playerSpec.anim.frameWidth = a.value("frame_width", 48);
         m_playerSpec.anim.frameHeight = a.value("frame_height", 48);
         m_playerSpec.anim.framesPerRow = a.value("frames_per_row", 4);
@@ -306,6 +307,7 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.idleFps = a.value("idle_fps", 4.5f);
         m_playerSpec.anim.walkFps = a.value("walk_fps", 10.0f);
         m_playerSpec.anim.attackFps = a.value("attack_fps", 15.0f);
+        m_playerSpec.anim.rollFps = a.value("roll_fps", 13.5f);
         return true;
     } catch (const std::exception& e) {
         std::cerr << "[DataManager] Error parsing player.json: " << e.what() << "\n";
@@ -661,7 +663,8 @@ static SkillSchool ParseSkillSchool(const std::string& s) {
 }
 
 static SkillKind ParseSkillKind(const std::string& s) {
-    if (s == "passive") return SkillKind::Passive;
+    if (s == "passive")    return SkillKind::Passive;
+    if (s == "gyeonggong") return SkillKind::Gyeonggong;
     return SkillKind::Active;
 }
 
@@ -689,6 +692,7 @@ bool DataManager::LoadSkills() {
                 m_skillConfig.defaultEquipped.push_back(sid.get<std::string>());
             }
         }
+        m_skillConfig.defaultGyeonggong = root.value("default_gyeonggong", "");
 
         m_skills.clear();
         m_skillMap.clear();

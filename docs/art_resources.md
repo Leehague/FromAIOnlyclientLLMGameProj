@@ -121,3 +121,4 @@
 | `513` | `assets/items/item_robe_dosa.png` | 32x32 | 푸른 구름 무늬 조선 청운 도사복 아이콘 |
 | `17` | `assets/tiles/tile_16_thatch_roof.png` | 32x32 | 조선 초가집 짚 지붕 (용마름·고삿줄·처마 가로 심리스 타일) |
 | `18` | `assets/tiles/tile_17_thatch_wall.png` | 32x32 | 조선 초가집 황토 흙벽 (목조 기둥·한지 격자창·막돌 기단 타일) |
+| `104` | `assets/characters/player_roll_png.png` | 192x384 | 조선 산중 검객 구르기(뇌려타곤) 8방향 스프라이트 시트 (48x48 x 4프레임 x 8방향) |
