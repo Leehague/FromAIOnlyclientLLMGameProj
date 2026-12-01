@@ -146,6 +146,15 @@ uniform vec3 uSlashTint;
 
 out vec4 finalColor;
 
+vec3 rgb2hsv(vec3 c) {
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    float e = 1.0e-5;
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
 void main() {
     vec4 texel = texture(texture0, fragTexCoord);
     if (texel.a < 0.01) {
@@ -153,20 +162,29 @@ void main() {
         return;
     }
     vec3 rgb = texel.rgb;
+    vec3 hsv = rgb2hsv(rgb);
+
     if (uSwapArmor == 1) {
-        const vec3 srcMid  = vec3(52.0 / 255.0, 104.0 / 255.0, 178.0 / 255.0);
-        const vec3 srcHi   = vec3(94.0 / 255.0, 152.0 / 255.0, 224.0 / 255.0);
-        const vec3 srcDark = vec3(32.0 / 255.0,  68.0 / 255.0, 128.0 / 255.0);
-        const vec3 srcSash = vec3(188.0 / 255.0, 42.0 / 255.0,  48.0 / 255.0);
-        if (distance(rgb, srcMid) < 0.045)       rgb = uRobeMid;
-        else if (distance(rgb, srcHi) < 0.045)   rgb = uRobeHi;
-        else if (distance(rgb, srcDark) < 0.045) rgb = uRobeDark;
-        else if (distance(rgb, srcSash) < 0.045) rgb = uSashCol;
+        // HSV Hue-Band 1: Blue Joseon Dopo Robe (hue 190..260 deg -> 0.53..0.72)
+        // Smoothly preserves multi-tone shading & folds across high-res AI / HD-2D sprites
+        if (hsv.x >= 0.53 && hsv.x <= 0.72 && hsv.y >= 0.24 && hsv.z >= 0.14) {
+            float t = clamp((hsv.z - 0.26) / 0.62, 0.0, 1.0);
+            vec3 mapped = (t < 0.5)
+                ? mix(uRobeDark, uRobeMid, t * 2.0)
+                : mix(uRobeMid, uRobeHi, (t - 0.5) * 2.0);
+            rgb = mapped;
+        }
+        // HSV Hue-Band 2: Rich Crimson Waist Sash (hue < 20 deg or > 332 deg, high saturation so warm skin is untouched)
+        else if ((hsv.x <= 0.055 || hsv.x >= 0.92) && hsv.y >= 0.48 && hsv.z >= 0.22) {
+            float luma = clamp(hsv.z / 0.74, 0.42, 1.25);
+            rgb = clamp(uSashCol * luma, 0.0, 1.0);
+        }
     }
     if (uSwapSlash == 1) {
-        const vec3 srcSlash = vec3(130.0 / 255.0, 228.0 / 255.0, 255.0 / 255.0);
-        if (distance(rgb, srcSlash) < 0.085) {
-            rgb = uSlashTint;
+        // HSV Hue-Band 3: Bright Cyan Ki-Slash Trail in player_attack.png (hue 165..205 deg)
+        if (hsv.x >= 0.46 && hsv.x <= 0.57 && hsv.y >= 0.28 && hsv.z >= 0.72) {
+            float luma = clamp(hsv.z / 0.95, 0.70, 1.15);
+            rgb = clamp(uSlashTint * luma, 0.0, 1.0);
         }
     }
     finalColor = vec4(rgb, texel.a) * colDiffuse * fragColor;

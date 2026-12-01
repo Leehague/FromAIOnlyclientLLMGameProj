@@ -283,6 +283,8 @@ struct PlayerAnimSpec {
     int rollArtId = 104;
     int frameWidth = 48;
     int frameHeight = 48;
+    float renderWidth = 48.0f;  // World-space display size (decoupled from source texture pixel resolution)
+    float renderHeight = 48.0f;
     int framesPerRow = 4;
     int directions = 8;
     float idleFps = 4.5f;
@@ -352,6 +354,7 @@ struct MonsterSpec {
     float respawnTime = 12.0f;
     int artId = 201;
     int frameSize = 40;
+    float renderSize = 40.0f;
     int frames = 4;
     bool ranged = false;
 };
@@ -382,6 +385,7 @@ struct BossSpec {
     std::string dropItemId;
     int artId = 301;
     int frameSize = 80;
+    float renderSize = 80.0f;
     int frames = 4;
 };
 
@@ -394,6 +398,7 @@ struct NpcSpec {
     int tileY = 0;
     int artId = 401;
     int frameSize = 40;
+    float renderSize = 40.0f;
     int frames = 4;
     std::string greeting;
     std::vector<std::string> shopItems;

@@ -302,6 +302,8 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.rollArtId = a.value("roll_art_id", 104);
         m_playerSpec.anim.frameWidth = a.value("frame_width", 48);
         m_playerSpec.anim.frameHeight = a.value("frame_height", 48);
+        m_playerSpec.anim.renderWidth = a.value("render_width", static_cast<float>(m_playerSpec.anim.frameWidth));
+        m_playerSpec.anim.renderHeight = a.value("render_height", static_cast<float>(m_playerSpec.anim.frameHeight));
         m_playerSpec.anim.framesPerRow = a.value("frames_per_row", 4);
         m_playerSpec.anim.directions = a.value("directions", 8);
         m_playerSpec.anim.idleFps = a.value("idle_fps", 4.5f);
@@ -411,6 +413,7 @@ bool DataManager::LoadMonsters() {
             spec.respawnTime = m.value("respawn_time", 12.0f);
             spec.artId = m.value("art_id", 201);
             spec.frameSize = m.value("frame_size", 40);
+            spec.renderSize = m.value("render_size", static_cast<float>(spec.frameSize));
             spec.frames = m.value("frames", 4);
             spec.ranged = m.value("ranged", false);
             m_monsterMap[spec.id] = spec;
@@ -454,6 +457,7 @@ bool DataManager::LoadBosses() {
             spec.dropItemId = b.value("drop_item_id", "");
             spec.artId = b.value("art_id", 301);
             spec.frameSize = b.value("frame_size", 80);
+            spec.renderSize = b.value("render_size", static_cast<float>(spec.frameSize));
             spec.frames = b.value("frames", 4);
             m_bossMap[spec.id] = spec;
         }
@@ -481,6 +485,7 @@ bool DataManager::LoadNpcs() {
             spec.tileY = n.at("tile")[1].get<int>();
             spec.artId = n.value("art_id", 401);
             spec.frameSize = n.value("frame_size", 40);
+            spec.renderSize = n.value("render_size", static_cast<float>(spec.frameSize));
             spec.frames = n.value("frames", 4);
             spec.greeting = n.value("greeting", "");
             if (n.contains("shop_items")) {

@@ -955,11 +955,13 @@ void EntityManager::RenderPlayer() const {
     const Texture2D& tex = res.GetTexture(artId);
     float fw = static_cast<float>(spec.anim.frameWidth);
     float fh = static_cast<float>(spec.anim.frameHeight);
+    float rw = (spec.anim.renderWidth > 1.0f) ? spec.anim.renderWidth : fw;
+    float rh = (spec.anim.renderHeight > 1.0f) ? spec.anim.renderHeight : fh;
 
     // Row = Direction8 (0..7), Col = animFrame (0..3)
     int row = static_cast<int>(m_player.dir);
     Rectangle src{m_player.animFrame * fw, row * fh, fw, fh};
-    Rectangle dst{m_player.pos.x - fw * 0.5f, m_player.pos.y - fh * 0.65f, fw, fh};
+    Rectangle dst{m_player.pos.x - rw * 0.5f, m_player.pos.y - rh * 0.65f, rw, rh};
 
     // Ground shadow & status auras (Armor Aura / Shield / Buff)
     DrawEllipse(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 8.0f), 11.0f, 5.0f, Color{0, 0, 0, 110});
@@ -1121,8 +1123,9 @@ void EntityManager::RenderNpc(const NpcEntity& npc) const {
 
     const Texture2D& tex = res.GetTexture(spec->artId);
     float fs = static_cast<float>(spec->frameSize);
+    float rs = (spec->renderSize > 1.0f) ? spec->renderSize : fs;
     Rectangle src{npc.animFrame * fs, 0.0f, fs, fs};
-    Rectangle dst{npc.pos.x - fs * 0.5f, npc.pos.y - fs * 0.65f, fs, fs};
+    Rectangle dst{npc.pos.x - rs * 0.5f, npc.pos.y - rs * 0.65f, rs, rs};
 
     DrawEllipse(static_cast<int>(npc.pos.x), static_cast<int>(npc.pos.y + 8.0f), 11.0f, 5.0f, Color{0, 0, 0, 110});
     DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, WHITE);
@@ -1166,8 +1169,9 @@ void EntityManager::RenderMonster(const MonsterEntity& m) const {
 
     const Texture2D& tex = res.GetTexture(spec->artId);
     float fs = static_cast<float>(spec->frameSize);
+    float rs = (spec->renderSize > 1.0f) ? spec->renderSize : fs;
     Rectangle src{m.animFrame * fs, 0.0f, m.facingLeft ? -fs : fs, fs};
-    Rectangle dst{m.pos.x - fs * 0.5f, m.pos.y - fs * 0.62f, fs, fs};
+    Rectangle dst{m.pos.x - rs * 0.5f, m.pos.y - rs * 0.62f, rs, rs};
 
     DrawEllipse(static_cast<int>(m.pos.x), static_cast<int>(m.pos.y + 8.0f), 11.0f, 5.0f, Color{0, 0, 0, 110});
     Color tint = (m.hitFlashTimer > 0.0f) ? Color{255, 110, 110, 255} : WHITE;
@@ -1207,9 +1211,10 @@ void EntityManager::RenderBoss() const {
 
     const Texture2D& tex = res.GetTexture(spec->artId);
     float fs = static_cast<float>(spec->frameSize);
+    float rs = (spec->renderSize > 1.0f) ? spec->renderSize : fs;
     int row = m_boss.enraged ? 1 : 0;
     Rectangle src{m_boss.animFrame * fs, row * fs, fs, fs};
-    Rectangle dst{m_boss.pos.x - fs * 0.5f, m_boss.pos.y - fs * 0.6f, fs, fs};
+    Rectangle dst{m_boss.pos.x - rs * 0.5f, m_boss.pos.y - rs * 0.6f, rs, rs};
 
     DrawEllipse(static_cast<int>(m_boss.pos.x), static_cast<int>(m_boss.pos.y + 20.0f), 26.0f, 10.0f, Color{0, 0, 0, 140});
     Color tint = (m_boss.hitFlashTimer > 0.0f) ? Color{255, 120, 120, 255} : WHITE;

@@ -63,7 +63,7 @@ flowchart TD
 2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션**
    * [Types.h](src/core/Types.h)의 `Direction8`(`0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE`)과 정규화 벡터($1/\sqrt{2}$)로 8방향 동일 속도를 구현했습니다.
    * [EntityManager](src/managers/EntityManager.cpp)의 `MoveEntityWithCollision()`은 X축과 Y축 충돌을 분리 검사해 벽면을 부드럽게 슬라이딩하며, Y좌표 기준 정렬(Y-Sorting)로 탑뷰 원근감을 유지합니다.
-   * **장비 외형 연출 시스템 (1단계 하이브리드)**: [ResourceManager](src/managers/ResourceManager.cpp)의 GLSL 330 **방어구 팔레트 스왑 셰이더**로 장착 방어구(`무명 도포`·`청운 도사복`·`두정갑`·`흑철 용린갑`) 색상을 `Idle/Walk/Attack/Roll` 4종 시트 전체에 실시간 반영하며, `EntityManager::RenderPlayer()`의 **8방향 손 소켓(Hand Socket) 무기 부착**(북쪽/남쪽 Z-Order 분리, 공격 스윙 아크, 전설 무기 광채, 고급 방어구 오라) 및 [CombatManager](src/managers/CombatManager.cpp)의 **무기별 검기 색상 연동(`data/items.json` `visual`)**을 데이터 드리븐으로 지원합니다.
+   * **HD-2D 고해상도 스프라이트 분리 렌더링 & 장비 외형 연출 시스템**: `Types.h`/`DataManager`/`EntityManager`에서 텍스처 원본 셀 크기(`frame_width/height`, `frame_size`)와 월드 표시 크기(`render_width/height`, `render_size`)를 분리해 카메라 2배 줌(`zoom=2.0f`)에서 1:1 픽셀 밀도의 **96×96 플레이어(월드 48×48)** 및 **80×80 NPC(월드 40×40)** HD-2D 스프라이트를 지원합니다. [ResourceManager](src/managers/ResourceManager.cpp)의 GLSL 330 **HSV 색상대역 방어구 팔레트 스왑 셰이더**(청색 도포·진홍 허리띠·시안 검기 3대역 연속 음영 보존)로 장착 방어구(`무명 도포`·`청운 도사복`·`두정갑`·`흑철 용린갑`) 색상을 `Idle/Walk/Attack/Roll` 4종 시트 전체에 실시간 반영하며, `EntityManager::RenderPlayer()`의 **8방향 손 소켓(Hand Socket) 무기 부착** 및 [CombatManager](src/managers/CombatManager.cpp)의 **무기별 검기 색상 연동(`data/items.json` `visual`)**을 데이터 드리븐으로 지원합니다.
 3. **오픈월드 대응 타일맵 엔진 · 경계 제한 8방향 A\* · 경량 `SpatialGrid` AOI · 워프 이름표 & 선택적 상호작용 출입**
    * [MapManager](src/managers/MapManager.cpp): 카메라 프러스텀 컬링 + **`16×16` 타일 청크 `RenderTexture2D` 지연 캐싱(LRU 36청크 상한)** + `LoadMap()` 시 1회 베이크되는 **단일 드로우콜 로컬 윈도우 미니맵 텍스처** + **`data/maps.json`의 심리스 `regions[]` 구역 볼륨**(실시간 구역 배너·안전지대·`ambientTint` 부드러운 색감 보간) + **근접 워프 이름표(`WarpSpec::label`, 인접 다중 타일 포탈 자동 병합) 및 선택적 `interact_only` 출입 분리**(던전 포탈은 밟기 자동 진입, 실내 가옥 문턱은 `[E]` 상호작용 진입 + 커스텀 키바인딩 연동 프롬프트)를 구현했습니다.
    * `MapManager::FindPath`: 정수 비용(직교 `10`, 대각선 `14`)과 Octile 휴리스틱 기반 8방향 A\*에 **세대 스탬프(Generation-Stamped) 무할당 버퍼 재사용 + 로컬 탐색 경계(`±24` 타일) 및 노드 상한(`600`)**을 적용해 대형 맵에서도 `<0.1ms`로 동작합니다.
@@ -146,10 +146,10 @@ flowchart TD
 | Art ID 대역 | 카테고리 | 수량 | 규격 / 프레임 구조 | 저장 경로 |
 | :---: | :--- | :---: | :--- | :--- |
 | `1 ~ 18` | 지형 타일 (초원·흙길·돌마당·동굴·융단·다리·소나무·한옥·기와·성벽·계곡·용암·약초꽃밭·우물·장승·결계문·**초가 지붕·초가 황토벽**) | 18 | `32×32` 단일 타일 | `assets/tiles/` |
-| `101 ~ 104` | 조선 산중 검객 (`Idle`, `Walk`, `Attack`, **`Roll` 구르기**) | 4 | `192×384` (`48×48` × 4프레임 × **8방향 행**) | `assets/characters/` |
+| `101 ~ 104` | 조선 산중 검객 HD-2D (`Idle`, `Walk`, `Attack`, **`Roll` 구르기**) | 4 | **`384×768`** (`96×96` × 4프레임 × **8방향 행**, 월드 `48×48` 표시) | `assets/characters/` |
 | `201 ~ 208` | 필드 몬스터 (`squirrel`, `fox`, `skeleton`, `ember_wraith`, `pheasant`, `mountain_wolf`, `mountain_tiger`, `club_dokkaebi`) | 8 | `160×40` (`40×40` × 4프레임) | `assets/monsters/` |
 | `301` | 보스 '대도깨비 왕 쇠뿔' (`ashen_lord.png`) | 1 | `320×160` (`80×80` × 4프레임 × 2행: 1페이즈/광폭화) | `assets/boss/` |
-| `401 ~ 408` | 마을 NPC 7명 + 신비의 연못(`npc_healer.png`) | 8 | `160×40` (`40×40` × 4프레임) | `assets/npcs/` |
+| `401 ~ 408` | 마을 NPC 7명 + 신비의 연못(`npc_healer.png`) HD-2D | 8 | **`320×80`** (`80×80` × 4프레임, 월드 `40×40` 표시) | `assets/npcs/` |
 | `501 ~ 513` | 조선 아이템 아이콘 13종 (산삼 달임물·쑥떡·환도·태을 목검·사인참사검·도사복·두정갑·흑철 용린갑·옥패·칠지도 등) | 13 | `32×32` 아이콘 | `assets/items/` |
 | `601 ~ 604` | 전투 이펙트 & UI (참격·회오리·화염구·**상평통보**) | 4 | `128×32` (4프레임) / `32×32` | `assets/effects/` |
 

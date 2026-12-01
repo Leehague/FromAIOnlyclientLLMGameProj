@@ -1035,13 +1035,26 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Roll (뇌려타곤 8-dir anim) & Dedicated Gyeonggong Skill System verified\n";
     }
 
-    // Test Stage 1 Equipment Visuals (Armor Palette Swap Shader + 8-Dir Weapon Socket + Weapon Slash Tint)
+    // Test Stage 1 Equipment Visuals (HSV Hue-Band Palette Swap Shader + 8-Dir Weapon Socket + HD-2D render_size separation)
     {
         StartNewGame("VisualTester");
         if (!m_resourceManager->HasPaletteSwapShader()) {
-            std::cerr << "[SmokeTest] FAIL: Armor palette-swap GLSL shader failed to compile\n";
+            std::cerr << "[SmokeTest] FAIL: Armor HSV palette-swap GLSL shader failed to compile\n";
             return 77;
         }
+        const auto& pSpec = m_dataManager->GetPlayerSpec();
+        const Texture2D& pIdleTex = m_resourceManager->GetTexture(pSpec.anim.idleArtId);
+        const NpcSpec* elderSpec = m_dataManager->GetNpcSpec("npc_elder");
+        const Texture2D& elderTex = elderSpec ? m_resourceManager->GetTexture(elderSpec->artId) : Texture2D{};
+        if (pSpec.anim.frameWidth != 96 || pSpec.anim.frameHeight != 96 ||
+            pSpec.anim.renderWidth != 48.0f || pSpec.anim.renderHeight != 48.0f ||
+            pIdleTex.width != 384 || pIdleTex.height != 768 ||
+            !elderSpec || elderSpec->frameSize != 80 || elderSpec->renderSize != 40.0f ||
+            elderTex.width != 320 || elderTex.height != 80) {
+            std::cerr << "[SmokeTest] FAIL: HD-2D frame_size vs render_size decoupling or texture dimensions mismatch\n";
+            return 80;
+        }
+
         const ItemSpec* emberSword = m_dataManager->GetItemSpec("sword_ember");
         const ItemSpec* ashenArmor = m_dataManager->GetItemSpec("armor_ashen");
         if (!emberSword || !emberSword->visual.hasSlashTint || emberSword->visual.weaponArtId != 510 ||
@@ -1061,7 +1074,7 @@ int GameManager::RunSmokeTestVerification() {
             return 79;
         }
 
-        // Render equipped visuals across North/South Z-order and Idle/Attack/Roll states
+        // Render equipped visuals across North/South Z-order and Idle/Walk/Attack/Roll states
         auto& p = m_entityManager->GetPlayerMutable();
         p.dir = Direction8::Down;
         p.animState = AnimState::Attack;
@@ -1070,12 +1083,15 @@ int GameManager::RunSmokeTestVerification() {
         RenderFrame();
 
         p.dir = Direction8::Up;
+        p.animState = AnimState::Walk;
+        RenderFrame();
+
         p.animState = AnimState::Idle;
         RenderFrame();
 
         p.animState = AnimState::Roll;
         RenderFrame();
-        std::cout << "[SmokeTest] Equipment visuals (Armor Palette Swap Shader, 8-Dir Weapon Socket & Slash Tint) verified\n";
+        std::cout << "[SmokeTest] HD-2D render_size decoupling (96->48 player, 80->40 NPC) & HSV Palette Swap / Weapon Socket verified\n";
     }
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
