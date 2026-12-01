@@ -16,3 +16,7 @@ saves/
 # Python cache
 __pycache__/
 *.pyc
+
+# Local art review staging sessions (keep README.md tracked)
+art_staging/*
+!art_staging/README.md

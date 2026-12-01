@@ -5,6 +5,7 @@ Usage:
   python tools/designer_tool.py ui                          # Launch Desktop GUI
   python tools/designer_tool.py map <subcommand> ...        # Map creation & editing
   python tools/designer_tool.py art <subcommand> ...        # Art upload & verification
+  python tools/designer_tool.py art-stage <subcommand> ...  # Art draft staging, preview contact sheet & approval
   python tools/designer_tool.py art-req <subcommand> ...    # Art requirement queue (for LLM)
   python tools/designer_tool.py doc <subcommand> ...        # Design JSON viewer, search & editor
   python tools/designer_tool.py docs <subcommand> ...       # Role-scoped Markdown docs editor (designer/art/code)
@@ -455,6 +456,69 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--file", required=True, dest="doc_file")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    # --- 9. ART STAGING & REVIEW WORKFLOW (art_staging/) ---
+    p_stg = sub.add_parser("art-stage", help="Stage candidate art drafts for visual review before promoting to assets/")
+    stg_sub = p_stg.add_subparsers(dest="subcmd", required=True)
+
+    p = stg_sub.add_parser("create", help="Create a new art review staging session under art_staging/<id>/")
+    p.add_argument("--id", required=True, dest="session_id")
+    p.add_argument("--category", required=True, choices=list(ART_CATEGORIES.keys()))
+    p.add_argument("--art-id", type=int, default=None, dest="art_id")
+    p.add_argument("--name", default="", dest="target_name", help="Target PNG stem when promoted, e.g. mountain_tiger")
+    p.add_argument("--size", default="", dest="target_size", help="Expected pixel size note, e.g. 160x40 or 320x80")
+    p.add_argument("--concept", default="", help="Art concept description for docs/art/art_resources.md")
+    p.add_argument("--fulfill-request", default=None, dest="fulfill_request")
+    p.add_argument("--prompt", default="", help="Base generation prompt / user request")
+    p.add_argument("--notes", default="")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("add", help="Add a candidate PNG to a staging session and rebuild preview_sheet.png")
+    p.add_argument("--session", required=True, dest="session_id")
+    p.add_argument("--file", required=True, dest="source_file")
+    p.add_argument("--label", default=None, help="Candidate label (e.g. v1_A, v1_B, v2_A; auto-assigned if omitted)")
+    p.add_argument("--prompt", default="", help="Prompt / variation note for this candidate")
+    p.add_argument("--notes", default="")
+    p.add_argument("--resize", default=None, help="Optional WxH nearest-neighbor resize")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("feedback", help="Record user review feedback in a staging session manifest")
+    p.add_argument("--session", required=True, dest="session_id")
+    p.add_argument("--text", required=True)
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("preview", help="Rebuild preview_sheet.png contact sheet for a staging session")
+    p.add_argument("--session", required=True, dest="session_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("list", help="List art staging review sessions")
+    p.add_argument("--status", default="all", choices=["all", "review", "approved", "discarded"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("show", help="Show full manifest and candidate paths for a staging session")
+    p.add_argument("--session", required=True, dest="session_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("approve", help="Promote a selected candidate into assets/ via art upload (keeps session folder by default)")
+    p.add_argument("--session", required=True, dest="session_id")
+    p.add_argument("--candidate", required=True, help="Candidate label to promote, e.g. v1_B")
+    p.add_argument("--overwrite", action="store_true", help="Allow replacing an existing Art ID")
+    p.add_argument("--art-id", type=int, default=None, dest="art_id", help="Optional Art ID override")
+    p.add_argument("--name", default=None, dest="target_name", help="Optional target filename stem override")
+    p.add_argument("--concept", default=None, help="Optional concept note override")
+    p.add_argument("--fulfill-request", default=None, dest="fulfill_request")
+    p.add_argument("--resize", default=None, help="Optional WxH nearest-neighbor resize on promotion")
+    p.add_argument("--cleanup", action="store_true", help="Delete the staging session folder after promotion")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("discard", help="Delete (or mark discarded with --keep-files) a staging session")
+    p.add_argument("--session", required=True, dest="session_id")
+    p.add_argument("--keep-files", action="store_true", dest="keep_files")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("clean", help="Batch-delete staging sessions matching status (default: approved)")
+    p.add_argument("--status", default="approved", choices=["approved", "discarded", "all"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -836,6 +900,87 @@ def main(argv=None) -> int:
                 _emit(res, as_json)
             elif sc == "delete":
                 res = core.delete_role_doc(args.role, args.doc_file)
+                _emit(res, as_json)
+            return 0
+
+        # ---------- ART STAGING & REVIEW WORKFLOW ----------
+        if args.command == "art-stage":
+            sc = args.subcmd
+            if sc == "create":
+                res = core.create_art_stage_session(
+                    args.session_id,
+                    args.category,
+                    art_id=args.art_id,
+                    target_name=args.target_name,
+                    target_size=args.target_size,
+                    concept=args.concept,
+                    fulfill_request_id=args.fulfill_request,
+                    prompt=args.prompt,
+                    notes=args.notes,
+                )
+                _emit(res, as_json)
+            elif sc == "add":
+                res = core.add_art_stage_candidate(
+                    args.session_id,
+                    args.source_file,
+                    label=args.label,
+                    prompt=args.prompt,
+                    notes=args.notes,
+                    resize=args.resize,
+                )
+                _emit(res, as_json)
+            elif sc == "feedback":
+                res = core.add_art_stage_feedback(args.session_id, args.text)
+                _emit(res, as_json)
+            elif sc == "preview":
+                res = core.rebuild_art_stage_preview(args.session_id)
+                _emit(res, as_json)
+            elif sc == "list":
+                data = core.list_art_stage_sessions(args.status)
+                _emit(data, as_json, lambda rows: (
+                    print("(검토 세션 없음)") if not rows else [
+                        print(
+                            f"{r['session_id']:24s} | {r['status']:9s} | {r['category']:10s} | "
+                            f"id={str(r['art_id'] if r['art_id'] is not None else 'auto'):4s} | "
+                            f"cands={r['candidate_count']} | approved={r['approved_candidate'] or '-'}"
+                        )
+                        for r in rows
+                    ]
+                ))
+            elif sc == "show":
+                data = core.get_art_stage_session(args.session_id)
+                def _show_stage(d):
+                    print(f"Session: {d['session_id']} [{d['status']}] | {d['category']} | art_id={d.get('art_id')} | target={d.get('target_name')} ({d.get('target_size')})")
+                    if d.get("preview_path"):
+                        print(f"  Preview: {d['preview_path']}")
+                    for c in d.get("candidates", []):
+                        mark = " *APPROVED*" if d.get("approved_candidate") == c["label"] else ""
+                        print(f"  - {c['label']:8s} ({c['size']}) -> {c['path']}{mark}")
+                        if c.get("prompt"):
+                            print(f"      prompt: {c['prompt']}")
+                    if d.get("feedback_log"):
+                        print("  Feedback:")
+                        for fb in d["feedback_log"]:
+                            print(f"    [{fb['timestamp']}] {fb['text']}")
+                _emit(data, as_json, _show_stage)
+            elif sc == "approve":
+                res = core.approve_art_stage_candidate(
+                    args.session_id,
+                    args.candidate,
+                    overwrite=args.overwrite,
+                    art_id=args.art_id,
+                    target_name=args.target_name,
+                    concept=args.concept,
+                    fulfill_request_id=args.fulfill_request,
+                    resize=args.resize,
+                    cleanup=args.cleanup,
+                )
+                _emit(res, as_json)
+            elif sc == "discard":
+                res = core.discard_art_stage_session(args.session_id, delete_files=not args.keep_files)
+                _emit(res, as_json)
+            elif sc == "clean":
+                res = core.clean_art_stage_sessions(args.status)
                 _emit(res, as_json)
             return 0
 

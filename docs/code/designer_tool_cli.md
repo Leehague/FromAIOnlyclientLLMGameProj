@@ -247,3 +247,41 @@ python tools/designer_tool.py docs set-section --role designer --file tile_desig
 # [아트 모드] docs/art/art_resources.md 전체 재작성
 python tools/designer_tool.py docs write --role art --file art_resources.md --content-file C:\tmp\art_resources_joseon.md --json
 ```
+
+---
+
+## 9. 아트 시안 스테이징 및 검토 워크플로우 (`art-stage`)
+
+저장 디렉토리: `art_staging/<session_id>/` (로컬 전용, `.gitignore`에 의해 `art_staging/README.md`만 Git 추적)  
+`CMakeLists.txt`의 `SyncRuntimeAssets` 미러링 대상(`assets/`)과 완전히 분리되어 미확정 시안이 빌드에 섞이지 않으며, 후보 등록 시마다 **체커보드 배경 + 라벨 + 1x/2x 확대가 합성된 `preview_sheet.png`**를 자동 생성합니다.
+
+### 구현된 기능 목록 (CLI)
+| 기능 | CLI 명령어 |
+| :--- | :--- |
+| 검토 세션 생성 | `art-stage create --id <session_id> --category <카테고리> [--art-id N] [--name <파일명>] [--size WxH] [--concept <설명>] [--fulfill-request REQ-XXX] [--prompt <프롬프트>] [--notes <메모>] [--json]` |
+| 시안 후보 추가 & `preview_sheet.png` 자동 갱신 | `art-stage add --session <session_id> --file <PNG경로> [--label v1_A] [--prompt <변주설명>] [--notes <메모>] [--resize WxH] [--json]` |
+| 사용자 피드백 기록 | `art-stage feedback --session <session_id> --text "<피드백>" [--json]` |
+| 비교 시트(`preview_sheet.png`) 수동 재생성 | `art-stage preview --session <session_id> [--json]` |
+| 검토 세션 목록 조회 | `art-stage list [--status all\|review\|approved\|discarded] [--json]` |
+| 단일 세션 상세·후보·피드백 조회 | `art-stage show --session <session_id> [--json]` |
+| 선택 후보 정식 승격 (`art upload` 실행 + 세션 폴더 유지) | `art-stage approve --session <session_id> --candidate <라벨> [--overwrite] [--art-id N] [--name <파일명>] [--concept <설명>] [--fulfill-request REQ-XXX] [--resize WxH] [--cleanup] [--json]` |
+| 세션 폐기 / 삭제 | `art-stage discard --session <session_id> [--keep-files] [--json]` |
+| 완료·폐기 세션 일괄 정리 | `art-stage clean [--status approved\|discarded\|all] [--json]` |
+
+### CLI 예시 (`[아트 모드]` 3안 비교 → 피드백 → 확정 승격)
+```powershell
+# 1. 검토 세션 생성
+python tools/designer_tool.py art-stage create --id tiger_hd2d --category monsters --art-id 207 --name mountain_tiger --size 160x40 --concept "백두 산군 호랑이 HD-2D" --json
+
+# 2. 1차 3안(A/B/C) 등록 -> art_staging/tiger_hd2d/preview_sheet.png 자동 생성
+python tools/designer_tool.py art-stage add --session tiger_hd2d --label v1_A --file C:\tmp\tiger_a.png --prompt "전통 민화풍 강렬한 황금 줄무늬" --json
+python tools/designer_tool.py art-stage add --session tiger_hd2d --label v1_B --file C:\tmp\tiger_b.png --prompt "어두운 숲 위엄형 백두 호랑이" --json
+python tools/designer_tool.py art-stage add --session tiger_hd2d --label v1_C --file C:\tmp\tiger_c.png --prompt "백호 영물 변주" --json
+
+# 3. 피드백 기록 후 2차 시안 추가 (선택)
+python tools/designer_tool.py art-stage feedback --session tiger_hd2d --text "B안 실루엣에 A안 황금빛 줄무늬 조합" --json
+python tools/designer_tool.py art-stage add --session tiger_hd2d --label v2_A --file C:\tmp\tiger_v2a.png --prompt "B실루엣+A색감" --json
+
+# 4. 최종 승인 후보 정식 assets/ 반영 (세션 폴더는 approved 상태로 유지)
+python tools/designer_tool.py art-stage approve --session tiger_hd2d --candidate v2_A --overwrite --json
+```

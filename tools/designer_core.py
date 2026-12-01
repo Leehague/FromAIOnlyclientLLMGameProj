@@ -20,15 +20,15 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 # Category -> (id_min, id_max, assets_subdir, default_size)
 ART_CATEGORIES: Dict[str, Tuple[int, int, str, str]] = {
     "tiles":      (1,   99,  "assets/tiles",      "32x32"),
-    "characters": (101, 199, "assets/characters", "192x384"),
+    "characters": (101, 199, "assets/characters", "384x768"),
     "monsters":   (201, 299, "assets/monsters",   "160x40"),
     "boss":       (301, 399, "assets/boss",       "320x160"),
-    "npcs":       (401, 499, "assets/npcs",       "160x40"),
+    "npcs":       (401, 499, "assets/npcs",       "320x80"),
     "items":      (501, 599, "assets/items",      "32x32"),
     "effects":    (601, 699, "assets/effects",    "128x32"),
 }
@@ -246,6 +246,7 @@ class DesignerCore:
         self.maps_dir = self.data_dir / "maps"
         self.docs_dir = self.root / "docs"
         self.assets_dir = self.root / "assets"
+        self.staging_dir = self.root / "art_staging"
         self.art_mapping_path = self.data_dir / "art_mapping.txt"
         self.art_requests_path = self.data_dir / "art_requests.json"
         self.ui_layout_path = self.data_dir / "ui_layout.json"
@@ -2143,3 +2144,434 @@ class DesignerCore:
         rel = target.relative_to(self.root).as_posix()
         target.unlink()
         return {"role": norm_role, "file": target.name, "deleted": rel}
+
+    # ==================================================================
+    # 9. ART STAGING & REVIEW WORKFLOW (art_staging/)
+    # ==================================================================
+    @staticmethod
+    def _sanitize_stage_token(raw: str, label: str = "id") -> str:
+        tok = (raw or "").strip()
+        if not tok:
+            raise ValueError(f"{label} must not be empty")
+        if "/" in tok or "\\" in tok or ".." in tok:
+            raise ValueError(f"Invalid {label} '{raw}': path separators and '..' are forbidden")
+        cleaned = re.sub(r"[^a-zA-Z0-9_\-]", "_", tok)
+        if not cleaned:
+            raise ValueError(f"Invalid {label} '{raw}'")
+        return cleaned
+
+    def _stage_session_dir(self, session_id: str) -> Path:
+        sid = self._sanitize_stage_token(session_id, "session_id")
+        base = self.staging_dir.resolve()
+        target = (base / sid).resolve()
+        try:
+            target.relative_to(base)
+        except ValueError as exc:
+            raise ValueError(f"Session path escapes art_staging/: {session_id}") from exc
+        return target
+
+    def _load_stage_manifest(self, session_id: str) -> Tuple[Path, Dict[str, Any]]:
+        sdir = self._stage_session_dir(session_id)
+        mpath = sdir / "manifest.json"
+        if not mpath.exists():
+            raise FileNotFoundError(f"Art staging session not found: '{session_id}'")
+        return sdir, self._read_json(mpath)
+
+    def _save_stage_manifest(self, sdir: Path, manifest: Dict[str, Any]) -> None:
+        manifest["updated_at"] = now_iso()
+        self._write_json(sdir / "manifest.json", manifest)
+
+    @staticmethod
+    def _draw_checkerboard(img: Image.Image, box: Tuple[int, int, int, int], tile: int = 8) -> None:
+        x0, y0, x1, y1 = box
+        d = ImageDraw.Draw(img)
+        c1 = (206, 211, 218, 255)
+        c2 = (164, 171, 181, 255)
+        for y in range(y0, y1, tile):
+            row_idx = (y - y0) // tile
+            for x in range(x0, x1, tile):
+                col_idx = (x - x0) // tile
+                color = c1 if (row_idx + col_idx) % 2 == 0 else c2
+                d.rectangle([x, y, min(x + tile - 1, x1 - 1), min(y + tile - 1, y1 - 1)], fill=color)
+
+    @staticmethod
+    def _load_preview_font(size: int = 13):
+        candidates = [
+            "C:/Windows/Fonts/malgunbd.ttf",
+            "C:/Windows/Fonts/malgun.ttf",
+            "C:/Windows/Fonts/segoeui.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+        ]
+        for fp in candidates:
+            if os.path.exists(fp):
+                try:
+                    return ImageFont.truetype(fp, size)
+                except Exception:
+                    pass
+        return ImageFont.load_default()
+
+    def create_art_stage_session(
+        self,
+        session_id: str,
+        category: str,
+        art_id: Optional[int] = None,
+        target_name: str = "",
+        target_size: str = "",
+        concept: str = "",
+        fulfill_request_id: Optional[str] = None,
+        prompt: str = "",
+        notes: str = "",
+    ) -> Dict[str, Any]:
+        if category not in ART_CATEGORIES:
+            raise ValueError(f"Unknown category '{category}'. Valid: {list(ART_CATEGORIES.keys())}")
+        sid = self._sanitize_stage_token(session_id, "session_id")
+        sdir = self._stage_session_dir(sid)
+        mpath = sdir / "manifest.json"
+        if mpath.exists():
+            raise ValueError(f"Art staging session already exists: '{sid}'")
+        sdir.mkdir(parents=True, exist_ok=True)
+        _, _, _, default_sz = ART_CATEGORIES[category]
+        manifest: Dict[str, Any] = {
+            "session_id": sid,
+            "status": "review",
+            "category": category,
+            "art_id": int(art_id) if art_id is not None else None,
+            "target_name": target_name.strip(),
+            "target_size": target_size.strip() or default_sz,
+            "concept": concept.strip(),
+            "fulfill_request_id": fulfill_request_id.strip() if fulfill_request_id else None,
+            "base_prompt": prompt.strip(),
+            "notes": notes.strip(),
+            "created_at": now_iso(),
+            "updated_at": now_iso(),
+            "approved_candidate": None,
+            "approved_result": None,
+            "feedback_log": [],
+            "candidates": [],
+        }
+        self._save_stage_manifest(sdir, manifest)
+        return {
+            "session_id": sid,
+            "session_dir": sdir.relative_to(self.root).as_posix(),
+            "manifest": manifest,
+        }
+
+    def add_art_stage_candidate(
+        self,
+        session_id: str,
+        source_file: str | Path,
+        label: Optional[str] = None,
+        prompt: str = "",
+        notes: str = "",
+        resize: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        src = Path(source_file).resolve()
+        if not src.exists():
+            raise FileNotFoundError(f"Candidate image not found: {src}")
+        sdir, manifest = self._load_stage_manifest(session_id)
+        candidates: List[Dict[str, Any]] = manifest.setdefault("candidates", [])
+
+        if label is None or not label.strip():
+            # Auto-generate v1_A, v1_B, v1_C, ...
+            used = {c["label"] for c in candidates}
+            idx = 0
+            while True:
+                letter = chr(ord("A") + (idx % 26))
+                rnd = 1 + (idx // 26)
+                auto_lbl = f"v{rnd}_{letter}"
+                if auto_lbl not in used:
+                    label = auto_lbl
+                    break
+                idx += 1
+        lbl = self._sanitize_stage_token(label, "label")
+        dst = sdir / f"{lbl}.png"
+
+        with Image.open(src) as im:
+            rgba = im.convert("RGBA")
+            if resize:
+                m = re.match(r"^(\d+)x(\d+)$", resize.lower().strip())
+                if not m:
+                    raise ValueError("resize must be formatted as WxH, e.g. 80x80 or 320x80")
+                rgba = rgba.resize((int(m.group(1)), int(m.group(2))), Image.Resampling.NEAREST)
+            rgba.save(dst, "PNG")
+            final_size = f"{rgba.width}x{rgba.height}"
+
+        rel_file = dst.relative_to(self.root).as_posix()
+        entry = {
+            "label": lbl,
+            "file": dst.name,
+            "path": rel_file,
+            "size": final_size,
+            "prompt": prompt.strip(),
+            "notes": notes.strip(),
+            "added_at": now_iso(),
+        }
+        existing_idx = next((i for i, c in enumerate(candidates) if c["label"] == lbl), None)
+        if existing_idx is not None:
+            candidates[existing_idx] = entry
+        else:
+            candidates.append(entry)
+
+        if manifest.get("status") != "approved":
+            manifest["status"] = "review"
+        self._save_stage_manifest(sdir, manifest)
+        preview_info = self.rebuild_art_stage_preview(manifest["session_id"])
+        return {
+            "session_id": manifest["session_id"],
+            "candidate": entry,
+            "candidate_count": len(candidates),
+            "preview_path": preview_info["preview_path"],
+        }
+
+    def add_art_stage_feedback(self, session_id: str, feedback: str) -> Dict[str, Any]:
+        fb = (feedback or "").strip()
+        if not fb:
+            raise ValueError("feedback text must not be empty")
+        sdir, manifest = self._load_stage_manifest(session_id)
+        log = manifest.setdefault("feedback_log", [])
+        entry = {"timestamp": now_iso(), "text": fb}
+        log.append(entry)
+        if manifest.get("status") == "approved":
+            manifest["status"] = "review"
+        self._save_stage_manifest(sdir, manifest)
+        return {
+            "session_id": manifest["session_id"],
+            "feedback_count": len(log),
+            "entry": entry,
+        }
+
+    def rebuild_art_stage_preview(self, session_id: str) -> Dict[str, Any]:
+        sdir, manifest = self._load_stage_manifest(session_id)
+        candidates: List[Dict[str, Any]] = manifest.get("candidates", [])
+        preview_path = sdir / "preview_sheet.png"
+
+        if not candidates:
+            # Empty placeholder preview
+            canvas = Image.new("RGBA", (420, 120), (26, 30, 38, 255))
+            d = ImageDraw.Draw(canvas)
+            font_h = self._load_preview_font(15)
+            d.text((16, 46), f"Session '{manifest['session_id']}' — no candidates yet", fill=(210, 215, 224, 255), font=font_h)
+            canvas.save(preview_path, "PNG")
+            return {
+                "session_id": manifest["session_id"],
+                "preview_path": preview_path.relative_to(self.root).as_posix(),
+                "size": f"{canvas.width}x{canvas.height}",
+            }
+
+        loaded_cards: List[Tuple[Dict[str, Any], Image.Image]] = []
+        max_disp_w = 180
+        max_disp_h = 140
+        for c in candidates:
+            cpath = sdir / c["file"]
+            if not cpath.exists():
+                continue
+            with Image.open(cpath) as raw:
+                im = raw.convert("RGBA")
+                w, h = im.size
+                # Determine crisp nearest-neighbor display image (1x + 2x for small sprites, capped box for large sheets)
+                if max(w, h) <= 128:
+                    scale2 = 2
+                    disp = Image.new("RGBA", (w + 16 + w * scale2, h * scale2), (0, 0, 0, 0))
+                    disp.alpha_composite(im, (0, (h * scale2 - h) // 2))
+                    disp.alpha_composite(im.resize((w * scale2, h * scale2), Image.Resampling.NEAREST), (w + 16, 0))
+                else:
+                    scale = 1.0
+                    if max(w, h) > 384:
+                        scale = 384.0 / float(max(w, h))
+                    elif max(w, h) <= 220:
+                        scale = 2.0
+                    nw = max(1, int(round(w * scale)))
+                    nh = max(1, int(round(h * scale)))
+                    disp = im.resize((nw, nh), Image.Resampling.NEAREST) if (nw != w or nh != h) else im.copy()
+                max_disp_w = max(max_disp_w, disp.width + 24)
+                max_disp_h = max(max_disp_h, disp.height + 24)
+                loaded_cards.append((c, disp))
+
+        cols = min(3, max(1, len(loaded_cards)))
+        rows = (len(loaded_cards) + cols - 1) // cols
+        card_w = max_disp_w
+        label_h = 34
+        card_h = label_h + max_disp_h
+        pad = 16
+        header_h = 46
+
+        font_title = self._load_preview_font(14)
+        font_lbl = self._load_preview_font(13)
+        art_tag = f"Art ID: {manifest['art_id']}" if manifest.get("art_id") is not None else "Art ID: auto"
+        hdr_text = (
+            f"ART REVIEW: {manifest['session_id']}  |  {manifest['category']}  |  "
+            f"{art_tag}  |  Target: {manifest.get('target_size', '')}  |  Status: {manifest.get('status', 'review').upper()}"
+        )
+        probe_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        hdr_bbox = probe_draw.textbbox((0, 0), hdr_text, font=font_title)
+        min_hdr_w = (hdr_bbox[2] - hdr_bbox[0]) + pad * 2
+
+        total_w = max(pad + cols * (card_w + pad), min_hdr_w)
+        total_h = header_h + pad + rows * (card_h + pad)
+        canvas = Image.new("RGBA", (total_w, total_h), (24, 28, 36, 255))
+        draw = ImageDraw.Draw(canvas)
+
+        # Top studio header bar
+        draw.rectangle([0, 0, total_w - 1, header_h - 1], fill=(34, 40, 52, 255))
+        draw.line([(0, header_h - 1), (total_w - 1, header_h - 1)], fill=(78, 90, 112, 255), width=1)
+        draw.text((pad, 14), hdr_text, fill=(242, 236, 218, 255), font=font_title)
+
+        approved_lbl = manifest.get("approved_candidate")
+        for idx, (c, disp) in enumerate(loaded_cards):
+            r = idx // cols
+            col = idx % cols
+            cx = pad + col * (card_w + pad)
+            cy = header_h + pad + r * (card_h + pad)
+            is_approved = (approved_lbl is not None and c["label"] == approved_lbl)
+
+            border_col = (242, 198, 72, 255) if is_approved else (84, 96, 118, 255)
+            hdr_bg = (68, 56, 24, 255) if is_approved else (40, 47, 60, 255)
+
+            # Card outer frame & header
+            draw.rectangle([cx, cy, cx + card_w - 1, cy + card_h - 1], fill=(32, 37, 48, 255), outline=border_col, width=2 if is_approved else 1)
+            draw.rectangle([cx + 1, cy + 1, cx + card_w - 2, cy + label_h - 1], fill=hdr_bg)
+            tag = f"{c['label']}  ({c['size']})" + ("  [APPROVED]" if is_approved else "")
+            draw.text((cx + 10, cy + 8), tag, fill=(255, 232, 148, 255) if is_approved else (232, 238, 246, 255), font=font_lbl)
+
+            # Checkerboard body
+            body_box = (cx + 2, cy + label_h, cx + card_w - 2, cy + card_h - 2)
+            self._draw_checkerboard(canvas, body_box, tile=8)
+
+            # Center sprite inside checkerboard area
+            bw = body_box[2] - body_box[0]
+            bh = body_box[3] - body_box[1]
+            dx = body_box[0] + (bw - disp.width) // 2
+            dy = body_box[1] + (bh - disp.height) // 2
+            canvas.alpha_composite(disp, (dx, dy))
+
+        canvas.save(preview_path, "PNG")
+        return {
+            "session_id": manifest["session_id"],
+            "preview_path": preview_path.relative_to(self.root).as_posix(),
+            "size": f"{canvas.width}x{canvas.height}",
+            "candidate_count": len(loaded_cards),
+        }
+
+    def list_art_stage_sessions(self, status: str = "all") -> List[Dict[str, Any]]:
+        if not self.staging_dir.exists():
+            return []
+        rows: List[Dict[str, Any]] = []
+        for entry in sorted(self.staging_dir.iterdir()):
+            if not entry.is_dir():
+                continue
+            mpath = entry / "manifest.json"
+            if not mpath.exists():
+                continue
+            try:
+                m = self._read_json(mpath)
+            except Exception:
+                continue
+            st = m.get("status", "review")
+            if status != "all" and st != status:
+                continue
+            preview = entry / "preview_sheet.png"
+            rows.append({
+                "session_id": m.get("session_id", entry.name),
+                "status": st,
+                "category": m.get("category", ""),
+                "art_id": m.get("art_id"),
+                "target_name": m.get("target_name", ""),
+                "target_size": m.get("target_size", ""),
+                "candidate_count": len(m.get("candidates", [])),
+                "approved_candidate": m.get("approved_candidate"),
+                "preview_path": preview.relative_to(self.root).as_posix() if preview.exists() else None,
+                "updated_at": m.get("updated_at", ""),
+            })
+        return rows
+
+    def get_art_stage_session(self, session_id: str) -> Dict[str, Any]:
+        sdir, manifest = self._load_stage_manifest(session_id)
+        preview = sdir / "preview_sheet.png"
+        out = dict(manifest)
+        out["session_dir"] = sdir.relative_to(self.root).as_posix()
+        out["preview_path"] = preview.relative_to(self.root).as_posix() if preview.exists() else None
+        return out
+
+    def approve_art_stage_candidate(
+        self,
+        session_id: str,
+        candidate_label: str,
+        overwrite: bool = False,
+        art_id: Optional[int] = None,
+        target_name: Optional[str] = None,
+        concept: Optional[str] = None,
+        fulfill_request_id: Optional[str] = None,
+        resize: Optional[str] = None,
+        cleanup: bool = False,
+    ) -> Dict[str, Any]:
+        sdir, manifest = self._load_stage_manifest(session_id)
+        candidates: List[Dict[str, Any]] = manifest.get("candidates", [])
+        cand = next((c for c in candidates if c["label"] == candidate_label), None)
+        if cand is None:
+            avail = [c["label"] for c in candidates]
+            raise ValueError(f"Candidate '{candidate_label}' not found in session '{session_id}'. Available: {avail}")
+        cand_path = sdir / cand["file"]
+        if not cand_path.exists():
+            raise FileNotFoundError(f"Candidate file missing on disk: {cand_path}")
+
+        final_art_id = art_id if art_id is not None else manifest.get("art_id")
+        final_name = target_name if target_name is not None else (manifest.get("target_name") or None)
+        final_concept = concept if concept is not None else (manifest.get("concept") or cand.get("prompt") or "")
+        final_req = fulfill_request_id if fulfill_request_id is not None else manifest.get("fulfill_request_id")
+
+        upload_res = self.upload_art_resource(
+            source_file=cand_path,
+            category=manifest["category"],
+            art_id=final_art_id,
+            target_name=final_name,
+            resize=resize,
+            concept=final_concept,
+            fulfill_request_id=final_req,
+            overwrite=overwrite,
+        )
+
+        manifest["status"] = "approved"
+        manifest["approved_candidate"] = candidate_label
+        manifest["approved_result"] = upload_res
+        if final_art_id is None:
+            manifest["art_id"] = upload_res.get("art_id")
+        self._save_stage_manifest(sdir, manifest)
+
+        cleaned = False
+        preview_rel = None
+        if cleanup:
+            shutil.rmtree(sdir)
+            cleaned = True
+        else:
+            prev = self.rebuild_art_stage_preview(manifest["session_id"])
+            preview_rel = prev["preview_path"]
+
+        return {
+            "session_id": manifest["session_id"],
+            "approved_candidate": candidate_label,
+            "upload": upload_res,
+            "cleaned_up": cleaned,
+            "preview_path": preview_rel,
+        }
+
+    def discard_art_stage_session(self, session_id: str, delete_files: bool = True) -> Dict[str, Any]:
+        sdir, manifest = self._load_stage_manifest(session_id)
+        sid = manifest["session_id"]
+        if delete_files:
+            shutil.rmtree(sdir)
+            return {"session_id": sid, "action": "deleted"}
+        manifest["status"] = "discarded"
+        self._save_stage_manifest(sdir, manifest)
+        return {"session_id": sid, "action": "marked_discarded"}
+
+    def clean_art_stage_sessions(self, status: str = "approved") -> Dict[str, Any]:
+        if status not in ("approved", "discarded", "all"):
+            raise ValueError("status must be 'approved', 'discarded', or 'all'")
+        sessions = self.list_art_stage_sessions(status=status)
+        removed: List[str] = []
+        for s in sessions:
+            sdir = self._stage_session_dir(s["session_id"])
+            if sdir.exists():
+                shutil.rmtree(sdir)
+                removed.append(s["session_id"])
+        return {"status_filter": status, "removed_count": len(removed), "removed": removed}

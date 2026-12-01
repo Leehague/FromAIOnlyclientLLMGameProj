@@ -77,7 +77,7 @@ flowchart TD
    * [InputManager](src/managers/InputManager.cpp): [data/keybindings.json](data/keybindings.json)의 26개 키 매핑(구르기 `Shift`, 경공 `F` 포함)을 로비/인플레이 설정창(`O`)에서 실시간 재지정(충돌 키 자동 스왑)하여 `saves/keybindings.json`에 영구 저장합니다.
    * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(326개 문자열, 16종 무공·도술·경공[초식 10+심법 5+경공 1], 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 의뢰, 6종 맵)·56개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·**무술/도술 계열 및 상시/조건 패시브 심법**·**구르기(뇌려타곤 8방향 애니메이션) & 전용 경공 스킬 시스템**·**장비 외형 연출(방어구 팔레트 스왑 셰이더·8방향 무기 소켓·검기 색상)**·4대 기본/추가 스탯·비전투 마을 의뢰(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)·오픈월드 시스템(프러스텀/청크/미니맵/심리스 구역/AOI)·**워프 근접 이름표 및 `interact_only` vs 자동 진입 분리**·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
 5. **데이터 드리븐 UI 레이아웃 (`data/ui_layout.json`) & 기획자용 통합 툴 (UI + CLI)**
-   * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·**역할별 권한 분리 Markdown 문서 편집(`docs --role designer|art|code`)**·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 참조합니다.
+   * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·**아트 시안 스테이징/비교 시트(`art-stage`, `art_staging/`)**·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·**역할별 권한 분리 Markdown 문서 편집(`docs --role designer|art|code`)**·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 참조합니다.
 
 ### 1.4 프로젝트 디렉토리 구조
 ```text
@@ -89,7 +89,8 @@ flowchart TD
 │   ├── designer/             # 기획자 문서 (game_design.md, tile_design.md)
 │   └── art/                  # 아트 문서 (art_resources.md)
 ├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(6종)
-├── assets/                   # PNG 아트 리소스 56종 (tiles, characters, monsters, boss, npcs, items, effects)
+├── assets/                   # 정식 PNG 아트 리소스 56종 (tiles, characters, monsters, boss, npcs, items, effects)
+├── art_staging/              # [아트 모드] 시안 비교·피드백 전용 로컬 스테이징 폴더 (.gitignore, README.md만 추적)
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)
 └── src/
     ├── main.cpp              # 단일 진입점 (GameManager::Get().Run)
@@ -153,6 +154,7 @@ flowchart TD
 | `501 ~ 513` | 조선 아이템 아이콘 13종 (산삼 달임물·쑥떡·환도·태을 목검·사인참사검·도사복·두정갑·흑철 용린갑·옥패·칠지도 등) | 13 | `32×32` 아이콘 | `assets/items/` |
 | `601 ~ 604` | 전투 이펙트 & UI (참격·회오리·화염구·**상평통보**) | 4 | `128×32` (4프레임) / `32×32` | `assets/effects/` |
 
-### 3.3 아트 에셋 생성 · 업로드 · `[아트 모드]` 전담 워크플로우
-* **일괄 생성 및 업로드**: [tools/generate_art.py](tools/generate_art.py) 및 기획자 툴(`art upload` + `docs --role art`)로 PNG 리소스 등록과 `data/art_mapping.txt`·`docs/art/art_resources.md` 자동 동기화를 지원합니다.
-* **`[아트 모드]` 전담 작업**: [AGENTS.md](AGENTS.md)에 정의된 `[아트 모드]`로 전환하면 [data/art_requests.json](data/art_requests.json)의 요구사항을 기반으로 코드/기획을 건드리지 않고 신규 PNG 에셋 생성·기존 에셋 교체(`--overwrite`)·완료 처리(`--fulfill-request`)·검증만 안전하게 수행할 수 있습니다.
+### 3.3 아트 에셋 생성 · 시안 검토(`art_staging/`) · `[아트 모드]` 전담 워크플로우
+* **2단계 시안 검토 & 승격 워크플로우 (`art-stage`)**: `[아트 모드]`에서는 신규 생성/교체 시 `assets/`에 바로 덮어쓰지 않고, 먼저 로컬 전용 [art_staging/](art_staging/README.md)에 **기본 3안(`v1_A` / `v1_B` / `v1_C`)**과 체커보드 1x/2x 비교 시트(`preview_sheet.png`)를 생성해 사용자 검토·피드백을 거친 뒤, 확정 지시 시 `art-stage approve`로 정식 승격(`assets/` 배치·`data/art_mapping.txt`·`docs/art/art_resources.md` 자동 동기화)합니다. 승인된 세션 폴더는 추후 참고/재활용을 위해 `approved` 상태로 유지되며 필요 시 `art-stage discard` / `clean`으로 정리할 수 있습니다.
+* **일괄 생성 및 업로드**: [tools/generate_art.py](tools/generate_art.py) 및 기획자 툴(`art-stage` / `art upload` + `docs --role art`)로 PNG 리소스 등록과 문서 자동 동기화를 지원합니다.
+* **`[아트 모드]` 전담 작업**: [AGENTS.md](AGENTS.md)에 정의된 `[아트 모드]`로 전환하면 [data/art_requests.json](data/art_requests.json)의 요구사항을 기반으로 코드/기획을 건드리지 않고 시안 생성·피드백 반복·최종 승격·검증만 안전하게 수행할 수 있습니다.

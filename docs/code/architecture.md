@@ -67,6 +67,7 @@ Shutdown (11 → 1):
 | `data/strings.json` | `DataManager::GetText`/`FormatText`, `ResourceManager::LoadUIFont`(자동 글리프 수집), 전체 매니저/UI | `designer_core.py`(`DESIGN_DOCS["strings"]`) |
 | `data/ui_layout.json` | `Types.h`(`UILayoutSpec`), `DataManager::LoadUILayout`, `UIManager`(로비·HUD·팝업 위젯 좌표/색상) | `designer_core.py`(`lobby`/`ui-hud` 편집·`validate_ui_layout`) |
 | `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art/art_resources.md` |
+| `art_staging/<session>/` (로컬 전용 `.gitignore`) | 미확정 시안 검토 공간 (`CMakeLists.txt` `assets/` 미러링 대상 외) | `designer_core.py`(`*_art_stage_*`, `preview_sheet.png` 자동 생성), `designer_tool.py`(`art-stage`) |
 | `docs/{code,designer,art}/*.md` | 역할별 설계 문서 (`code`: 개발자, `designer`: 기획자, `art`: 아트 생산자) | `designer_core.py`(`DOC_ROLE_DIRS`, `*_role_doc*`), `designer_tool.py`(`docs --role <role>`) |
 | `data/player.json` / `monsters.json` / `bosses.json` | `Types.h`(`renderWidth`/`renderHeight`/`renderSize` 분리로 HD-2D 2배 해상도 시트 지원), `DataManager`, `EntityManager`, `CombatManager` | `designer_core.py`(`validate_all`) |
 | `data/keybindings.json` | `InputManager`(26개 액션 매핑 + `saves/keybindings.json`), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |

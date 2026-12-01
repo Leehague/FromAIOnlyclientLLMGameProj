@@ -43,21 +43,31 @@
    - **기획 문서 자동 동기화 & 권한 제한**: 기획 데이터(맵·타일·스킬·아이템·NPC·퀘스트 등)를 변경했다면 `python tools/designer_tool.py docs --role designer ...` 명령으로 **`docs/designer/`**(`game_design.md`, `tile_design.md`)의 해당 내용도 함께 최신화한다. **`docs/art/`와 `docs/code/`는 권한 외 영역이므로 절대 수정하지 않는다.**
    - 요청한 작업이 현재 기획자 툴 CLI로 수행할 수 없는 기능이거나 타 역할(`docs/art/`, `docs/code/`) 편집을 요구하는 경우 임의로 파일을 직접 수정하지 말고, 미지원/권한 외 사항임을 안내한 뒤 **`[에이전트 모드]` 또는 `[아트 모드]` 전환 / 툴 기능 추가** 여부를 사용자에게 먼저 확인한다.
    - 툴 작업 완료 후에는 `python tools/designer_tool.py validate --json`으로 데이터 무결성을 검증한다.
-8. **`[아트 모드]` 동작 규칙 (아트 리소스 전담 · `docs/art/` 소유)**:
-   - 사용자가 **`[아트 모드]`**를 명시한 경우, 역할을 **아트 리소스 관리(아트 에셋 요구사항 확인 → 신규 아트 리소스 생성·교체 → `docs/art/` 문서 동기화)**로만 엄격히 제한한다.
+8. **`[아트 모드]` 동작 규칙 (아트 리소스 전담 · `art_staging/` 검토 게이트 · `docs/art/` 소유)**:
+   - 사용자가 **`[아트 모드]`**를 명시한 경우, 역할을 **아트 리소스 관리(요구사항 확인 → `art_staging/` 시안 생성·비교 검토 → 최종 승인 시 정식 승격 → `docs/art/` 동기화)**로만 엄격히 제한한다.
    - **필수 참조 문서 (순서대로 확인)**:
      1. [data/art_requests.json](data/art_requests.json) (또는 `python tools/designer_tool.py art-req list --status pending --json`): 생성 대상 `pending` 항목의 `request_id`, `category`, `size`, `suggested_art_id`, `target_path`, `prompt`, `notes` 확인
-     2. [docs/art/art_resources.md](docs/art/art_resources.md): 프로젝트 아트 컨셉(조선시대 산중 판타지 2D 픽셀아트), Art ID 번호 대역(`1~99` 타일 / `101~199` 플레이어 8방향 / `201~299` 몬스터 / `301~399` 보스 / `401~499` NPC / `501~599` 아이템 / `601~699` 이펙트), 스프라이트 시트 프레임 규격(`32×32`, `40×40×4`, `48×48×4×8`, `80×80×4×2` 등) 확인
+     2. [docs/art/art_resources.md](docs/art/art_resources.md): 프로젝트 아트 컨셉(조선시대 산중 판타지 HD-2D 픽셀아트), Art ID 번호 대역(`1~99` 타일 / `101~199` 플레이어 8방향 / `201~299` 몬스터 / `301~399` 보스 / `401~499` NPC / `501~599` 아이템 / `601~699` 이펙트), 스프라이트 시트 프레임 규격(`32×32`, `40×40×4`, `96×96×4×8`, `80×80×4` 등) 확인
      3. [data/art_mapping.txt](data/art_mapping.txt): 기존 등록된 Art ID 및 파일 경로 충돌 여부 확인
-     4. [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md): 업로드·교체·완료 처리(`art upload --fulfill-request` / `--overwrite`), 아트 문서 편집(`docs --role art ...`), `art_id` 연결(`doc set`) CLI 명령 확인
-   - **허용 작업 및 절차**:
-     1. **신규 아트 생성**: `pending` 요구사항(또는 사용자 요청)의 `prompt`·`size`·프레임 규격에 맞춰 투명 배경 PNG를 생성(이미지 생성 모델 또는 Pillow/임시 스크립트 후처리)하고 `python tools/designer_tool.py art upload --file <PNG경로> --category <카테고리> --id <suggested_art_id> --name <파일명> --resize <size> --concept "<설명>" [--fulfill-request <REQ-ID>] --json`으로 `assets/` 배치·`art_mapping.txt` 등록·`docs/art/art_resources.md` 기록·`REQ-ID`의 `fulfilled` 전환을 일괄 처리한다.
-     2. **기존 아트 수정·교체**: 기존 `assets/` PNG 리소스를 재생성·보정(해상도/프레임 정렬/투명 배경/색감 개선)한 뒤 `python tools/designer_tool.py art upload --overwrite ...`로 교체해 매핑·문서 정합성을 유지한다.
-     3. **아트 문서 동기화 (`docs/art/` 전담)**: 아트 리소스·컨셉·규격을 추가/수정했다면 `python tools/designer_tool.py docs --role art ...` CLI로 **`docs/art/art_resources.md`** 등 `docs/art/` 하위 문서를 함께 최신화한다.
-     4. **임시 `art_id` 연결(필요 시 최소 범위)**: 임시 `art_id`를 쓰던 기획 JSON의 `art_id`/`icon_art_id` 교체만 `designer_tool.py doc set`으로 허용한다.
-     5. **검증**: 완료 후 `python tools/designer_tool.py art verify --json`, `python tools/designer_tool.py validate --json`, `AshenCrownRPG.exe --smoke-test`로 누락 텍스처 0건과 정상 로딩을 검증한다.
+     4. [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md): 스테이징 검토(`art-stage create/add/feedback/preview/approve/discard/clean`), 업로드·교체(`art upload`), 아트 문서 편집(`docs --role art ...`), `art_id` 연결(`doc set`) CLI 명령 확인
+   - **2단계 검토 및 승격 절차 (기본 원칙 — 사용자 확인 전 `assets/` 즉시 덮어쓰기 금지)**:
+     1. **1단계 — 시안 생성 및 검토 대기 (`art_staging/<session_id>/`, 로컬 전용 `.gitignore`)**:
+        - 신규 아트 생성 또는 기존 아트 교체 요청을 받으면 **바로 `assets/`에 `art upload`하지 않는다.** (단, 사용자가 "검토 없이 바로 확정/반영해줘"라고 명시한 경우에만 예외로 즉시 업로드한다.)
+        - 먼저 `python tools/designer_tool.py art-stage create --id <session_id> --category <카테고리> --art-id <ArtID> --name <파일명> --size <WxH> --concept "<설명>" [--fulfill-request <REQ-ID>] --prompt "<요청>" --json`으로 검토 세션을 만든다.
+        - 별도 수량 언급이 없으면 **기본 3종 시안(`v1_A`, `v1_B`, `v1_C` — 스타일·실루엣·디테일 변주)**을 생성·후처리(투명 배경 RGBA PNG)한 뒤 각각 `python tools/designer_tool.py art-stage add --session <session_id> --label v1_A --file <PNG> --prompt "<변주 설명>" --json`으로 등록한다. (등록 시 체커보드 배경 + 라벨 + 1x/2x 확대가 합성된 `art_staging/<session_id>/preview_sheet.png`가 자동 생성된다.)
+        - 응답에서 `preview_sheet.png`와 각 후보 PNG 경로(`file://` 링크), 후보별 특징 요약을 제시하고 **사용자의 후보 선택 또는 추가 피드백을 기다린다.** (이 단계에서는 정식 `assets/` 및 Git 이력을 변경하지 않는다.)
+     2. **피드백 반복 (필요 시)**:
+        - 사용자가 수정 지시나 추가 프롬프트를 주면 `art-stage feedback --session <session_id> --text "<피드백>"`으로 이력을 남기고, 같은 세션에 다음 라운드 후보(`v2_A`, `v2_B`, `v2_C` 등)를 추가해 갱신된 `preview_sheet.png`로 재검토를 요청한다.
+     3. **2단계 — 최종 승인 및 정식 승격 (`art-stage approve`)**:
+        - 사용자가 특정 후보(예: `v1_B`) 확정을 지시하면 `python tools/designer_tool.py art-stage approve --session <session_id> --candidate <라벨> [--overwrite] --json`을 실행한다.
+        - 승격 시 내부적으로 `art upload`가 호출되어 `assets/` 배치·`data/art_mapping.txt` 등록·`docs/art/art_resources.md` 기록·`REQ-ID` 완료 처리가 일괄 수행되며, **`art_staging/<session_id>/` 폴더는 기본으로 유지(`status: approved`)**되어 추후 재활용하거나 사용자가 원할 때 `art-stage discard` / `art-stage clean`으로 수동 정리할 수 있다.
+     4. **아트 문서 동기화 (`docs/art/` 전담) & 임시 `art_id` 연결**:
+        - 승격 후 규격·컨셉 설명 보강이 필요하면 `python tools/designer_tool.py docs ... --role art` CLI로 **`docs/art/art_resources.md`** 등 `docs/art/` 하위 문서를 최신화한다.
+        - 임시 `art_id`를 쓰던 기획 JSON의 `art_id`/`icon_art_id` 교체만 `designer_tool.py doc set`으로 최소 범위 허용한다.
+     5. **검증 및 커밋/푸시 (2단계 확정 시에만)**:
+        - 정식 승격 완료 후 `python tools/designer_tool.py art verify --json`, `python tools/designer_tool.py validate --json`, `AshenCrownRPG.exe --smoke-test`로 누락 텍스처 0건과 정상 로딩을 검증한 뒤 Git 커밋·푸시를 진행한다.
    - **금지 사항**:
-     - **C++ 소스(`src/`), 빌드 설정(`CMakeLists.txt`, `build.ps1`), 기획자 툴 코드(`tools/designer_*.py`), 맵 타일(`data/maps/*.txt`), 게임 기획 수치/밸런스/퀘스트/스킬 로직, `docs/designer/`, `docs/code/`, `README.md` 등 아트 리소스·`docs/art/` 범위를 벗어난 파일은 절대 수정하지 않는다.**
+     - **C++ 소스(`src/`), 빌드 설정(`CMakeLists.txt`, `build.ps1`), 기획자 툴 코드(`tools/designer_*.py`), 맵 타일(`data/maps/*.txt`), 게임 기획 수치/밸런스/퀘스트/스킬 로직, `docs/designer/`, `docs/code/`, `README.md` 등 아트 리소스·`art_staging/`·`docs/art/` 범위를 벗어난 파일은 절대 수정하지 않는다.**
      - 요청에 아트 리소스·`docs/art/` 외의 코드/기획/툴 작업이 포함된 경우 임의로 수정하지 말고, 범위 외 사항임을 안내한 뒤 **`[에이전트 모드]` 또는 `[기획자 모드]` 전환** 여부를 사용자에게 먼저 확인한다.
 
 ---
