@@ -239,6 +239,27 @@ enum class PrimaryStat {
     Luck
 };
 
+struct ItemVisualSpec {
+    // Armor palette-swap colors (remaps base blue dopo & crimson sash across all player animations)
+    bool hasPaletteSwap = false;
+    Color robeMid{52, 104, 178, 255};
+    Color robeHi{94, 152, 224, 255};
+    Color robeDark{32, 68, 128, 255};
+    Color sashColor{188, 42, 48, 255};
+
+    // Optional subtle equipment aura around player
+    bool hasAura = false;
+    Color auraColor{0, 0, 0, 0};
+
+    // Weapon 2D hand-socket sprite attachment & melee slash tint
+    int weaponArtId = 0; // 0 falls back to ItemSpec::artId for Weapon items
+    float weaponScale = 0.70f;
+    bool hasSlashTint = false;
+    Color slashTint{220, 245, 255, 240};
+    bool hasWeaponGlow = false;
+    Color weaponGlowColor{0, 0, 0, 0};
+};
+
 struct ItemSpec {
     std::string id;
     std::string name;
@@ -252,6 +273,7 @@ struct ItemSpec {
     std::unordered_map<std::string, float> bonusStats;
     int artId = 0;
     std::string description;
+    ItemVisualSpec visual;
 };
 
 struct PlayerAnimSpec {

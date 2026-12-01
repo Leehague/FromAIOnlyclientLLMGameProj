@@ -1122,6 +1122,11 @@ class DesignerCore:
         for it in items.values():
             if it.get("art_id") not in art_ids:
                 issues.append(f"[items.json] Item '{it['id']}' references missing art_id {it.get('art_id')}")
+            vis = it.get("visual")
+            if isinstance(vis, dict):
+                wart = vis.get("weapon_art_id")
+                if wart is not None and int(wart) > 0 and int(wart) not in art_ids:
+                    issues.append(f"[items.json] Item '{it['id']}' visual.weapon_art_id references missing art_id {wart}")
         for m in monsters.values():
             if m.get("art_id") not in art_ids:
                 issues.append(f"[monsters.json] Monster '{m['id']}' references missing art_id {m.get('art_id')}")

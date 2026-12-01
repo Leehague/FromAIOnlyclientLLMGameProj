@@ -71,6 +71,19 @@ void CombatManager::SpawnFloatingText(Vector2 pos, const std::string& text, Colo
     m_floatingTexts.push_back(ft);
 }
 
+Color CombatManager::GetEquippedWeaponSlashTint() const {
+    const auto& data = GameManager::Get().Data();
+    const std::string& wid = GameManager::Get().Economy().GetEquippedWeaponId();
+    if (!wid.empty()) {
+        if (const ItemSpec* ws = data.GetItemSpec(wid)) {
+            if (ws->visual.hasSlashTint) {
+                return ws->visual.slashTint;
+            }
+        }
+    }
+    return Color{220, 245, 255, 240};
+}
+
 void CombatManager::PerformPlayerMeleeAttack() {
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
     auto& ent = GameManager::Get().Entities();
@@ -81,7 +94,7 @@ void CombatManager::PerformPlayerMeleeAttack() {
         player.pos.y + player.facingVec.y * (pSpec.attackRange * 0.55f)
     };
     float angleDeg = std::atan2(player.facingVec.y, player.facingVec.x) * (180.0f / PI);
-    SpawnVisualEffect(hitCenter, angleDeg, 1.35f, 601, 0.22f, Color{220, 245, 255, 240});
+    SpawnVisualEffect(hitCenter, angleDeg, 1.35f, 601, 0.22f, GetEquippedWeaponSlashTint());
 
     float hitRadius = pSpec.attackRange * 0.72f;
     int effAtk = ent.GetEffectivePlayerAtk();

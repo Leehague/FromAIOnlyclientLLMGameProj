@@ -937,8 +937,15 @@ void EntityManager::UpdateBoss(float dt) {
 }
 
 void EntityManager::RenderPlayer() const {
-    const auto& spec = GameManager::Get().Data().GetPlayerSpec();
+    const auto& data = GameManager::Get().Data();
+    const auto& spec = data.GetPlayerSpec();
     const auto& res = GameManager::Get().Resources();
+    const auto& eco = GameManager::Get().Economy();
+
+    const ItemSpec* eqWeapon = eco.GetEquippedWeaponId().empty() ? nullptr : data.GetItemSpec(eco.GetEquippedWeaponId());
+    const ItemSpec* eqArmor  = eco.GetEquippedArmorId().empty()  ? nullptr : data.GetItemSpec(eco.GetEquippedArmorId());
+    const ItemVisualSpec* armorVis  = eqArmor  ? &eqArmor->visual  : nullptr;
+    const ItemVisualSpec* weaponVis = eqWeapon ? &eqWeapon->visual : nullptr;
 
     int artId = spec.anim.idleArtId;
     if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
@@ -954,8 +961,88 @@ void EntityManager::RenderPlayer() const {
     Rectangle src{m_player.animFrame * fw, row * fh, fw, fh};
     Rectangle dst{m_player.pos.x - fw * 0.5f, m_player.pos.y - fh * 0.65f, fw, fh};
 
-    // Ground shadow & status auras (Shield / Buff)
+    // Ground shadow & status auras (Armor Aura / Shield / Buff)
     DrawEllipse(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 8.0f), 11.0f, 5.0f, Color{0, 0, 0, 110});
+
+    if (armorVis && armorVis->hasAura) {
+        float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 3.4f);
+        Color inner = armorVis->auraColor;
+        inner.a = static_cast<unsigned char>(std::clamp(static_cast<int>(inner.a * (0.65f + 0.35f * pulse)), 0, 255));
+        Color outer{inner.r, inner.g, inner.b, 0};
+        DrawCircleGradient(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 2.0f),
+                           18.0f + pulse * 4.0f, inner, outer);
+    }
+
+    // 2D Hand-Socket Weapon Attachment helper (8-dir anchor, Z-order behind/front, attack sweep & glow)
+    struct WeaponSocketPose {
+        float dx = 0.0f;
+        float dy = 0.0f;
+        float angleDeg = 0.0f;
+        bool drawBehind = false;
+    };
+    auto computeWeaponSocket = [&]() -> WeaponSocketPose {
+        // Matches Direction8 rows: 0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE
+        static constexpr WeaponSocketPose kCarry[8] = {
+            {-8.0f,  1.0f,  125.0f, false}, // 0 Down (S)
+            {-9.0f,  0.0f,  155.0f, false}, // 1 DownLeft (SW)
+            {-8.0f, -1.0f,  205.0f, false}, // 2 Left (W)
+            { 6.0f, -4.0f, -110.0f, true},  // 3 UpLeft (NW)
+            { 8.0f, -4.0f,  -75.0f, true},  // 4 Up (N)
+            { 8.0f, -3.0f,  -40.0f, true},  // 5 UpRight (NE)
+            { 8.0f,  0.0f,   18.0f, false}, // 6 Right (E)
+            { 6.0f,  2.0f,   58.0f, false}, // 7 DownRight (SE)
+        };
+        int dIdx = std::clamp(row, 0, 7);
+        WeaponSocketPose pose = kCarry[dIdx];
+
+        if (m_player.animState == AnimState::Walk) {
+            static constexpr float kBobY[4] = {0.0f, -1.5f, 0.0f, -1.5f};
+            static constexpr float kSwing[4] = {0.0f, 6.0f, 0.0f, -6.0f};
+            int fi = std::clamp(m_player.animFrame, 0, 3);
+            pose.dy += kBobY[fi];
+            pose.angleDeg += kSwing[fi];
+        } else if (m_player.animState == AnimState::Idle) {
+            pose.dy += (m_player.animFrame == 1 || m_player.animFrame == 2) ? -0.8f : 0.0f;
+        } else if (m_player.animState == AnimState::Attack) {
+            // Sweeping slash arc aligned with 4-frame attack animation
+            static constexpr float kAttackSweep[4] = {-68.0f, -18.0f, 44.0f, 76.0f};
+            int fi = std::clamp(m_player.animFrame, 0, 3);
+            float facingDeg = std::atan2(m_player.facingVec.y, m_player.facingVec.x) * (180.0f / PI);
+            pose.angleDeg = facingDeg + kAttackSweep[fi];
+            float rad = pose.angleDeg * (PI / 180.0f);
+            pose.dx = std::cos(rad) * 8.5f;
+            pose.dy = -2.0f + std::sin(rad) * 7.5f;
+            pose.drawBehind = (m_player.facingVec.y < -0.55f && fi == 0);
+        }
+        return pose;
+    };
+
+    bool showSocketWeapon = (eqWeapon != nullptr && weaponVis != nullptr &&
+                             weaponVis->weaponArtId > 0 &&
+                             m_player.animState != AnimState::Roll);
+    WeaponSocketPose weaponPose = showSocketWeapon ? computeWeaponSocket() : WeaponSocketPose{};
+
+    auto drawSocketWeapon = [&](Color bodyTint) {
+        if (!showSocketWeapon) return;
+        const Texture2D& wTex = res.GetTexture(weaponVis->weaponArtId);
+        float wScale = weaponVis->weaponScale;
+        float wDstW = static_cast<float>(wTex.width) * wScale;
+        float wDstH = static_cast<float>(wTex.height) * wScale;
+        Vector2 pivot{wDstW * 0.24f, wDstH * 0.76f}; // Hilt origin (weapon sprites point -45 deg top-right)
+        Rectangle wSrc{0.0f, 0.0f, static_cast<float>(wTex.width), static_cast<float>(wTex.height)};
+        Rectangle wDst{m_player.pos.x + weaponPose.dx, m_player.pos.y + weaponPose.dy, wDstW, wDstH};
+        float rotDeg = weaponPose.angleDeg + 45.0f;
+
+        if (weaponVis->hasWeaponGlow) {
+            float gScale = 1.16f;
+            Rectangle gDst{wDst.x, wDst.y, wDstW * gScale, wDstH * gScale};
+            Vector2 gPivot{gDst.width * 0.24f, gDst.height * 0.76f};
+            Color gCol = weaponVis->weaponGlowColor;
+            gCol.a = static_cast<unsigned char>((static_cast<int>(gCol.a) * static_cast<int>(bodyTint.a)) / 255);
+            DrawTexturePro(wTex, wSrc, gDst, gPivot, rotDeg, gCol);
+        }
+        DrawTexturePro(wTex, wSrc, wDst, pivot, rotDeg, bodyTint);
+    };
 
     // Roll ground dust trail vs Gyeonggong wind-glide afterimages
     if (m_player.dashTimer > 0.0f) {
@@ -965,12 +1052,14 @@ void EntityManager::RenderPlayer() const {
             DrawCircleV(dust1, 4.5f, Color{214, 198, 170, 150});
             DrawCircleV(dust2, 3.0f, Color{234, 222, 198, 105});
         } else {
+            bool shAfter = res.BeginPlayerPaletteShader(armorVis, weaponVis);
             for (int ghost = 2; ghost >= 1; --ghost) {
                 float off = static_cast<float>(ghost) * 11.0f;
                 Rectangle gDst{dst.x - m_player.dashDir.x * off, dst.y - m_player.dashDir.y * off, dst.width, dst.height};
                 unsigned char ga = (ghost == 1) ? 130 : 75;
                 DrawTexturePro(tex, src, gDst, Vector2{0, 0}, 0.0f, Color{135, 240, 225, ga});
             }
+            if (shAfter) res.EndPlayerPaletteShader();
         }
     }
 
@@ -990,7 +1079,22 @@ void EntityManager::RenderPlayer() const {
         tint = Color{255, 255, 255, 140};
     }
 
+    // Z-Order pass 1: weapon behind body when facing north/away
+    if (showSocketWeapon && weaponPose.drawBehind) {
+        drawSocketWeapon(tint);
+    }
+
+    // Body pass with Armor Palette Swap + Built-in Attack Slash Recolor shader
+    bool shaderActive = res.BeginPlayerPaletteShader(armorVis, weaponVis);
     DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, tint);
+    if (shaderActive) {
+        res.EndPlayerPaletteShader();
+    }
+
+    // Z-Order pass 2: weapon in front of body when facing south/side
+    if (showSocketWeapon && !weaponPose.drawBehind) {
+        drawSocketWeapon(tint);
+    }
 
     // Show herb gather prompt when standing on/near an available herb patch with active gather quest
     if (GameManager::Get().Quests().HasActiveGatherObjective("herb") && !FindNearestInteractableNpc(54.0f)) {

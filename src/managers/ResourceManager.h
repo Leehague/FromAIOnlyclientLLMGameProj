@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/IManager.h"
+#include "core/Types.h"
 #include <raylib.h>
 #include <set>
 #include <string>
@@ -36,10 +37,16 @@ public:
     size_t GetLoadedTextureCount() const { return m_textures.size(); }
     int GetMissingTextureCount() const { return m_missingCount; }
 
+    // Armor palette-swap & weapon slash-arc recolor shader for player sprites
+    bool HasPaletteSwapShader() const { return m_hasPaletteShader; }
+    bool BeginPlayerPaletteShader(const ItemVisualSpec* armorVisual, const ItemVisualSpec* weaponVisual) const;
+    void EndPlayerPaletteShader() const;
+
 private:
     bool LoadArtMapping(const std::string& mappingRelPath);
     void LoadUIFont();
     void CreateFallbackTexture();
+    void LoadEquipmentShaders();
 
     std::unordered_map<int, std::string> m_artPaths;
     std::unordered_map<int, Texture2D> m_textures;
@@ -52,4 +59,14 @@ private:
     std::string m_loadedFontPath;
     int m_loadedFontSize = 28;
     std::set<int> m_loadedCodepoints;
+
+    Shader m_paletteShader{};
+    bool m_hasPaletteShader = false;
+    int m_locSwapArmor = -1;
+    int m_locRobeMid = -1;
+    int m_locRobeHi = -1;
+    int m_locRobeDark = -1;
+    int m_locSashCol = -1;
+    int m_locSwapSlash = -1;
+    int m_locSlashTint = -1;
 };

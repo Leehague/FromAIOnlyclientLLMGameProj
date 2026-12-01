@@ -20,6 +20,7 @@ public:
 
     void PerformPlayerMeleeAttack();
     void PerformPlayerWhirlwindSkill();
+    Color GetEquippedWeaponSlashTint() const;
     void DamagePlayer(int rawDamage, Vector2 sourcePos);
 
     void ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector2 fromPos, float knockback);

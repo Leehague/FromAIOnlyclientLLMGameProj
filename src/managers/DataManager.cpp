@@ -340,6 +340,46 @@ bool DataManager::LoadItems() {
             }
             spec.artId = it.value("art_id", 501);
             spec.description = it.value("description", "");
+            if (it.contains("visual") && it.at("visual").is_object()) {
+                const auto& v = it.at("visual");
+                if (v.contains("robe_color") || v.contains("sash_color")) {
+                    spec.visual.hasPaletteSwap = true;
+                    spec.visual.robeMid = ParseColorRGBA(v, "robe_color", spec.visual.robeMid);
+                    auto scaleCol = [](Color c, float factor) -> Color {
+                        auto ch = [factor](unsigned char x) -> unsigned char {
+                            return static_cast<unsigned char>(std::clamp(static_cast<int>(std::round(x * factor)), 0, 255));
+                        };
+                        return Color{ch(c.r), ch(c.g), ch(c.b), 255};
+                    };
+                    Color autoHi = Color{
+                        static_cast<unsigned char>(std::min(255, static_cast<int>(spec.visual.robeMid.r) + 38)),
+                        static_cast<unsigned char>(std::min(255, static_cast<int>(spec.visual.robeMid.g) + 40)),
+                        static_cast<unsigned char>(std::min(255, static_cast<int>(spec.visual.robeMid.b) + 42)),
+                        255
+                    };
+                    Color autoDark = scaleCol(spec.visual.robeMid, 0.65f);
+                    spec.visual.robeHi = ParseColorRGBA(v, "robe_hi_color", autoHi);
+                    spec.visual.robeDark = ParseColorRGBA(v, "robe_dark_color", autoDark);
+                    spec.visual.sashColor = ParseColorRGBA(v, "sash_color", spec.visual.sashColor);
+                }
+                if (v.contains("aura_color")) {
+                    spec.visual.auraColor = ParseColorRGBA(v, "aura_color", Color{0, 0, 0, 0});
+                    spec.visual.hasAura = (spec.visual.auraColor.a > 0);
+                }
+                spec.visual.weaponArtId = v.value("weapon_art_id", 0);
+                spec.visual.weaponScale = std::clamp(v.value("weapon_scale", 0.70f), 0.35f, 1.5f);
+                if (v.contains("slash_tint")) {
+                    spec.visual.slashTint = ParseColorRGBA(v, "slash_tint", spec.visual.slashTint);
+                    spec.visual.hasSlashTint = true;
+                }
+                if (v.contains("weapon_glow_color")) {
+                    spec.visual.weaponGlowColor = ParseColorRGBA(v, "weapon_glow_color", Color{0, 0, 0, 0});
+                    spec.visual.hasWeaponGlow = (spec.visual.weaponGlowColor.a > 0);
+                }
+            }
+            if (spec.type == ItemType::Weapon && spec.visual.weaponArtId <= 0) {
+                spec.visual.weaponArtId = spec.artId;
+            }
             m_itemMap[spec.id] = m_items.size();
             m_items.push_back(spec);
         }

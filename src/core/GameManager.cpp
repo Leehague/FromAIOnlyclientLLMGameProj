@@ -1035,6 +1035,49 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Roll (뇌려타곤 8-dir anim) & Dedicated Gyeonggong Skill System verified\n";
     }
 
+    // Test Stage 1 Equipment Visuals (Armor Palette Swap Shader + 8-Dir Weapon Socket + Weapon Slash Tint)
+    {
+        StartNewGame("VisualTester");
+        if (!m_resourceManager->HasPaletteSwapShader()) {
+            std::cerr << "[SmokeTest] FAIL: Armor palette-swap GLSL shader failed to compile\n";
+            return 77;
+        }
+        const ItemSpec* emberSword = m_dataManager->GetItemSpec("sword_ember");
+        const ItemSpec* ashenArmor = m_dataManager->GetItemSpec("armor_ashen");
+        if (!emberSword || !emberSword->visual.hasSlashTint || emberSword->visual.weaponArtId != 510 ||
+            !ashenArmor || !ashenArmor->visual.hasPaletteSwap || !ashenArmor->visual.hasAura) {
+            std::cerr << "[SmokeTest] FAIL: ItemVisualSpec data missing for sword_ember/armor_ashen\n";
+            return 78;
+        }
+
+        m_economyManager->AddItem("sword_ember", 1);
+        m_economyManager->UseOrEquipItem("sword_ember");
+        m_economyManager->AddItem("armor_ashen", 1);
+        m_economyManager->UseOrEquipItem("armor_ashen");
+
+        Color emberSlash = m_combatManager->GetEquippedWeaponSlashTint();
+        if (emberSlash.r < 220 || emberSlash.b > 100) {
+            std::cerr << "[SmokeTest] FAIL: Equipped weapon slash tint mismatch\n";
+            return 79;
+        }
+
+        // Render equipped visuals across North/South Z-order and Idle/Attack/Roll states
+        auto& p = m_entityManager->GetPlayerMutable();
+        p.dir = Direction8::Down;
+        p.animState = AnimState::Attack;
+        p.animFrame = 1;
+        m_combatManager->PerformPlayerMeleeAttack();
+        RenderFrame();
+
+        p.dir = Direction8::Up;
+        p.animState = AnimState::Idle;
+        RenderFrame();
+
+        p.animState = AnimState::Roll;
+        RenderFrame();
+        std::cout << "[SmokeTest] Equipment visuals (Armor Palette Swap Shader, 8-Dir Weapon Socket & Slash Tint) verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

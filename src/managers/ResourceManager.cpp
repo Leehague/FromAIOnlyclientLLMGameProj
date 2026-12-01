@@ -126,9 +126,109 @@ void ResourceManager::EnsureGlyphsForText(const std::string& utf8Text) {
     }
 }
 
+void ResourceManager::LoadEquipmentShaders() {
+    if (!IsWindowReady()) return;
+    static const char* kPaletteSwapFrag = R"(
+#version 330
+in vec2 fragTexCoord;
+in vec4 fragColor;
+uniform sampler2D texture0;
+uniform vec4 colDiffuse;
+
+uniform int uSwapArmor;
+uniform vec3 uRobeMid;
+uniform vec3 uRobeHi;
+uniform vec3 uRobeDark;
+uniform vec3 uSashCol;
+
+uniform int uSwapSlash;
+uniform vec3 uSlashTint;
+
+out vec4 finalColor;
+
+void main() {
+    vec4 texel = texture(texture0, fragTexCoord);
+    if (texel.a < 0.01) {
+        finalColor = vec4(0.0);
+        return;
+    }
+    vec3 rgb = texel.rgb;
+    if (uSwapArmor == 1) {
+        const vec3 srcMid  = vec3(52.0 / 255.0, 104.0 / 255.0, 178.0 / 255.0);
+        const vec3 srcHi   = vec3(94.0 / 255.0, 152.0 / 255.0, 224.0 / 255.0);
+        const vec3 srcDark = vec3(32.0 / 255.0,  68.0 / 255.0, 128.0 / 255.0);
+        const vec3 srcSash = vec3(188.0 / 255.0, 42.0 / 255.0,  48.0 / 255.0);
+        if (distance(rgb, srcMid) < 0.045)       rgb = uRobeMid;
+        else if (distance(rgb, srcHi) < 0.045)   rgb = uRobeHi;
+        else if (distance(rgb, srcDark) < 0.045) rgb = uRobeDark;
+        else if (distance(rgb, srcSash) < 0.045) rgb = uSashCol;
+    }
+    if (uSwapSlash == 1) {
+        const vec3 srcSlash = vec3(130.0 / 255.0, 228.0 / 255.0, 255.0 / 255.0);
+        if (distance(rgb, srcSlash) < 0.085) {
+            rgb = uSlashTint;
+        }
+    }
+    finalColor = vec4(rgb, texel.a) * colDiffuse * fragColor;
+}
+)";
+    m_paletteShader = LoadShaderFromMemory(nullptr, kPaletteSwapFrag);
+    if (m_paletteShader.id != 0) {
+        m_locSwapArmor = GetShaderLocation(m_paletteShader, "uSwapArmor");
+        m_locRobeMid   = GetShaderLocation(m_paletteShader, "uRobeMid");
+        m_locRobeHi    = GetShaderLocation(m_paletteShader, "uRobeHi");
+        m_locRobeDark  = GetShaderLocation(m_paletteShader, "uRobeDark");
+        m_locSashCol   = GetShaderLocation(m_paletteShader, "uSashCol");
+        m_locSwapSlash = GetShaderLocation(m_paletteShader, "uSwapSlash");
+        m_locSlashTint = GetShaderLocation(m_paletteShader, "uSlashTint");
+        m_hasPaletteShader = (m_locSwapArmor >= 0 && m_locRobeMid >= 0);
+        if (!m_hasPaletteShader) {
+            UnloadShader(m_paletteShader);
+            m_paletteShader = Shader{};
+        }
+    }
+}
+
+bool ResourceManager::BeginPlayerPaletteShader(const ItemVisualSpec* armorVisual, const ItemVisualSpec* weaponVisual) const {
+    if (!m_hasPaletteShader) return false;
+    bool swapArmor = (armorVisual && armorVisual->hasPaletteSwap);
+    bool swapSlash = (weaponVisual && weaponVisual->hasSlashTint);
+    if (!swapArmor && !swapSlash) return false;
+
+    int iArmor = swapArmor ? 1 : 0;
+    int iSlash = swapSlash ? 1 : 0;
+    SetShaderValue(m_paletteShader, m_locSwapArmor, &iArmor, SHADER_UNIFORM_INT);
+    SetShaderValue(m_paletteShader, m_locSwapSlash, &iSlash, SHADER_UNIFORM_INT);
+
+    if (swapArmor) {
+        float mid[3]  = {armorVisual->robeMid.r / 255.0f,  armorVisual->robeMid.g / 255.0f,  armorVisual->robeMid.b / 255.0f};
+        float hi[3]   = {armorVisual->robeHi.r / 255.0f,   armorVisual->robeHi.g / 255.0f,   armorVisual->robeHi.b / 255.0f};
+        float dark[3] = {armorVisual->robeDark.r / 255.0f, armorVisual->robeDark.g / 255.0f, armorVisual->robeDark.b / 255.0f};
+        float sash[3] = {armorVisual->sashColor.r / 255.0f, armorVisual->sashColor.g / 255.0f, armorVisual->sashColor.b / 255.0f};
+        SetShaderValue(m_paletteShader, m_locRobeMid, mid, SHADER_UNIFORM_VEC3);
+        SetShaderValue(m_paletteShader, m_locRobeHi, hi, SHADER_UNIFORM_VEC3);
+        SetShaderValue(m_paletteShader, m_locRobeDark, dark, SHADER_UNIFORM_VEC3);
+        SetShaderValue(m_paletteShader, m_locSashCol, sash, SHADER_UNIFORM_VEC3);
+    }
+    if (swapSlash) {
+        float slash[3] = {weaponVisual->slashTint.r / 255.0f, weaponVisual->slashTint.g / 255.0f, weaponVisual->slashTint.b / 255.0f};
+        SetShaderValue(m_paletteShader, m_locSlashTint, slash, SHADER_UNIFORM_VEC3);
+    }
+
+    BeginShaderMode(m_paletteShader);
+    return true;
+}
+
+void ResourceManager::EndPlayerPaletteShader() const {
+    if (m_hasPaletteShader) {
+        EndShaderMode();
+    }
+}
+
 bool ResourceManager::Init() {
     CreateFallbackTexture();
     LoadUIFont();
+    LoadEquipmentShaders();
     return LoadArtMapping("data/art_mapping.txt");
 }
 
@@ -139,6 +239,11 @@ void ResourceManager::Shutdown() {
     m_textures.clear();
     m_artPaths.clear();
 
+    if (m_hasPaletteShader) {
+        UnloadShader(m_paletteShader);
+        m_paletteShader = Shader{};
+        m_hasPaletteShader = false;
+    }
     if (m_hasFallback) {
         UnloadTexture(m_fallbackTex);
         m_hasFallback = false;

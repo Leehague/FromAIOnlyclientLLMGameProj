@@ -37,7 +37,12 @@
         "str": 1
       },
       "art_id": 503,
-      "description": "산포수와 무사가 지니는 강철 단도. 공격력 +8, 힘 +1"
+      "description": "산포수와 무사가 지니는 강철 단도. 공격력 +8, 힘 +1",
+      "visual": {
+        "weapon_art_id": 503,
+        "weapon_scale": 0.62,
+        "slash_tint": [225, 236, 248, 235]
+      }
     },
     {
       "id": "sword_steel",
@@ -53,7 +58,12 @@
         "crit_chance": 4.0
       },
       "art_id": 504,
-      "description": "조선 무관의 표준 환도. 공격력 +16, 힘 +2, 치명타 +4%"
+      "description": "조선 무관의 표준 환도. 공격력 +16, 힘 +2, 치명타 +4%",
+      "visual": {
+        "weapon_art_id": 504,
+        "weapon_scale": 0.72,
+        "slash_tint": [175, 230, 255, 240]
+      }
     },
     {
       "id": "sword_runic",
@@ -70,7 +80,13 @@
         "crit_chance": 6.0
       },
       "art_id": 505,
-      "description": "요괴를 베는 전설의 보검. 공격 +28, 방어 +2, 지능 +4, 도술위력 +12%, 치명타 +6%"
+      "description": "요괴를 베는 전설의 보검. 공격 +28, 방어 +2, 지능 +4, 도술위력 +12%, 치명타 +6%",
+      "visual": {
+        "weapon_art_id": 505,
+        "weapon_scale": 0.78,
+        "slash_tint": [125, 224, 255, 248],
+        "weapon_glow_color": [120, 215, 255, 165]
+      }
     },
     {
       "id": "armor_leather",
@@ -86,7 +102,13 @@
         "evasion": 4.0
       },
       "art_id": 506,
-      "description": "움직임이 가벼운 튼튼한 무명 도포. 방어 +5, 생명력 +25, 민첩 +2, 회피 +4%"
+      "description": "움직임이 가벼운 튼튼한 무명 도포. 방어 +5, 생명력 +25, 민첩 +2, 회피 +4%",
+      "visual": {
+        "robe_color": [194, 176, 142, 255],
+        "robe_hi_color": [224, 210, 180, 255],
+        "robe_dark_color": [142, 124, 94, 255],
+        "sash_color": [132, 80, 48, 255]
+      }
     },
     {
       "id": "armor_knight",
@@ -102,7 +124,13 @@
         "agi": 1
       },
       "art_id": 507,
-      "description": "구리 못을 박아 보강한 조선 갑주. 방어 +11, 생명력 +60, 힘 +2, 민첩 +1"
+      "description": "구리 못을 박아 보강한 조선 갑주. 방어 +11, 생명력 +60, 힘 +2, 민첩 +1",
+      "visual": {
+        "robe_color": [132, 50, 50, 255],
+        "robe_hi_color": [174, 80, 74, 255],
+        "robe_dark_color": [86, 28, 30, 255],
+        "sash_color": [222, 180, 74, 255]
+      }
     },
     {
       "id": "armor_ashen",
@@ -120,7 +148,14 @@
         "lifesteal": 3.0
       },
       "art_id": 508,
-      "description": "도깨비불을 막아내는 특수 흑철 갑주. 방어 +18, 생명력 +110, 힘/지능 +3, 회피 +6%, 흡혈 +3%"
+      "description": "도깨비불을 막아내는 특수 흑철 갑주. 방어 +18, 생명력 +110, 힘/지능 +3, 회피 +6%, 흡혈 +3%",
+      "visual": {
+        "robe_color": [48, 50, 62, 255],
+        "robe_hi_color": [86, 90, 112, 255],
+        "robe_dark_color": [26, 28, 36, 255],
+        "sash_color": [232, 74, 46, 255],
+        "aura_color": [255, 96, 48, 115]
+      }
     },
     {
       "id": "ashen_crown",
@@ -159,7 +194,13 @@
         "armor_pen": 4.0
       },
       "art_id": 510,
-      "description": "화귀의 불꽃이 서린 신검. 공격 +34, 힘 +5, 운 +3, 치피 +25%, 흡혈 +6%, 관통 +4"
+      "description": "화귀의 불꽃이 서린 신검. 공격 +34, 힘 +5, 운 +3, 치피 +25%, 흡혈 +6%, 관통 +4",
+      "visual": {
+        "weapon_art_id": 510,
+        "weapon_scale": 0.80,
+        "slash_tint": [255, 112, 48, 248],
+        "weapon_glow_color": [255, 96, 38, 180]
+      }
     },
     {
       "id": "rice_cake",
@@ -187,7 +228,13 @@
         "skill_power": 15.0
       },
       "art_id": 512,
-      "description": "복숭아나무를 깎아 부적을 감은 도사 목검. 공격 +19, 지능 +5, 도술위력 +15%"
+      "description": "복숭아나무를 깎아 부적을 감은 도사 목검. 공격 +19, 지능 +5, 도술위력 +15%",
+      "visual": {
+        "weapon_art_id": 512,
+        "weapon_scale": 0.74,
+        "slash_tint": [120, 245, 200, 242],
+        "weapon_glow_color": [108, 238, 192, 140]
+      }
     },
     {
       "id": "robe_dosa",
@@ -205,7 +252,14 @@
         "skill_power": 10.0
       },
       "art_id": 513,
-      "description": "청운 도사의 법력이 깃든 도포. 방어 +9, 생명력 +45, 지능 +4, 운 +3, 회피 +5%, 도술위력 +10%"
+      "description": "청운 도사의 법력이 깃든 도포. 방어 +9, 생명력 +45, 지능 +4, 운 +3, 회피 +5%, 도술위력 +10%",
+      "visual": {
+        "robe_color": [42, 138, 132, 255],
+        "robe_hi_color": [86, 188, 178, 255],
+        "robe_dark_color": [24, 92, 90, 255],
+        "sash_color": [232, 194, 78, 255],
+        "aura_color": [96, 224, 205, 95]
+      }
     }
   ]
 }
