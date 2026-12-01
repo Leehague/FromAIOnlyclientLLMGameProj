@@ -4,45 +4,45 @@
   "requests": [
     {
       "request_id": "REQ-001",
-      "title": "잿불 망령 스프라이트",
+      "title": "화귀(불귀신) 스프라이트",
       "category": "monsters",
       "size": "160x40",
       "suggested_art_id": 204,
       "target_path": "assets/monsters/ember_wraith.png",
-      "prompt": "검은 로브 속에서 붉은 잿불과 불꽃이 타오르는 다크 판타지 유령 몬스터, 2D 탑뷰 픽셀아트, 40x40 4프레임 부유 애니메이션 시트 (160x40)",
-      "notes": "ember_wraith 전용 리소스(현재 임시로 art_id 203 사용 중)",
+      "prompt": "붉은 한복 자락과 화염을 두른 조선 전설 화귀(불귀신), 2D 탑뷰 픽셀아트, 40x40 4프레임 부유 애니메이션 시트 (160x40)",
+      "notes": "ember_wraith(화귀) 전용 조선 컨셉 리소스",
       "status": "fulfilled",
       "linked_art_id": 204,
       "created_at": "2026-11-24 22:38:55",
-      "updated_at": "2026-11-26 18:19:18"
+      "updated_at": "2026-12-01 22:06:48"
     },
     {
       "request_id": "REQ-002",
-      "title": "잿불의 대검 아이콘",
+      "title": "적염 칠지도 아이콘",
       "category": "items",
       "size": "32x32",
       "suggested_art_id": 510,
       "target_path": "assets/items/item_sword_ember.png",
-      "prompt": "검은 흑요석 칼날 가장자리에서 주황빛 용암 불꽃이 타오르는 대검 아이콘, 2D 픽셀아트 32x32 투명 배경",
-      "notes": "sword_ember 전용 아이콘(현재 임시로 art_id 505 사용 중)",
+      "prompt": "화귀의 불꽃이 서린 흑철 날과 붉은 화광이 감도는 조선 적염 칠지도 아이콘, 2D 픽셀아트 32x32 투명 배경",
+      "notes": "sword_ember(적염 칠지도) 전용 아이콘 및 무기 소켓용",
       "status": "fulfilled",
       "linked_art_id": 510,
       "created_at": "2026-11-24 22:38:55",
-      "updated_at": "2026-11-26 18:19:18"
+      "updated_at": "2026-12-01 22:06:48"
     },
     {
       "request_id": "REQ-003",
-      "title": "조선 산중 검객 8방향 스프라이트 교체",
+      "title": "조선 산중 검객 맨손 8방향 베이스 스프라이트",
       "category": "characters",
       "size": "192x384",
       "suggested_art_id": 101,
       "target_path": "assets/characters/player_idle.png",
-      "prompt": "조선시대 갓과 푸른 도포를 입고 환도를 찬 산중 검객 8방향 4프레임(48x48) 탑뷰 픽셀아트 시트 (Idle/Walk/Attack 101~103 교체)",
-      "notes": "기존 서양 기사 101~103 조선시대 전면 교체 요청",
+      "prompt": "조선시대 갓과 푸른 도포를 입은 맨손 산중 검객 8방향 4프레임(48x48) 탑뷰 픽셀아트 시트 (Idle/Walk/Attack/Roll 101~104, 무기 소켓·방어구 팔레트 스왑 호환)",
+      "notes": "기존 서양 기사 101~103 조선화 및 무기 분리 맨손 베이스 교체",
       "status": "fulfilled",
       "linked_art_id": 101,
       "created_at": "2026-11-29 12:42:23",
-      "updated_at": "2026-11-29 13:57:00"
+      "updated_at": "2026-12-01 22:06:48"
     },
     {
       "request_id": "REQ-004",
