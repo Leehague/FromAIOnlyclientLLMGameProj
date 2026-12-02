@@ -162,6 +162,69 @@
       "walkable": false,
       "special": "solid",
       "concept": "황토 흙벽·나무 기둥·작은 한지 격자창·막돌 기단으로 이루어진 초가 벽면"
+    },
+    {
+      "id": 18,
+      "key": "hanyang_road",
+      "name": "한양 관아 돌길·초롱",
+      "art_id": 19,
+      "walkable": true,
+      "special": "none",
+      "concept": "한양 흥인지문 야간 석조 포장길과 따뜻한 초롱불"
+    },
+    {
+      "id": 19,
+      "key": "pocheon_cairn",
+      "name": "포천 축석령 돌탑",
+      "art_id": 20,
+      "walkable": false,
+      "special": "solid",
+      "concept": "축석령 고개 소원 돌탑과 낙엽 숲바닥"
+    },
+    {
+      "id": 20,
+      "key": "cheorwon_basalt",
+      "name": "철원 현무암 절벽",
+      "art_id": 21,
+      "walkable": false,
+      "special": "solid",
+      "concept": "한탄강 고석정 검은 현무암 바위 절벽"
+    },
+    {
+      "id": 21,
+      "key": "cheollyeong_stele",
+      "name": "철령 시비·석등",
+      "art_id": 22,
+      "walkable": false,
+      "special": "solid",
+      "concept": "백사 이항복 시비와 안개 낀 석등"
+    },
+    {
+      "id": 22,
+      "key": "hamheung_plaza",
+      "name": "함흥 감영 돌마당",
+      "art_id": 23,
+      "walkable": true,
+      "special": "none",
+      "concept": "함흥 감영 광장 석판과 오방색 장터 깃발"
+    },
+    {
+      "id": 23,
+      "key": "gapsan_snow_brazier",
+      "name": "갑산 설원 화로",
+      "art_id": 24,
+      "walkable": false,
+      "special": "solid",
+      "concept": "개마고원 눈 덮인 바위와 따뜻한 불씨 화로"
+    },
+    {
+      "id": 24,
+      "key": "hyesan_beacon",
+      "name": "혜산진 목책·봉화대",
+      "art_id": 25,
+      "walkable": false,
+      "special": "solid",
+      "concept": "압록강 국경 진보 통나무 목책과 석조 봉화대"
     }
   ]
 }

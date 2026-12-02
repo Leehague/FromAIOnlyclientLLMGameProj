@@ -153,3 +153,14 @@
    python tools/designer_tool.py docs write --role art --file art_resources.md --content-file <파일> --json
    ```
 5. **필수 검증**: `python tools/designer_tool.py art verify --json` → `python tools/designer_tool.py validate --json` → `.\build\Release\AshenCrownRPG.exe --smoke-test`
+
+### 3.8 툴로 추가 업로드된 아트 리소스
+| Art ID | 경로 | 규격 | 아트 컨셉 |
+| :---: | :--- | :---: | :--- |
+| `19` | `assets/tiles/tile_18_hanyang_road.png` | 32x32 | 한양 관아 돌길과 초롱 등불 (v1_A 확정) |
+| `20` | `assets/tiles/tile_19_pocheon_cairn.png` | 32x32 | 포천 축석령 소원 돌탑 (v1_A 확정) |
+| `21` | `assets/tiles/tile_20_cheorwon_basalt.png` | 32x32 | 철원 한탄강 현무암 절벽 (v1_A 확정) |
+| `22` | `assets/tiles/tile_21_cheollyeong_stele.png` | 32x32 | 철령 고개 이항복 시비와 석등 (v1_A 확정) |
+| `23` | `assets/tiles/tile_22_hamheung_plaza.png` | 32x32 | 함흥 감영 돌마당과 오방 깃발 (v1_A 확정) |
+| `24` | `assets/tiles/tile_23_gapsan_snow_brazier.png` | 32x32 | 갑산 설원 바위와 혹한 화로 (v1_A 확정) |
+| `25` | `assets/tiles/tile_24_hyesan_beacon.png` | 32x32 | 혜산진 국경 목책과 봉화대 (v1_A 확정) |

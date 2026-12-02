@@ -105,16 +105,40 @@
 ## 6. 오브젝트 스펙: NPC / 몬스터 / 보스
 
 ### 6.1 마을 NPC (`data/npcs.json`, 총 8종)
-| ID | 이름 | 역할(`role`) | 위치 (`town`) | 전용 기능 및 담당 의뢰 | 아트 ID |
+#### A. 운흥촌(고향 마을 `town`, 8명 — 기존 확정 아트 `401~408`)
+| ID | 이름 | 역할 | 위치 | 기능 및 의뢰 | 아트 ID |
 | :--- | :--- | :---: | :---: | :--- | :---: |
-| `npc_elder` | 청운골 이장 최노인 | `quest` | `(15, 5)` | 메인 의뢰 4종 + 마을 순례 비전투 의뢰(`q9_village_tour`) | 401 |
-| `npc_merchant` | 보부상 박서방 | `shop` | `(5, 11)` | 산삼 달임물·쑥떡·산삼고·단도·환도·태을 목검·무명 도포·도사복 상점 | 402 |
-| `npc_healer` | 의원 허준서 | `healer` | `(22, 10)` | 무료 HP/MP/기력 100% 회복 + 산약초 채집·쑥떡 전달 비전투 의뢰(`q10_herb_gathering`) | 403 |
-| `npc_hunter` | 산포수 김덕수 | `quest` | `(24, 13)` | 마을 뒷산 짐승 순찰 의뢰(`q6_town_orchard`) | 401(임시→404) |
-| `npc_dosa` | 청운 도사 | **`dosa`** | `(6, 6)` | **기본 스탯 초기화(100G) + 도술 보호막 축복(50G)** + 산중 맹수/방망이 도깨비 의뢰 | 403(임시→405) |
-| `npc_blacksmith` | 대장장이 쇠돌이 | **`blacksmith`** | `(6, 19)` | **무기/방어구 연마 강화(`+0~+5`, ATK/DEF/HP 영구 상승) + 무구 상점** | 402(임시→406) |
-| `npc_monk` | 산사 노승 | `healer` | `(29, 5)` | 산신당 무료 HP/MP/기력 100% 회복 | 403(임시→407) |
-| `npc_innkeeper` | 주모 월향 | **`innkeeper`** | `(21, 19)` | **전통 음식 버프(산채 국밥 40G / 도깨비 쑥떡·약주 70G)** + 약초밭 산꿩 의뢰(`q5_town_pheasant`) | 402(임시→408) |
+| `npc_elder` | 청운골 이장 최노인 | `quest` | (15, 5) | 메인 의뢰 및 마을 순례 | 401 |
+| `npc_merchant` | 보부상 박서방 | `shop` | (5, 11) | 소비/무기/방어구 상점 | 402 |
+| `npc_healer` | 신비의 연못 | `healer` | (22, 10) | 무료 100% 회복 & 약초 채집 의뢰 | 403 |
+| `npc_hunter` | 산포수 김덕수 | `quest` | (24, 13) | 뒷산 짐승 순찰 의뢰 | 404 |
+| `npc_dosa` | 청운 도사 | `dosa` | (6, 6) | 스탯 초기화·도술 가호·산중 의뢰 | 405 |
+| `npc_blacksmith` | 대장장이 쇠돌이 | `blacksmith` | (6, 19) | 장비 연마(+0~+5) & 무구 상점 | 406 |
+| `npc_monk` | 산사 노승 | `healer` | (29, 5) | 산신당 무료 100% 회복 | 407 |
+| `npc_innkeeper` | 주모 월향 | `innkeeper` | (21, 19) | 전통 음식 버프 & 산꿩 의뢰 | 408 |
+
+#### B. 한양 → 혜산진 7개 여정 지역 핵심 NPC 로스터 (총 19명 · 신규 고유 아트 14종 `409~422` + 공용 서비스 5명)
+| 지역(맵) | NPC ID | 이름 | 역할 | 기획 역할 / 서사 | 전용 아트 계획 |
+| :--- | :--- | :--- | :---: | :--- | :---: |
+| ① 한양 (`map_hanyang`) | `npc_hanyang_scholar` | 고서점 묵객 노인 | `quest` | 메인: 청운도사 붉은 '火' 서찰 단서 제공 | **신규 409 (REQ-021)** |
+| ① 한양 (`map_hanyang`) | `npc_hanyang_official` | 병조 동료 무관 윤서진 | `quest` | 서브: 포졸 시야·포두 대장 경보 전파 제보 | **신규 410 (REQ-022)** |
+| ① 한양 (`map_hanyang`) | `npc_hanyang_innkeeper` | 종로 국밥 주모 | `innkeeper` | 출발 전 설렁탕 버프/회복 | 기존 주모 408 공유 |
+| ② 포천 (`map_pocheon`) | `npc_pocheon_monk` | 도봉산 기인 노승 | `quest` | 메인: 축석령 돌탑 퍼즐 & 도깨비불 부적 해금 | **신규 411 (REQ-023)** |
+| ② 포천 (`map_pocheon`) | `npc_pocheon_woodcutter` | 누원점 나무꾼 돌쇠 | `quest` | 서브: 누원점 밤도깨비·그슨대 목격담 | **신규 412 (REQ-024)** |
+| ② 포천 (`map_pocheon`) | `npc_pocheon_tavern` | 누원점 주막 주모 | `innkeeper` | 산채 국밥·약주 버프 | 기존 주모 408 공유 |
+| ③ 철원 (`map_cheorwon`) | `npc_cheorwon_merchant` | 김화 보부상 단주 | `quest` | 메인: 한탄강 하이브리드 호위(이동→거점) | **신규 413 (REQ-025)** |
+| ③ 철원 (`map_cheorwon`) | `npc_cheorwon_ferryman` | 한탄강 사공 최영감 | `quest` | 서브: 임꺽정 꺽지 바위·수살귀 전설 제보 | **신규 414 (REQ-026)** |
+| ③ 철원 (`map_cheorwon`) | `npc_cheorwon_blacksmith` | 철원 무쇠 대장장이 | `blacksmith` | 중초반 무구 연마·보급 | 기존 대장장이 406 공유 |
+| ④ 철령 (`map_cheollyeong`) | `npc_cheollyeong_sage` | 철령 은둔 선비 | `quest` | 메인: 이항복 시조 4등불 추리 & 도력(+5) 개안 | **신규 415 (REQ-027)** |
+| ④ 철령 (`map_cheollyeong`) | `npc_cheollyeong_herbalist` | 회양 산약초꾼 의녀 | `healer` | 시련 전 무료 100% 회복 & 망량 경고 | **신규 416 (REQ-028)** |
+| ⑤ 함흥 (`map_hamheung`) | `npc_hamheung_leader` | 북청 사자놀음 우두머리 | `quest` | 메인: 벽사 북 의식 & 불가사리 토벌 | **신규 417 (REQ-029)** |
+| ⑤ 함흥 (`map_hamheung`) | `npc_hamheung_envoy` | 함흥 감영 늙은 아전 | `quest` | 서브: 함흥차사 야사·불가사리 화염 약점 제보 | **신규 418 (REQ-030)** |
+| ⑤ 함흥 (`map_hamheung`) | `npc_hamheung_merchant` | 북청 장터 거상 | `shop` | 중반부 사인참사검·청운 도사복 상점 | 기존 보부상 402 공유 |
+| ⑥ 갑산 (`map_gapsan`) | `npc_gapsan_exile` | 갑산 유배 선비 정약명 | `quest` | 메인: 혹한 화로 점화 & 장산범 토벌 | **신규 419 (REQ-031)** |
+| ⑥ 갑산 (`map_gapsan`) | `npc_gapsan_hunter` | 삼수 설산 곰사냥꾼 | `healer` | 모닥불 회복 & 장산범·이무기 약점 제보 | **신규 420 (REQ-032)** |
+| ⑦ 혜산진 (`map_hyesan`) | `npc_hyesan_commander` | 혜산진 첨사 | `quest` | 메인: 봉화대 3연속 점화 & 두억시니 방어전 | **신규 421 (REQ-033)** |
+| ⑦ 혜산진 (`map_hyesan`) | `npc_hyesan_scout` | 압록강 국경 척후병 | `quest` | 서브: 서→중→동 봉화 순서 힌트 & 운흥촌 정세 | **신규 422 (REQ-034)** |
+| ⑦ 혜산진 (`map_hyesan`) | `npc_hyesan_smith` | 진보 군기 대장장이 | `blacksmith` | 최종 결전 대비 흑철 용린갑·무구 연마 | 기존 대장장이 406 공유 |
 
 ### 6.2 필드 몬스터 (`data/monsters.json`, 총 8종)
 | ID | 이름 | HP | ATK | DEF | 속도 | 특성 | 보상(EXP/G) | 아트 ID |

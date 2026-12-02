@@ -21,6 +21,13 @@
 16 assets/tiles/tile_15_portal_boss.png
 17 assets/tiles/tile_16_thatch_roof.png
 18 assets/tiles/tile_17_thatch_wall.png
+19 assets/tiles/tile_18_hanyang_road.png
+20 assets/tiles/tile_19_pocheon_cairn.png
+21 assets/tiles/tile_20_cheorwon_basalt.png
+22 assets/tiles/tile_21_cheollyeong_stele.png
+23 assets/tiles/tile_22_hamheung_plaza.png
+24 assets/tiles/tile_23_gapsan_snow_brazier.png
+25 assets/tiles/tile_24_hyesan_beacon.png
 
 # --- Player 8-Direction Sprite Sheets (101..199) ---
 101 assets/characters/player_idle.png
