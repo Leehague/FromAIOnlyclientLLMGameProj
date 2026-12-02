@@ -75,3 +75,4 @@
 602 assets/effects/fx_whirlwind.png
 603 assets/effects/fx_fireball.png
 604 assets/effects/fx_coin.png
+605 assets/effects/fx_dosul_fire.png
