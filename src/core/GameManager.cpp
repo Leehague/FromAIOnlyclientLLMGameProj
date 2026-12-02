@@ -1116,9 +1116,17 @@ int GameManager::RunSmokeTestVerification() {
             return 81;
         }
         Vector2 glyphSz = m_resourceManager->MeasureDosulGlyph("火", 24.0f);
-        if (glyphSz.x <= 4.0f || glyphSz.y <= 4.0f) {
-            std::cerr << "[SmokeTest] FAIL: Dosul glyph font failed to measure Hanja glyph\n";
+        if (!m_resourceManager->HasDosulFont() ||
+            m_resourceManager->GetDosulFont().texture.id == GetFontDefault().texture.id ||
+            glyphSz.x <= 4.0f || glyphSz.y <= 4.0f) {
+            std::cerr << "[SmokeTest] FAIL: Dosul TTF glyph font failed to load (or silently fell back to default font)\n";
             return 82;
+        }
+        for (const auto& sk : m_dataManager->GetAllSkills()) {
+            if (!sk.castGlyph.empty() && !m_resourceManager->HasDosulGlyphs(sk.castGlyph)) {
+                std::cerr << "[SmokeTest] FAIL: Missing rasterized glyph in Dosul font for skill '" << sk.id << "'\n";
+                return 86;
+            }
         }
 
         // Cast Dosul active skill -> must enter AnimState::DosulCast and ignite behind-character '火' halo

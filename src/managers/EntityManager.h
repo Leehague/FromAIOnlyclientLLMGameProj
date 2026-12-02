@@ -74,6 +74,7 @@ private:
 
     void RenderPlayer() const;
     void RenderPlayerDosulHalo() const;
+    void RenderPlayerDosulGlyphOverlay() const;
     void RenderNpc(const NpcEntity& npc) const;
     void RenderMonster(const MonsterEntity& m) const;
     void RenderBoss() const;

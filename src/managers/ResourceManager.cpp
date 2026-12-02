@@ -77,6 +77,25 @@ bool ResourceManager::LoadArtMapping(const std::string& mappingRelPath) {
     return !m_artPaths.empty();
 }
 
+static bool FontHasRealGlyph(const Font& font, int codepoint) {
+    if (font.glyphs == nullptr || font.recs == nullptr || font.glyphCount <= 0) return false;
+    int idx = GetGlyphIndex(font, codepoint);
+    if (idx < 0 || idx >= font.glyphCount) return false;
+    if (font.glyphs[idx].value != codepoint) return false;
+    // Verify the glyph actually rasterized to a non-empty bitmap (not blank/missing)
+    return (font.recs[idx].width > 1.0f && font.recs[idx].height > 1.0f);
+}
+
+static bool IsLoadedCustomFontValid(const Font& font, const std::vector<int>& requiredProbeCps) {
+    const Font defaultFont = GetFontDefault();
+    if (font.texture.id == 0 || font.texture.id == defaultFont.texture.id) return false;
+    if (font.glyphs == nullptr || font.recs == nullptr || font.glyphCount <= 95) return false;
+    for (int cp : requiredProbeCps) {
+        if (!FontHasRealGlyph(font, cp)) return false;
+    }
+    return true;
+}
+
 void ResourceManager::LoadUIFont() {
     const auto& data = GameManager::Get().Data();
     m_loadedCodepoints.clear();
@@ -92,39 +111,72 @@ void ResourceManager::LoadUIFont() {
     m_loadedFontSize = data.GetFontSize();
     m_customFontLoaded = false;
 
-    for (const auto& candidate : data.GetFontCandidates()) {
-        if (fs::exists(candidate)) {
-            m_font = LoadFontEx(candidate.c_str(), m_loadedFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
-            if (m_font.texture.id != 0) {
-                GenTextureMipmaps(&m_font.texture);
-                SetTextureFilter(m_font.texture, TEXTURE_FILTER_TRILINEAR);
-                m_customFontLoaded = true;
-                m_loadedFontPath = candidate;
-                std::cout << "[ResourceManager] Loaded font from data/strings.json config: " << candidate
-                          << " (" << codepoints.size() << " glyphs, size " << m_loadedFontSize << "px)\n";
-                break;
+    const Font defaultFont = GetFontDefault();
+    std::vector<int> uiProbe;
+    {
+        std::set<int> tmp;
+        CollectUtf8Codepoints(data.GetText("window.title"), tmp);
+        for (int cp : tmp) {
+            if (cp > 127) {
+                uiProbe.push_back(cp);
+                if (uiProbe.size() >= 4) break;
             }
         }
     }
 
-    if (!m_customFontLoaded) {
-        m_font = GetFontDefault();
+    for (const auto& candidate : data.GetFontCandidates()) {
+        if (!fs::exists(candidate)) continue;
+        Font f = LoadFontEx(candidate.c_str(), m_loadedFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
+        if (IsLoadedCustomFontValid(f, uiProbe)) {
+            m_font = f;
+            GenTextureMipmaps(&m_font.texture);
+            SetTextureFilter(m_font.texture, TEXTURE_FILTER_TRILINEAR);
+            m_customFontLoaded = true;
+            m_loadedFontPath = candidate;
+            std::cout << "[ResourceManager] Loaded font from data/strings.json config: " << candidate
+                      << " (" << codepoints.size() << " glyphs, size " << m_loadedFontSize << "px)\n";
+            break;
+        } else if (f.texture.id != 0 && f.texture.id != defaultFont.texture.id) {
+            UnloadFont(f);
+        }
     }
 
-    // Load dedicated serif/calligraphy font for dynamic Hanja/Hangul Dosul cast halo glyphs
+    if (!m_customFontLoaded) {
+        m_font = defaultFont;
+    }
+
+    // Collect every Hanja/Hangul codepoint used in skills.json cast_glyph to verify real glyph rasterization
+    std::vector<int> dosulProbe;
+    {
+        std::set<int> probeSet;
+        for (const auto& sk : data.GetAllSkills()) {
+            if (!sk.castGlyph.empty()) {
+                CollectUtf8Codepoints(sk.castGlyph, probeSet);
+            }
+        }
+        dosulProbe.assign(probeSet.begin(), probeSet.end());
+    }
+
+    // Load dedicated serif/calligraphy TTF/OTF font for dynamic Hanja/Hangul Dosul cast halo glyphs
     m_dosulFontLoaded = false;
     m_loadedDosulFontSize = std::max(24, data.GetDosulFontSize());
     for (const auto& candidate : data.GetDosulFontCandidates()) {
-        if (fs::exists(candidate)) {
-            m_dosulFont = LoadFontEx(candidate.c_str(), m_loadedDosulFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
-            if (m_dosulFont.texture.id != 0) {
-                GenTextureMipmaps(&m_dosulFont.texture);
-                SetTextureFilter(m_dosulFont.texture, TEXTURE_FILTER_TRILINEAR);
-                m_dosulFontLoaded = true;
-                m_loadedDosulFontPath = candidate;
-                std::cout << "[ResourceManager] Loaded Dosul glyph font: " << candidate
-                          << " (" << codepoints.size() << " glyphs, size " << m_loadedDosulFontSize << "px)\n";
-                break;
+        if (!fs::exists(candidate)) continue;
+        Font f = LoadFontEx(candidate.c_str(), m_loadedDosulFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
+        if (IsLoadedCustomFontValid(f, dosulProbe)) {
+            m_dosulFont = f;
+            GenTextureMipmaps(&m_dosulFont.texture);
+            SetTextureFilter(m_dosulFont.texture, TEXTURE_FILTER_TRILINEAR);
+            m_dosulFontLoaded = true;
+            m_loadedDosulFontPath = candidate;
+            std::cout << "[ResourceManager] Loaded Dosul glyph font: " << candidate
+                      << " (" << codepoints.size() << " glyphs, verified " << dosulProbe.size()
+                      << " skill glyphs, size " << m_loadedDosulFontSize << "px)\n";
+            break;
+        } else {
+            std::cerr << "[ResourceManager] Skipped incompatible Dosul font candidate: " << candidate << "\n";
+            if (f.texture.id != 0 && f.texture.id != defaultFont.texture.id) {
+                UnloadFont(f);
             }
         }
     }
@@ -137,10 +189,11 @@ void ResourceManager::EnsureGlyphsForText(const std::string& utf8Text) {
     CollectUtf8Codepoints(utf8Text, m_loadedCodepoints);
     if (m_loadedCodepoints.size() == before) return;
 
+    const Font defaultFont = GetFontDefault();
     std::vector<int> codepoints(m_loadedCodepoints.begin(), m_loadedCodepoints.end());
     if (m_customFontLoaded && !m_loadedFontPath.empty()) {
         Font newFont = LoadFontEx(m_loadedFontPath.c_str(), m_loadedFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
-        if (newFont.texture.id != 0) {
+        if (newFont.texture.id != 0 && newFont.texture.id != defaultFont.texture.id) {
             UnloadFont(m_font);
             m_font = newFont;
             GenTextureMipmaps(&m_font.texture);
@@ -149,7 +202,7 @@ void ResourceManager::EnsureGlyphsForText(const std::string& utf8Text) {
     }
     if (m_dosulFontLoaded && !m_loadedDosulFontPath.empty()) {
         Font newDosul = LoadFontEx(m_loadedDosulFontPath.c_str(), m_loadedDosulFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
-        if (newDosul.texture.id != 0) {
+        if (newDosul.texture.id != 0 && newDosul.texture.id != defaultFont.texture.id) {
             UnloadFont(m_dosulFont);
             m_dosulFont = newDosul;
             GenTextureMipmaps(&m_dosulFont.texture);
@@ -335,6 +388,26 @@ void ResourceManager::DrawTextKR(const std::string& text, float x, float y, floa
 
 float ResourceManager::MeasureTextKR(const std::string& text, float fontSize) const {
     return MeasureTextEx(m_font, text.c_str(), fontSize, 1.0f).x;
+}
+
+bool ResourceManager::HasDosulGlyphs(const std::string& utf8Text) const {
+    if (utf8Text.empty()) return false;
+    const Font& f = GetDosulFont();
+    if (f.texture.id == 0 || f.texture.id == GetFontDefault().texture.id) return false;
+    const char* ptr = utf8Text.c_str();
+    const char* end = ptr + utf8Text.size();
+    int count = 0;
+    while (ptr < end) {
+        int bytes = 0;
+        int cp = GetCodepointNext(ptr, &bytes);
+        if (bytes <= 0) break;
+        if (cp > 32) {
+            if (!FontHasRealGlyph(f, cp)) return false;
+            ++count;
+        }
+        ptr += bytes;
+    }
+    return count > 0;
 }
 
 Vector2 ResourceManager::MeasureDosulGlyph(const std::string& text, float fontSize) const {

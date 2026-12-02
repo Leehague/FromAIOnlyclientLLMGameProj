@@ -24,6 +24,7 @@ public:
     const Font& GetFont() const { return m_font; }
     const Font& GetDosulFont() const { return m_dosulFontLoaded ? m_dosulFont : m_font; }
     bool HasDosulFont() const { return m_dosulFontLoaded; }
+    bool HasDosulGlyphs(const std::string& utf8Text) const;
     Vector2 MeasureDosulGlyph(const std::string& text, float fontSize) const;
     void DrawDosulGlyphCentered(const std::string& text, Vector2 center, float fontSize,
                                 Color fillColor, Color outlineColor, Color glowColor) const;

@@ -1000,9 +1000,9 @@ void EntityManager::RenderPlayerDosulHalo() const {
         return c;
     };
 
-    // Center behind swordsman's upper shoulders & head (광배 halo framing)
-    Vector2 center{m_player.pos.x, m_player.pos.y - 20.0f};
-    float R = 25.0f * scale;
+    // Center behind swordsman's crown & upper shoulders (광배 halo framing so glyph rises clearly above gat hat)
+    Vector2 center{m_player.pos.x, m_player.pos.y - 27.0f};
+    float R = 27.0f * scale;
     float rotDeg = t * 52.0f;
     float rotRad = rotDeg * (PI / 180.0f);
 
@@ -1087,16 +1087,69 @@ void EntityManager::RenderPlayerDosulHalo() const {
             ++cpCount;
             p += bytes;
         }
-        float glyphSize = 25.0f * scale;
-        if (cpCount == 2) glyphSize = 16.5f * scale;
-        else if (cpCount >= 3) glyphSize = std::max(10.0f, 28.0f / static_cast<float>(cpCount)) * scale;
+        float glyphSize = 27.0f * scale;
+        if (cpCount == 2) glyphSize = 18.0f * scale;
+        else if (cpCount >= 3) glyphSize = std::max(11.0f, 30.0f / static_cast<float>(cpCount)) * scale;
 
         Color fill = scaleAlpha(glyphCol, 1.0f);
         Color outline = scaleAlpha(Color{16, 10, 14, 245}, 1.0f);
-        Color glow = scaleAlpha(glyphCol, 0.36f);
-        res.DrawDosulGlyphCentered(m_player.dosulHaloGlyph, Vector2{center.x, center.y - 0.5f},
+        Color glow = scaleAlpha(glyphCol, 0.42f);
+        res.DrawDosulGlyphCentered(m_player.dosulHaloGlyph, Vector2{center.x, center.y - 1.0f},
                                    glyphSize, fill, outline, glow);
     }
+}
+
+void EntityManager::RenderPlayerDosulGlyphOverlay() const {
+    if (m_player.dosulHaloTimer <= 0.0f || m_player.dosulHaloGlyph.empty()) return;
+    const auto& res = GameManager::Get().Resources();
+
+    float total = std::max(0.15f, m_player.dosulHaloDurationTotal);
+    float t = std::clamp(1.0f - (m_player.dosulHaloTimer / total), 0.0f, 1.0f);
+
+    float scale = 1.0f;
+    if (t < 0.16f) {
+        float u = t / 0.16f;
+        float ease = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+        scale = 0.42f + 0.62f * ease;
+    } else if (t < 0.28f) {
+        float u = (t - 0.16f) / 0.12f;
+        scale = 1.04f - 0.04f * u;
+    } else {
+        scale = 1.0f + 0.025f * std::sin((t - 0.28f) * 15.0f);
+    }
+
+    float alpha = 1.0f;
+    if (t < 0.10f) alpha = t / 0.10f;
+    else if (t > 0.70f) alpha = std::clamp((1.0f - t) / 0.30f, 0.0f, 1.0f);
+    if (alpha <= 0.01f) return;
+
+    int cpCount = 0;
+    const char* p = m_player.dosulHaloGlyph.c_str();
+    const char* end = p + m_player.dosulHaloGlyph.size();
+    while (p < end) {
+        int bytes = 0;
+        GetCodepointNext(p, &bytes);
+        if (bytes <= 0) break;
+        ++cpCount;
+        p += bytes;
+    }
+    float glyphSize = 27.0f * scale;
+    if (cpCount == 2) glyphSize = 18.0f * scale;
+    else if (cpCount >= 3) glyphSize = std::max(11.0f, 30.0f / static_cast<float>(cpCount)) * scale;
+
+    Vector2 center{m_player.pos.x, m_player.pos.y - 28.0f};
+    Color glyphCol = m_player.dosulGlyphColor;
+    Color fill{
+        static_cast<unsigned char>(std::min(255, static_cast<int>(glyphCol.r) + 35)),
+        static_cast<unsigned char>(std::min(255, static_cast<int>(glyphCol.g) + 35)),
+        static_cast<unsigned char>(std::min(255, static_cast<int>(glyphCol.b) + 25)),
+        static_cast<unsigned char>(std::clamp(static_cast<int>(alpha * 82.0f), 0, 255))
+    };
+    Color glow{
+        glyphCol.r, glyphCol.g, glyphCol.b,
+        static_cast<unsigned char>(std::clamp(static_cast<int>(alpha * 38.0f), 0, 255))
+    };
+    res.DrawDosulGlyphCentered(m_player.dosulHaloGlyph, center, glyphSize, fill, Color{0, 0, 0, 0}, glow);
 }
 
 void EntityManager::RenderPlayer() const {
@@ -1290,6 +1343,11 @@ void EntityManager::RenderPlayer() const {
     // Z-Order pass 2: weapon in front of body when facing south/side
     if (showSocketWeapon && !weaponPose.drawBehind) {
         drawSocketWeapon(tint);
+    }
+
+    // Subtle pass-2 ethereal rim glow so any lower glyph strokes behind the hat brim remain legible
+    if (m_player.dosulHaloTimer > 0.0f && !m_player.dosulHaloGlyph.empty()) {
+        RenderPlayerDosulGlyphOverlay();
     }
 
     // Show herb gather prompt when standing on/near an available herb patch with active gather quest
