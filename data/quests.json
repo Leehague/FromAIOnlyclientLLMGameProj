@@ -293,6 +293,167 @@
       "dialogue_offer": "연못가의 오래된 돌비에 희미한 글귀가 새겨져 있다. '마을 꽃밭의 산약초 4포기와 도깨비 쑥떡 1개를 물가에 올리면 산신의 영험한 기운이 깃들리라.'",
       "dialogue_progress": "맑은 수면이 잔잔히 빛난다. 마을 약초 꽃밭에서 E키로 산약초를 채집하고, 보부상이나 마을 의뢰로 도깨비 쑥떡을 구해 다시 찾아오면 될 것 같다.",
       "dialogue_complete": "산약초와 쑥떡을 물가에 올리자 푸른 안개가 피어오르며 신비로운 기운이 몸으로 스며든다. 연못가에서 천년 산삼고와 영구 지능·흡혈의 기운을 얻었다!"
+    },
+    {
+      "id": "ms1_01_return_unheung",
+      "title": "[메인 1-1] 낙향의 끝, 운흥촌 귀향",
+      "description": "한양에서 경흥대로·갑산·혜산진을 지나 고향 운흥촌에 돌아왔습니다. 이장 최노인, 주모 월향, 대장장이 쇠돌이를 만나 글 스승 장백산 청운도사의 소식을 물으세요.",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_elder",
+      "objectives": [
+        {
+          "type": "talk",
+          "target_id": "npc_innkeeper",
+          "target_name": "주모 월향",
+          "required_count": 1
+        },
+        {
+          "type": "talk",
+          "target_id": "npc_blacksmith",
+          "target_name": "대장장이 쇠돌이",
+          "required_count": 1
+        },
+        {
+          "type": "talk",
+          "target_id": "npc_dosa",
+          "target_name": "청운 도당 제자",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 100,
+      "reward_exp": 80,
+      "reward_item_id": "potion_hp",
+      "reward_item_count": 2,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "max_mp": 15.0
+      },
+      "dialogue_offer": "한양 무과에 급제했던 이도가 이 험한 갑산 운흥촌까지 낙향했구려... 허나 잘 왔소. 자네 어린 시절 글 스승이던 장백산 청운도사께서 보름 전 입산하신 뒤 소식이 끊겼다오. 마을 사람들에게 행적을 물어보게.",
+      "dialogue_progress": "주모 월향, 대장장이 쇠돌이, 그리고 도당을 지키는 제자에게 청운도사의 행방을 물어보시게.",
+      "dialogue_complete": "그렇구려... 스승님께서 혜산진 쪽 보천 산길의 요기를 살피러 가셨다는 얘기가 모였소. 이제 산길 초입으로 발을 디딜 차례요."
+    },
+    {
+      "id": "ms1_02_hyesan_traces",
+      "title": "[메인 1-2] 혜산진 산길의 요기와 스승의 묵서",
+      "description": "운흥촌 동쪽 보천·혜산진 산길에서 요기에 물든 산다람쥐 3마리를 진압하고, 약초밭에서 산약초 2개를 채집하며 청운도사의 묵서 흔적을 찾으세요.",
+      "prereq_quest_id": "ms1_01_return_unheung",
+      "giver_npc_id": "npc_elder",
+      "objectives": [
+        {
+          "type": "kill",
+          "target_id": "slime",
+          "target_name": "산다람쥐",
+          "required_count": 3
+        },
+        {
+          "type": "gather",
+          "target_id": "herb",
+          "target_name": "산약초",
+          "required_count": 2
+        }
+      ],
+      "reward_gold": 180,
+      "reward_exp": 140,
+      "reward_item_id": "potion_hp",
+      "reward_item_count": 2,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "atk": 3.0
+      },
+      "dialogue_offer": "혜산진과 보천으로 통하는 산길에 산짐승들이 날뛰고 있소. 무공으로 산다람쥐를 진압하고 약초밭 근처를 살펴 스승님의 흔적을 찾아 주시오.",
+      "dialogue_progress": "마을 동쪽 다리 너머 약초밭에서 산약초를 채집하고 사나워진 산다람쥐를 진압해 주시오.",
+      "dialogue_complete": "이 붓글씨 조각은 틀림없는 청운도사님의 행서요! 어릴 적 자네가 배운 글귀 속에 도술의 비결이 숨겨져 있소. 서둘러 도당을 찾아보게!"
+    },
+    {
+      "id": "ms1_03_doryeok_awakening",
+      "title": "[메인 1-3] 청운의 유묵과 도력(道力) 개안",
+      "description": "장백산 초입의 불도깨비 2마리와 산늑대 2마리를 제압하고 도당으로 돌아가, 청운도사의 유묵을 통해 특수 능력치 '도력(道力)'을 개안하세요.",
+      "prereq_quest_id": "ms1_02_hyesan_traces",
+      "giver_npc_id": "npc_dosa",
+      "objectives": [
+        {
+          "type": "kill",
+          "target_id": "skeleton",
+          "target_name": "불도깨비",
+          "required_count": 2
+        },
+        {
+          "type": "kill",
+          "target_id": "mountain_wolf",
+          "target_name": "산늑대",
+          "required_count": 2
+        }
+      ],
+      "reward_gold": 280,
+      "reward_exp": 220,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 1,
+      "reward_stat_points": 3,
+      "reward_bonus_stats": {
+        "doryeok": 5.0
+      },
+      "dialogue_offer": "이도 공자, 스승님께서 남기신 유묵을 가져오셨군요! 허나 유묵의 봉인을 풀려면 산길의 불도깨비와 산늑대를 물리쳐 심기를 증명해야 합니다.",
+      "dialogue_progress": "불도깨비 2마리와 산늑대 2마리를 제압하고 돌아오시면 스승님의 유묵 봉인을 함께 열겠습니다.",
+      "dialogue_complete": "보십시오! 스승님께서 어린 시절 공자에게 가르친 글귀가 곧 도술의 문이었습니다! 특수 능력치 [도력 +5]가 개안되어 기력 총량과 도술 위력이 크게 열렸습니다!"
+    },
+    {
+      "id": "ms1_04_bocheon_ridge",
+      "title": "[메인 1-4] 보천 고개의 도깨비 무리",
+      "description": "개안한 도력과 무공으로 보천·삼수 접경의 도깨비 고개를 돌파해 방망이 도깨비 2마리와 백두 산군 호랑이 1마리를 제압하고 스승의 행방을 추적하세요.",
+      "prereq_quest_id": "ms1_03_doryeok_awakening",
+      "giver_npc_id": "npc_dosa",
+      "objectives": [
+        {
+          "type": "kill",
+          "target_id": "club_dokkaebi",
+          "target_name": "방망이 도깨비",
+          "required_count": 2
+        },
+        {
+          "type": "kill",
+          "target_id": "mountain_tiger",
+          "target_name": "백두 산군 호랑이",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 420,
+      "reward_exp": 320,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 2,
+      "reward_stat_points": 3,
+      "reward_bonus_stats": {
+        "doryeok": 3.0
+      },
+      "dialogue_offer": "도력을 깨우치셨으니 이제 보천 고개 너머 도깨비 무리를 돌파할 수 있습니다. 방망이 도깨비와 백두 산군 호랑이를 제압하고 스승님이 향하신 결계문을 확인해 주십시오.",
+      "dialogue_progress": "도깨비 고개의 방망이 도깨비 2마리와 백두 산군 호랑이 1마리를 조심하십시오. 기력과 내공이 부족할 땐 운기조식과 청운 도인법을 쓰십시오.",
+      "dialogue_complete": "대단합니다! 스승님께서 장백산 화산맥의 요기를 막으려 홀로 도깨비굴 알현실로 들어가신 것이 분명해졌습니다. 수련의 결실로 [도력 +3]이 더욱 깊어졌습니다!"
+    },
+    {
+      "id": "ms1_05_jangbaek_sanctum",
+      "title": "[메인 1-5] 장백산 결계와 청운도사의 서찰",
+      "description": "붉은 결계문 너머 도깨비굴 알현실에서 대도깨비 왕 쇠뿔을 격파하고 청운도사가 남긴 마지막 서찰을 확인하세요.",
+      "prereq_quest_id": "ms1_04_bocheon_ridge",
+      "giver_npc_id": "npc_elder",
+      "objectives": [
+        {
+          "type": "kill",
+          "target_id": "ashen_lord",
+          "target_name": "대도깨비 왕 쇠뿔",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 800,
+      "reward_exp": 500,
+      "reward_item_id": "ashen_crown",
+      "reward_item_count": 1,
+      "reward_stat_points": 5,
+      "reward_bonus_stats": {
+        "doryeok": 5.0,
+        "dosul_power": 15.0
+      },
+      "dialogue_offer": "결계 너머 대도깨비 왕 쇠뿔이 장백산의 요기를 부추기고 있소. 무공과 도력을 모두 발휘해 쇠뿔을 쓰러뜨리고 청운도사님의 행방을 확인해 주시오!",
+      "dialogue_progress": "붉은 결계문 너머 알현실에서 대도깨비 왕 쇠뿔을 쓰러뜨리고 돌아오시게.",
+      "dialogue_complete": "해냈구려, 이도! 봉인석 위 청운도사님의 서찰에 '천지의 안개가 걷히는 날, 동쪽 무산부 고개에서 기다리마'라 적혀 있소. [도력 +5]와 함께 2막의 여정이 열렸소!"
     }
   ]
 }

@@ -571,6 +571,56 @@ def build_parser() -> argparse.ArgumentParser:
     p = sock_sub.add_parser("validate", help="Validate data/weapon_sockets.json")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    # --- 11. STORY / SCENARIO DRAFT & FEEDBACK WORKFLOW (docs/designer/story/) ---
+    p_st = sub.add_parser("story", help="Manage versioned story/scenario drafts, feedback logs, and Markdown review sheets")
+    st_sub = p_st.add_subparsers(dest="subcmd", required=True)
+
+    p = st_sub.add_parser("list", help="List story scenario drafts and review statuses")
+    p.add_argument("--status", default="all", choices=["all", "draft", "review", "approved"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = st_sub.add_parser("show", help="Show a story scenario JSON and paths")
+    p.add_argument("--id", required=True, dest="story_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = st_sub.add_parser("create", help="Create a story scenario draft and auto-render its Markdown review sheet")
+    p.add_argument("--id", required=True, dest="story_id")
+    p.add_argument("--json-file", default=None, dest="json_file")
+    p.add_argument("--json-data", default=None, dest="json_data")
+    p.add_argument("--status", default="review", choices=["draft", "review", "approved"])
+    p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = st_sub.add_parser("revise", help="Bump story version with updated fields and regenerate Markdown sheet")
+    p.add_argument("--id", required=True, dest="story_id")
+    p.add_argument("--json-file", default=None, dest="json_file")
+    p.add_argument("--json-data", default=None, dest="json_data")
+    p.add_argument("--note", default="피드백 반영 개정")
+    p.add_argument("--resolve-feedback", action="store_true", dest="resolve_feedback")
+    p.add_argument("--status", default=None, choices=["draft", "review", "approved"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = st_sub.add_parser("feedback", help="Record structured designer/user feedback on a story scenario or chapter")
+    p.add_argument("--id", required=True, dest="story_id")
+    p.add_argument("--target", default="general", help="Target chapter/section e.g. general, title, ch1, ch3")
+    p.add_argument("--text", required=True)
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = st_sub.add_parser("resolve", help="Mark a feedback entry as resolved")
+    p.add_argument("--id", required=True, dest="story_id")
+    p.add_argument("--fb-id", required=True, dest="feedback_id")
+    p.add_argument("--note", default="반영 완료")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = st_sub.add_parser("approve", help="Approve a reviewed story scenario")
+    p.add_argument("--id", required=True, dest="story_id")
+    p.add_argument("--note", default="시나리오 최종 승인")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = st_sub.add_parser("render", help="Regenerate the Markdown review sheet from the story JSON")
+    p.add_argument("--id", required=True, dest="story_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -1080,6 +1130,55 @@ def main(argv=None) -> int:
                 res = core.validate_weapon_sockets()
                 _emit(res, as_json)
                 return 0 if res["ok"] else 1
+            return 0
+
+        # ---------- STORY / SCENARIO DRAFT & FEEDBACK ----------
+        if args.command == "story":
+            sc = args.subcmd
+            if sc == "list":
+                rows = core.list_stories(args.status)
+                _emit(rows, as_json, lambda rs: (
+                    print("(등록된 시나리오 없음)") if not rs else [
+                        print(f"{r['story_id']:14s} | v{r['version']} | {r['status']:8s} | ch:{r['chapter_count']} | fb:{r['open_feedback']}/{r['total_feedback']} | {r['title']}")
+                        for r in rs
+                    ]
+                ))
+            elif sc == "show":
+                res = core.get_story(args.story_id)
+                _emit(res, as_json)
+            elif sc == "create":
+                if args.json_file:
+                    payload = json.loads(Path(args.json_file).read_text(encoding="utf-8"))
+                elif args.json_data:
+                    payload = json.loads(args.json_data)
+                else:
+                    raise ValueError("Provide either --json-file or --json-data")
+                res = core.create_story(args.story_id, payload, status=args.status, overwrite=args.overwrite)
+                _emit(res, as_json)
+            elif sc == "revise":
+                if args.json_file:
+                    updates = json.loads(Path(args.json_file).read_text(encoding="utf-8"))
+                elif args.json_data:
+                    updates = json.loads(args.json_data)
+                else:
+                    raise ValueError("Provide either --json-file or --json-data")
+                res = core.revise_story(
+                    args.story_id, updates, note=args.note,
+                    resolve_feedback=args.resolve_feedback, status=args.status
+                )
+                _emit(res, as_json)
+            elif sc == "feedback":
+                res = core.add_story_feedback(args.story_id, args.text, target=args.target)
+                _emit(res, as_json)
+            elif sc == "resolve":
+                res = core.resolve_story_feedback(args.story_id, args.feedback_id, resolution=args.note)
+                _emit(res, as_json)
+            elif sc == "approve":
+                res = core.approve_story(args.story_id, note=args.note)
+                _emit(res, as_json)
+            elif sc == "render":
+                res = core.render_story_markdown(args.story_id)
+                _emit(res, as_json)
             return 0
 
     except Exception as e:

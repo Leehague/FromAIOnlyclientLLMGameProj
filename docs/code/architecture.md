@@ -68,8 +68,8 @@ Shutdown (11 → 1):
 | `data/ui_layout.json` | `Types.h`(`UILayoutSpec`), `DataManager::LoadUILayout`, `UIManager`(로비·HUD·팝업 위젯 좌표/색상) | `designer_core.py`(`lobby`/`ui-hud` 편집·`validate_ui_layout`) |
 | `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art/art_resources.md` |
 | `art_staging/<session>/` (로컬 전용 `.gitignore`) | 미확정 시안 검토 공간 (`CMakeLists.txt` `assets/` 미러링 대상 외) | `designer_core.py`(`*_art_stage_*`, `preview_sheet.png` 자동 생성), `designer_tool.py`(`art-stage`) |
-| `docs/{code,designer,art}/*.md` | 역할별 설계 문서 (`code`: 개발자, `designer`: 기획자, `art`: 아트 생산자) | `designer_core.py`(`DOC_ROLE_DIRS`, `*_role_doc*`), `designer_tool.py`(`docs --role <role>`) |
-| `data/player.json` / `monsters.json` / `bosses.json` | `Types.h`(`AnimState::DosulCast`, `renderWidth`/`renderHeight`/`renderSize` 분리, 공격 3종 `103/105/106` 3단 콤보 + 도술 시전 `107`), `DataManager`, `EntityManager`, `CombatManager` | `designer_core.py`(`validate_all`) |
+| `docs/{code,designer,art}/*.md` | 역할별 설계 문서 (`code`: 개발자, `designer`: 기획자, `art`: 아트 생산자) 및 `docs/designer/story/` 시나리오 검토·피드백 대본 | `designer_core.py`(`DOC_ROLE_DIRS`, `*_role_doc*`, `*_story*`), `designer_tool.py`(`docs --role <role>`, `story`) |
+| `data/player.json` / `monsters.json` / `bosses.json` | `Types.h`(`AnimState::DosulCast`, 특수 스탯 `baseDoryeok`/`totalDoryeok`/`dosulPowerMult` — 레벨업 투자 불가, 낮은 자연 회복량, `renderWidth`/`renderHeight`/`renderSize` 분리, 공격 3종 `103/105/106` 3단 콤보 + 도술 시전 `107`), `DataManager`, `EntityManager`, `CombatManager`, `UIManager::RenderStatsPanel` | `designer_core.py`(`validate_all`) |
 | `data/weapon_sockets.json` | `Types.h`(`WeaponSocketFrame`/`WeaponSocketSheet`), `DataManager::LoadWeaponSockets`/`GetWeaponSocket`, `EntityManager::RenderPlayer`(시트별 8방향×4프레임 수동 소켓 매핑) | `designer_core.py`(`*_weapon_socket*`, `validate_weapon_sockets`), `designer_ui.py`(탭 8 `무기 손 소켓`), `designer_tool.py`(`socket`) |
 | `data/keybindings.json` | `InputManager`(26개 액션 매핑 + `saves/keybindings.json`), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
 

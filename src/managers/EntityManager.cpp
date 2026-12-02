@@ -46,6 +46,7 @@ void EntityManager::ResetPlayerFromSpec(const std::string& customName) {
     m_player.baseAgi = spec.baseAgi;
     m_player.baseInt = spec.baseInt;
     m_player.baseLuk = spec.baseLuk;
+    m_player.baseDoryeok = spec.baseDoryeok;
     m_player.statPoints = spec.startStatPoints;
     m_player.permanentBonusStats.clear();
     m_player.dir = Direction8::Down;
@@ -106,21 +107,29 @@ void EntityManager::RecalculatePlayerStats() {
     m_player.totalAgi = m_player.baseAgi + static_cast<int>(std::round(getBonus("agi")));
     m_player.totalInt = m_player.baseInt + static_cast<int>(std::round(getBonus("int")));
     m_player.totalLuk = m_player.baseLuk + static_cast<int>(std::round(getBonus("luk")));
+    // Special stat: Doryeok (도력) — never allocatable via level-up points; scales Max Energy (기력) & Dosul Power
+    m_player.totalDoryeok = std::max(0, m_player.baseDoryeok + static_cast<int>(std::round(getBonus("doryeok"))));
 
-    // Primary stat scaling + flat bonus stats from always-on passive skills:
-    // STR: +2 ATK, +6 MaxHP | AGI: +0.5 DEF, +3 MaxEnergy, +1.5% MoveSpeed, +0.8% Crit
-    // INT: +8 MaxMP, +0.3 MP/s, +2% SkillPower | LUK: +1.2% Crit, +2% CritDmg, +0.6% Evasion, +2% Gold
+    // Primary + Special stat scaling + flat bonus stats:
+    // STR: +2 ATK, +6 MaxHP | AGI: +0.5 DEF, +2 MaxEnergy, +1.5% MoveSpeed, +0.8% Crit
+    // INT: +8 MaxMP (내공), +0.08 MP/s (low natural regen), +2% Martial/SkillPower
+    // LUK: +1.2% Crit, +2% CritDmg, +0.6% Evasion, +2% Gold
+    // Special DORYEOK (도력): +15 MaxEnergy (기력), +8% Dosul Power
     m_player.maxHp = spec.baseMaxHp + lvlDelta * spec.hpPerLevel + eco.GetEquipmentHpBonus() + m_player.totalStr * 6
                      + static_cast<int>(std::round(getBonus("max_hp")));
     m_player.maxMp = spec.baseMaxMp + lvlDelta * spec.mpPerLevel + m_player.totalInt * 8
                      + static_cast<int>(std::round(getBonus("max_mp")));
-    m_player.maxEnergy = spec.baseMaxEnergy + lvlDelta * spec.energyPerLevel + m_player.totalAgi * 3;
+    m_player.maxEnergy = spec.baseMaxEnergy + lvlDelta * spec.energyPerLevel + m_player.totalAgi * 2
+                         + m_player.totalDoryeok * spec.doryeokEnergyPerPoint
+                         + static_cast<int>(std::round(getBonus("max_energy")));
     m_player.atk = spec.baseAtk + lvlDelta * spec.atkPerLevel + eco.GetEquipmentAtkBonus() + m_player.totalStr * 2
                    + static_cast<int>(std::round(getBonus("atk")));
     m_player.def = spec.baseDef + lvlDelta * spec.defPerLevel + eco.GetEquipmentDefBonus() + (m_player.totalAgi / 2)
                    + static_cast<int>(std::round(getBonus("def")));
 
-    m_player.mpRegenPerSec = spec.mpRegenPerSec + static_cast<float>(m_player.totalInt) * 0.3f;
+    // Keep both MP (내공) and Energy (기력) natural regeneration intentionally low to reward recovery skills
+    m_player.mpRegenPerSec = spec.mpRegenPerSec + static_cast<float>(m_player.totalInt) * 0.08f;
+    m_player.energyRegenPerSec = spec.energyRegenPerSec;
     m_player.moveSpeedMult = 1.0f + static_cast<float>(m_player.totalAgi) * 0.015f + getBonus("move_speed_pct") * 0.01f;
     m_player.critChancePct = std::clamp(
         static_cast<float>(m_player.totalAgi) * 0.8f + static_cast<float>(m_player.totalLuk) * 1.2f + getBonus("crit_chance"),
@@ -129,6 +138,9 @@ void EntityManager::RecalculatePlayerStats() {
     m_player.evasionPct = std::clamp(static_cast<float>(m_player.totalLuk) * 0.6f + getBonus("evasion"), 0.0f, 60.0f);
     m_player.lifestealPct = std::clamp(getBonus("lifesteal"), 0.0f, 50.0f);
     m_player.skillPowerMult = 1.0f + (static_cast<float>(m_player.totalInt) * 2.0f + getBonus("skill_power")) * 0.01f;
+    m_player.dosulPowerMult = m_player.skillPowerMult
+                              + (static_cast<float>(m_player.totalDoryeok) * spec.doryeokDosulPowerPctPerPoint
+                                 + getBonus("dosul_power")) * 0.01f;
     m_player.goldBonusPct = std::max(0.0f, static_cast<float>(m_player.totalLuk) * 2.0f + getBonus("gold_bonus"));
     m_player.armorPen = std::max(0, static_cast<int>(std::round(getBonus("armor_pen"))));
 
@@ -285,13 +297,14 @@ std::string EntityManager::FormatBonusStatsSummary(const std::unordered_map<std:
     if (bonusStats.empty()) return data.GetText("stats.source_none");
 
     static const std::vector<std::string> kOrder = {
+        "doryeok", "dosul_power", "max_energy",
         "atk", "def", "max_hp", "max_mp",
         "str", "agi", "int", "luk", "crit_chance", "crit_damage",
         "evasion", "lifesteal", "skill_power", "armor_pen", "gold_bonus", "move_speed_pct"
     };
     auto isPercent = [](const std::string& k) {
         return k == "crit_chance" || k == "crit_damage" || k == "evasion" ||
-               k == "lifesteal" || k == "skill_power" || k == "gold_bonus" || k == "move_speed_pct";
+               k == "lifesteal" || k == "skill_power" || k == "dosul_power" || k == "gold_bonus" || k == "move_speed_pct";
     };
 
     std::string out;
@@ -530,9 +543,9 @@ void EntityManager::UpdatePlayer(float dt) {
         else ++it;
     }
 
-    // Passive MP & Energy regeneration (INT scales MP regen) + status effect timers
+    // Passive MP (내공) & Energy (기력) regeneration (intentionally kept low to encourage recovery skills)
     m_player.mp = std::min(static_cast<float>(m_player.maxMp), m_player.mp + m_player.mpRegenPerSec * dt);
-    m_player.energy = std::min(static_cast<float>(m_player.maxEnergy), m_player.energy + spec.energyRegenPerSec * dt);
+    m_player.energy = std::min(static_cast<float>(m_player.maxEnergy), m_player.energy + m_player.energyRegenPerSec * dt);
     m_player.status.Update(dt);
 
     // Block movement/combat inputs while modal UI or player stun is active
@@ -1546,6 +1559,7 @@ nlohmann::json EntityManager::SerializePlayer() const {
         {"base_agi", m_player.baseAgi},
         {"base_int", m_player.baseInt},
         {"base_luk", m_player.baseLuk},
+        {"base_doryeok", m_player.baseDoryeok},
         {"stat_points", m_player.statPoints},
         {"permanent_bonus_stats", bonusObj}
     };
@@ -1573,6 +1587,7 @@ void EntityManager::DeserializePlayer(const nlohmann::json& j) {
     m_player.baseAgi = std::max(1, j.value("base_agi", spec.baseAgi));
     m_player.baseInt = std::max(1, j.value("base_int", spec.baseInt));
     m_player.baseLuk = std::max(1, j.value("base_luk", spec.baseLuk));
+    m_player.baseDoryeok = std::max(0, j.value("base_doryeok", spec.baseDoryeok));
     m_player.statPoints = std::max(0, j.value("stat_points", spec.startStatPoints));
     m_player.permanentBonusStats.clear();
     if (j.contains("permanent_bonus_stats") && j["permanent_bonus_stats"].is_object()) {

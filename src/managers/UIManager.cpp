@@ -1960,21 +1960,21 @@ void UIManager::RenderStatsPanel() {
         {PrimaryStat::Luck,         "stats.luk_name", "stats.luk_desc", player.baseLuk, player.totalLuk, HanjiTheme::kBronze},
     };
 
-    float ry = panel.y + 74.0f;
+    float ry = panel.y + 72.0f;
     for (const auto& r : rows) {
-        Rectangle card{leftX, ry, leftW, 76.0f};
+        Rectangle card{leftX, ry, leftW, 60.0f};
         DrawHanjiCard(card, false, HanjiTheme::kCardBorder);
 
         int bonus = r.totalVal - r.baseVal;
         float statTextW = std::max(80.0f, card.width - 86.0f);
-        res.DrawTextKRFit(data.GetText(r.nameKey), card.x + 12, card.y + 8, statTextW, 16.5f, r.nameColor, 12.0f, 0);
+        res.DrawTextKRFit(data.GetText(r.nameKey), card.x + 12, card.y + 5, statTextW, 15.0f, r.nameColor, 11.5f, 0);
         std::string valTxt = data.FormatText("stats.breakdown_fmt", {
             std::to_string(r.totalVal), std::to_string(r.baseVal), std::to_string(bonus)
         });
-        res.DrawTextKRFit(valTxt, card.x + 12, card.y + 30, statTextW, 14.0f, HanjiTheme::kInkDark, 10.5f, 0);
-        res.DrawTextKRFit(data.GetText(r.descKey), card.x + 12, card.y + 52, statTextW, 11.5f, HanjiTheme::kInkSub, 9.5f, 0);
+        res.DrawTextKRFit(valTxt, card.x + 12, card.y + 23, statTextW, 13.0f, HanjiTheme::kInkDark, 10.0f, 0);
+        res.DrawTextKRFit(data.GetText(r.descKey), card.x + 12, card.y + 41, statTextW, 11.0f, HanjiTheme::kInkSub, 9.0f, 0);
 
-        Rectangle addBtn{card.x + card.width - 68.0f, card.y + 18.0f, 56.0f, 38.0f};
+        Rectangle addBtn{card.x + card.width - 66.0f, card.y + 12.0f, 54.0f, 34.0f};
         if (player.statPoints > 0) {
             if (DrawButton(addBtn, data.GetText("stats.btn_add"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
                 ent.AllocateStatPoint(r.stat);
@@ -1982,9 +1982,29 @@ void UIManager::RenderStatsPanel() {
         } else {
             DrawRectangleRounded(addBtn, 0.16f, 4, Color{202, 192, 170, 220});
             DrawRectangleRoundedLinesEx(addBtn, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
-            res.DrawTextKRFit(data.GetText("stats.btn_add"), addBtn.x + 4.0f, addBtn.y + 11.0f, addBtn.width - 8.0f, 15.0f, HanjiTheme::kInkMuted, 11.0f, 1);
+            res.DrawTextKRFit(data.GetText("stats.btn_add"), addBtn.x + 4.0f, addBtn.y + 9.0f, addBtn.width - 8.0f, 14.5f, HanjiTheme::kInkMuted, 11.0f, 1);
         }
-        ry += 84.0f;
+        ry += 64.0f;
+    }
+
+    // Special Stat Card: 도력 (道力) — strictly non-allocatable via level-up points
+    {
+        Rectangle spCard{leftX, ry + 4.0f, leftW, 70.0f};
+        DrawRectangleRounded(spCard, 0.12f, 6, Color{234, 238, 248, 245});
+        DrawRectangleRoundedLinesEx(spCard, 0.12f, 6, 1.6f, HanjiTheme::kIndigo);
+        float spTextW = std::max(80.0f, spCard.width - 86.0f);
+        res.DrawTextKRFit(data.GetText("stats.doryeok_name"), spCard.x + 12, spCard.y + 6, spTextW, 15.0f, HanjiTheme::kIndigo, 11.5f, 0);
+        int dorBonus = player.totalDoryeok - player.baseDoryeok;
+        std::string dorVal = (player.totalDoryeok > 0)
+            ? data.FormatText("stats.breakdown_fmt", {
+                std::to_string(player.totalDoryeok), std::to_string(player.baseDoryeok), std::to_string(dorBonus)
+              })
+            : data.GetText("stats.doryeok_unawakened");
+        res.DrawTextKRFit(dorVal, spCard.x + 12, spCard.y + 26, spTextW, 13.0f, HanjiTheme::kInkDark, 10.0f, 0);
+        res.DrawTextKRFit(data.GetText("stats.doryeok_desc"), spCard.x + 12, spCard.y + 46, spCard.width - 24.0f, 10.8f, HanjiTheme::kInkSub, 8.8f, 0);
+
+        Rectangle badgeR{spCard.x + spCard.width - 68.0f, spCard.y + 10.0f, 56.0f, 24.0f};
+        DrawSealBadge(badgeR, data.GetText("stats.special_badge"), HanjiTheme::kIndigo, 10.5f);
     }
 
     // --- Right Column: Combat & Additional Bonus Stats ---
@@ -1992,33 +2012,34 @@ void UIManager::RenderStatsPanel() {
     float rightW = panel.width - 44.0f - leftW - 16.0f;
     res.DrawTextKR(data.GetText("stats.derived_header"), rightX, panel.y + 48, 14.5f, HanjiTheme::kIndigo);
 
-    Rectangle derivedCard{rightX, panel.y + 74.0f, rightW, 328.0f};
+    Rectangle derivedCard{rightX, panel.y + 72.0f, rightW, 330.0f};
     DrawHanjiCard(derivedCard, true, HanjiTheme::kCardBorder);
 
-    char buf1[32], buf2[32];
+    char buf1[32], buf2[32], buf3[32];
     std::snprintf(buf1, sizeof(buf1), "%.1f", player.mpRegenPerSec);
     std::snprintf(buf2, sizeof(buf2), "%d", static_cast<int>(std::round(player.moveSpeedMult * 100.0f)));
+    std::snprintf(buf3, sizeof(buf3), "%.1f", player.energyRegenPerSec);
 
-    float dy = derivedCard.y + 12.0f;
+    float dy = derivedCard.y + 10.0f;
     float derivedW = std::max(80.0f, derivedCard.width - 28.0f);
     res.DrawTextKRFit(data.FormatText("stats.derived_atk_def_fmt", {
         std::to_string(ent.GetEffectivePlayerAtk()), std::to_string(player.def), std::to_string(player.armorPen)
-    }), derivedCard.x + 14, dy, derivedW, 14.5f, HanjiTheme::kSealRed, 10.5f, 0);
-    dy += 26.0f;
+    }), derivedCard.x + 14, dy, derivedW, 14.0f, HanjiTheme::kSealRed, 10.0f, 0);
+    dy += 23.0f;
     res.DrawTextKRFit(data.FormatText("stats.derived_res_fmt", {
-        std::to_string(player.maxHp), std::to_string(player.maxMp), buf1, std::to_string(player.maxEnergy)
-    }), derivedCard.x + 14, dy, derivedW, 13.5f, HanjiTheme::kInkDark, 10.0f, 0);
-    dy += 24.0f;
-    res.DrawTextKRFit(data.FormatText("stats.derived_spd_fmt", {buf2}), derivedCard.x + 14, dy, derivedW, 13.5f, HanjiTheme::kJade, 10.0f, 0);
-    dy += 30.0f;
+        std::to_string(player.maxHp), std::to_string(player.maxMp), buf1, std::to_string(player.maxEnergy), buf3
+    }), derivedCard.x + 14, dy, derivedW, 12.5f, HanjiTheme::kInkDark, 9.5f, 0);
+    dy += 21.0f;
+    res.DrawTextKRFit(data.FormatText("stats.derived_spd_fmt", {buf2}), derivedCard.x + 14, dy, derivedW, 13.0f, HanjiTheme::kJade, 10.0f, 0);
+    dy += 25.0f;
 
-    DrawLineEx(Vector2{derivedCard.x + 12, dy - 6}, Vector2{derivedCard.x + derivedCard.width - 12, dy - 6}, 1.0f, HanjiTheme::kCardBorder);
+    DrawLineEx(Vector2{derivedCard.x + 12, dy - 5}, Vector2{derivedCard.x + derivedCard.width - 12, dy - 5}, 1.0f, HanjiTheme::kCardBorder);
 
     auto drawExtraRow = [&](const char* key, const std::string& valStr, Color valCol) {
-        res.DrawTextKR(data.GetText(key), derivedCard.x + 16, dy, 14.0f, HanjiTheme::kInkSub);
-        float vw = res.MeasureTextKR(valStr, 14.5f);
-        res.DrawTextKR(valStr, derivedCard.x + derivedCard.width - vw - 16.0f, dy, 14.5f, valCol);
-        dy += 28.0f;
+        res.DrawTextKR(data.GetText(key), derivedCard.x + 16, dy, 13.5f, HanjiTheme::kInkSub);
+        float vw = res.MeasureTextKR(valStr, 14.0f);
+        res.DrawTextKR(valStr, derivedCard.x + derivedCard.width - vw - 16.0f, dy, 14.0f, valCol);
+        dy += 26.0f;
     };
 
     char fbuf[32];
@@ -2031,7 +2052,9 @@ void UIManager::RenderStatsPanel() {
     std::snprintf(fbuf, sizeof(fbuf), "%.1f%%", player.lifestealPct);
     drawExtraRow("stats.extra.lifesteal", fbuf, Color{162, 42, 68, 255});
     std::snprintf(fbuf, sizeof(fbuf), "%d%%", static_cast<int>(std::round(player.skillPowerMult * 100.0f)));
-    drawExtraRow("stats.extra.skill_power", fbuf, HanjiTheme::kIndigo);
+    drawExtraRow("stats.extra.skill_power", fbuf, HanjiTheme::kSealRed);
+    std::snprintf(fbuf, sizeof(fbuf), "%d%%", static_cast<int>(std::round(player.dosulPowerMult * 100.0f)));
+    drawExtraRow("stats.extra.dosul_power", fbuf, HanjiTheme::kIndigo);
     std::snprintf(fbuf, sizeof(fbuf), "+%.1f%%", player.goldBonusPct);
     drawExtraRow("stats.extra.gold_bonus", fbuf, HanjiTheme::kBronze);
     drawExtraRow("stats.extra.armor_pen", std::to_string(player.armorPen), HanjiTheme::kJade);

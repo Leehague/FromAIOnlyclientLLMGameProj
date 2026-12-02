@@ -2804,3 +2804,295 @@ class DesignerCore:
                 if not isinstance(arr, list) or len(arr) < 4:
                     issues.append(f"[weapon_sockets.json] Sheet {aid} dir {d} must have 4 frame entries")
         return {"ok": len(issues) == 0, "issues": issues}
+
+    # ==================================================================
+    # 11. STORY / SCENARIO DRAFT & FEEDBACK WORKFLOW (docs/designer/story/)
+    # ==================================================================
+    def _story_dir(self) -> Path:
+        p = self.root / "docs" / "designer" / "story"
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def _story_paths(self, story_id: str) -> Tuple[Path, Path]:
+        sid = story_id.strip()
+        if not re.match(r"^[a-zA-Z0-9_\-]+$", sid):
+            raise ValueError("story_id must contain only ASCII letters, digits, '_' or '-'")
+        d = self._story_dir()
+        return d / f"{sid}.json", d / f"{sid}.md"
+
+    def list_stories(self, status: str = "all") -> List[Dict[str, Any]]:
+        d = self._story_dir()
+        rows: List[Dict[str, Any]] = []
+        for jf in sorted(d.glob("*.json")):
+            try:
+                data = json.loads(jf.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            st = data.get("status", "draft")
+            if status != "all" and st != status:
+                continue
+            fbs = data.get("feedback_history", [])
+            open_fb = sum(1 for fb in fbs if fb.get("status", "open") == "open")
+            rows.append({
+                "story_id": data.get("story_id", jf.stem),
+                "title": data.get("title", jf.stem),
+                "game_title_proposal": data.get("game_title_proposal", ""),
+                "version": int(data.get("version", 1)),
+                "status": st,
+                "chapter_count": len(data.get("chapters", [])),
+                "open_feedback": open_fb,
+                "total_feedback": len(fbs),
+                "md_path": str((d / f"{jf.stem}.md").relative_to(self.root)).replace("\\", "/"),
+                "updated_at": data.get("updated_at", ""),
+            })
+        return rows
+
+    def get_story(self, story_id: str) -> Dict[str, Any]:
+        jpath, mpath = self._story_paths(story_id)
+        if not jpath.exists():
+            raise ValueError(f"Story scenario not found: '{story_id}'")
+        data = json.loads(jpath.read_text(encoding="utf-8"))
+        data["json_path"] = str(jpath.relative_to(self.root)).replace("\\", "/")
+        data["md_path"] = str(mpath.relative_to(self.root)).replace("\\", "/")
+        return data
+
+    def render_story_markdown(self, story_id: str) -> Dict[str, Any]:
+        jpath, mpath = self._story_paths(story_id)
+        if not jpath.exists():
+            raise ValueError(f"Story scenario not found: '{story_id}'")
+        data = json.loads(jpath.read_text(encoding="utf-8"))
+
+        status_badge = {
+            "draft": "초안 (`draft`)",
+            "review": "검토 및 피드백 대기 (`review`)",
+            "approved": "확정 승인 (`approved`)",
+        }.get(data.get("status", "review"), data.get("status", "review"))
+
+        lines: List[str] = [
+            f"# {data.get('title', story_id)}",
+            "",
+            f"> **시나리오 ID**: `{data.get('story_id', story_id)}` | **버전**: `v{data.get('version', 1)}` | **상태**: {status_badge} | **최종 갱신**: `{data.get('updated_at', '')}`",
+            "",
+        ]
+        if data.get("game_title_proposal"):
+            lines.append(f"- **제안 게임 타이틀**: **{data['game_title_proposal']}**")
+        if data.get("protagonist"):
+            lines.append(f"- **주인공 설정**: {data['protagonist']}")
+        if data.get("hometown"):
+            lines.append(f"- **고향 마을**: {data['hometown']}")
+        if data.get("resource_concept"):
+            lines.append(f"- **자원·성장 컨셉**: {data['resource_concept']}")
+        lines.append("")
+
+        if data.get("premise"):
+            lines.extend([
+                "---",
+                "",
+                "## 1. 프롤로그 및 핵심 서사",
+                "",
+                data["premise"].strip(),
+                "",
+            ])
+
+        route = data.get("historical_route", [])
+        if route:
+            lines.extend([
+                "---",
+                "",
+                "## 2. 한양 → 장백산(백두산) 낙향 여정 (조선시대 실존 지명 고증)",
+                "",
+                "| 단계 | 지명 (한자) | 권역/역할 | 서사적 의미 |",
+                "| :---: | :--- | :--- | :--- |",
+            ])
+            for idx, stop in enumerate(route, start=1):
+                lines.append(
+                    f"| {idx} | **{stop.get('name', '')}** | {stop.get('region', '')} | {stop.get('note', '')} |"
+                )
+            lines.append("")
+
+        chapters = data.get("chapters", [])
+        if chapters:
+            lines.extend([
+                "---",
+                "",
+                "## 3. 연속 스토리 퀘스트 & 챕터 구성",
+                "",
+            ])
+            for idx, ch in enumerate(chapters, start=1):
+                cid = ch.get("chapter_id", f"ch{idx}")
+                lines.append(f"### [{cid}] {ch.get('title', '')}")
+                meta_parts = []
+                if ch.get("location"):
+                    meta_parts.append(f"**무대**: {ch['location']}")
+                if ch.get("quest_id"):
+                    meta_parts.append(f"**연계 퀘스트**: `{ch['quest_id']}`")
+                if ch.get("prereq_quest_id"):
+                    meta_parts.append(f"**선행**: `{ch['prereq_quest_id']}`")
+                if ch.get("key_npcs"):
+                    meta_parts.append("**등장 NPC**: " + ", ".join(ch["key_npcs"]))
+                if meta_parts:
+                    lines.append("- " + " | ".join(meta_parts))
+                if ch.get("milestone"):
+                    lines.append(f"- **핵심 보상/전환점**: {ch['milestone']}")
+                if ch.get("summary"):
+                    lines.extend(["", ch["summary"].strip()])
+                if ch.get("dialogue_beat"):
+                    lines.extend(["", f"> {ch['dialogue_beat'].strip()}"])
+                if ch.get("open_questions"):
+                    lines.append("")
+                    lines.append("**검토 포인트:**")
+                    for q in ch["open_questions"]:
+                        lines.append(f"- {q}")
+                lines.append("")
+
+        fbs = data.get("feedback_history", [])
+        lines.extend([
+            "---",
+            "",
+            "## 4. 피드백 이력 및 검토 방법",
+            "",
+            "아래 CLI 명령으로 특정 챕터나 전체 시나리오에 피드백을 남기고 다음 버전(`v2`, `v3`...)으로 다듬은 뒤 최종 승인할 수 있습니다:",
+            "```powershell",
+            f"python tools/designer_tool.py story feedback --id {story_id} --target ch3 --text \"피드백 내용\"",
+            f"python tools/designer_tool.py story approve --id {story_id} --note \"1막 확정\"",
+            "```",
+            "",
+        ])
+        if not fbs:
+            lines.append("_아직 등록된 피드백이 없습니다. 챕터 구성·지명·대사 톤·도력 각성 타이밍에 대해 자유롭게 피드백해 주세요._")
+        else:
+            lines.extend([
+                "| ID | 버전 | 대상 | 상태 | 피드백 내용 | 반영 메모 |",
+                "| :---: | :---: | :---: | :---: | :--- | :--- |",
+            ])
+            for fb in fbs:
+                st_label = "미해결" if fb.get("status", "open") == "open" else "반영완료"
+                lines.append(
+                    f"| `{fb.get('id','')}` | v{fb.get('version',1)} | `{fb.get('target','general')}` | {st_label} | {fb.get('text','')} | {fb.get('resolution','')} |"
+                )
+        lines.append("")
+
+        revs = data.get("revision_log", [])
+        if revs:
+            lines.extend(["### 개정 이력", ""])
+            for rv in revs:
+                lines.append(f"- **v{rv.get('version', 1)}** (`{rv.get('at', '')}`): {rv.get('note', '')}")
+            lines.append("")
+
+        mpath.write_text("\n".join(lines), encoding="utf-8")
+        return {
+            "story_id": story_id,
+            "md_path": str(mpath.relative_to(self.root)).replace("\\", "/"),
+            "version": int(data.get("version", 1)),
+            "status": data.get("status", "review"),
+        }
+
+    def create_story(self, story_id: str, payload: Dict[str, Any], status: str = "review", overwrite: bool = False) -> Dict[str, Any]:
+        jpath, _ = self._story_paths(story_id)
+        if jpath.exists() and not overwrite:
+            raise ValueError(f"Story '{story_id}' already exists (use story revise or --overwrite)")
+        if status not in ("draft", "review", "approved"):
+            raise ValueError("status must be draft, review, or approved")
+        ts = now_iso()
+        doc = copy.deepcopy(payload)
+        doc["story_id"] = story_id.strip()
+        doc.setdefault("title", story_id)
+        doc["version"] = 1
+        doc["status"] = status
+        doc.setdefault("historical_route", [])
+        doc.setdefault("chapters", [])
+        doc.setdefault("feedback_history", [])
+        doc["revision_log"] = [{"version": 1, "note": payload.get("revision_note", "초안 생성"), "at": ts}]
+        doc["created_at"] = ts
+        doc["updated_at"] = ts
+        jpath.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        rendered = self.render_story_markdown(story_id)
+        return {**rendered, "json_path": str(jpath.relative_to(self.root)).replace("\\", "/")}
+
+    def revise_story(
+        self,
+        story_id: str,
+        updates: Dict[str, Any],
+        note: str = "피드백 반영 개정",
+        resolve_feedback: bool = False,
+        status: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        jpath, _ = self._story_paths(story_id)
+        if not jpath.exists():
+            raise ValueError(f"Story scenario not found: '{story_id}'")
+        doc = json.loads(jpath.read_text(encoding="utf-8"))
+        for k, v in updates.items():
+            if k not in ("story_id", "version", "created_at", "feedback_history", "revision_log"):
+                doc[k] = v
+        new_ver = int(doc.get("version", 1)) + 1
+        ts = now_iso()
+        doc["version"] = new_ver
+        if status in ("draft", "review", "approved"):
+            doc["status"] = status
+        else:
+            doc["status"] = "review"
+        if resolve_feedback:
+            for fb in doc.get("feedback_history", []):
+                if fb.get("status", "open") == "open":
+                    fb["status"] = "resolved"
+                    fb["resolution"] = f"v{new_ver} 반영 ({note})"
+        doc.setdefault("revision_log", []).append({"version": new_ver, "note": note, "at": ts})
+        doc["updated_at"] = ts
+        jpath.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return self.render_story_markdown(story_id)
+
+    def add_story_feedback(self, story_id: str, text: str, target: str = "general") -> Dict[str, Any]:
+        if not text.strip():
+            raise ValueError("feedback text is required")
+        jpath, _ = self._story_paths(story_id)
+        if not jpath.exists():
+            raise ValueError(f"Story scenario not found: '{story_id}'")
+        doc = json.loads(jpath.read_text(encoding="utf-8"))
+        fbs = doc.setdefault("feedback_history", [])
+        fb_id = f"FB-{len(fbs) + 1:02d}"
+        ts = now_iso()
+        entry = {
+            "id": fb_id,
+            "version": int(doc.get("version", 1)),
+            "target": target.strip() or "general",
+            "text": text.strip(),
+            "status": "open",
+            "resolution": "",
+            "at": ts,
+        }
+        fbs.append(entry)
+        doc["status"] = "review"
+        doc["updated_at"] = ts
+        jpath.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        rendered = self.render_story_markdown(story_id)
+        return {**rendered, "feedback": entry}
+
+    def resolve_story_feedback(self, story_id: str, feedback_id: str, resolution: str = "반영 완료") -> Dict[str, Any]:
+        jpath, _ = self._story_paths(story_id)
+        if not jpath.exists():
+            raise ValueError(f"Story scenario not found: '{story_id}'")
+        doc = json.loads(jpath.read_text(encoding="utf-8"))
+        hit = next((fb for fb in doc.get("feedback_history", []) if fb.get("id") == feedback_id), None)
+        if hit is None:
+            raise ValueError(f"Feedback ID not found: '{feedback_id}'")
+        hit["status"] = "resolved"
+        hit["resolution"] = resolution.strip() or "반영 완료"
+        doc["updated_at"] = now_iso()
+        jpath.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return self.render_story_markdown(story_id)
+
+    def approve_story(self, story_id: str, note: str = "시나리오 최종 승인") -> Dict[str, Any]:
+        jpath, _ = self._story_paths(story_id)
+        if not jpath.exists():
+            raise ValueError(f"Story scenario not found: '{story_id}'")
+        doc = json.loads(jpath.read_text(encoding="utf-8"))
+        ts = now_iso()
+        doc["status"] = "approved"
+        doc["updated_at"] = ts
+        doc.setdefault("revision_log", []).append({
+            "version": int(doc.get("version", 1)),
+            "note": f"[APPROVED] {note}",
+            "at": ts,
+        })
+        jpath.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return self.render_story_markdown(story_id)

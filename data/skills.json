@@ -17,7 +17,7 @@
       "passive_trigger": "none",
       "description": "검기를 휘둘러 주위 적을 360도 회전 참격으로 베어냅니다.",
       "icon_art_id": 602,
-      "cost_type": "energy",
+      "cost_type": "mp",
       "cost_amount": 25,
       "cooldown": 3.5,
       "unlock_level": 1,
@@ -27,7 +27,12 @@
           "art_id": 602,
           "scale": 3.6,
           "duration": 0.34,
-          "tint": [255, 225, 120, 235]
+          "tint": [
+            255,
+            225,
+            120,
+            235
+          ]
         },
         {
           "type": "damage_aoe",
@@ -44,15 +49,25 @@
       "school": "dosul",
       "kind": "active",
       "passive_trigger": "none",
-      "description": "맑은 기운의 부적으로 생명력을 회복하고 6초간 호신 보호막을 펼칩니다.",
+      "description": "맑은 기운의 부적으로 생명력을 회복하고 6초간 호신 보호막을 펼칩니다. (도력에 비례해 위력 강화)",
       "icon_art_id": 506,
-      "cost_type": "mp",
-      "cost_amount": 30,
+      "cost_type": "energy",
+      "cost_amount": 25,
       "cooldown": 7.5,
       "unlock_level": 1,
       "cast_glyph": "護",
-      "cast_halo_color": [218, 176, 78, 255],
-      "cast_glyph_color": [105, 228, 245, 255],
+      "cast_halo_color": [
+        218,
+        176,
+        78,
+        255
+      ],
+      "cast_glyph_color": [
+        105,
+        228,
+        245,
+        255
+      ],
       "cast_halo_duration": 0.8,
       "effects": [
         {
@@ -60,7 +75,12 @@
           "art_id": 602,
           "scale": 2.2,
           "duration": 0.35,
-          "tint": [110, 235, 255, 220]
+          "tint": [
+            110,
+            235,
+            255,
+            220
+          ]
         },
         {
           "type": "heal",
@@ -82,15 +102,25 @@
       "school": "dosul",
       "kind": "active",
       "passive_trigger": "none",
-      "description": "전방으로 화염 부적을 날려 적중 대상에게 피해와 1.2초 기절을 부여합니다.",
+      "description": "기력을 실은 화염 부적을 날려 적중 대상에게 도술 피해와 1.2초 기절을 부여합니다.",
       "icon_art_id": 603,
-      "cost_type": "mp",
-      "cost_amount": 20,
+      "cost_type": "energy",
+      "cost_amount": 18,
       "cooldown": 3.0,
       "unlock_level": 1,
       "cast_glyph": "火",
-      "cast_halo_color": [218, 176, 78, 255],
-      "cast_glyph_color": [238, 66, 44, 255],
+      "cast_halo_color": [
+        218,
+        176,
+        78,
+        255
+      ],
+      "cast_glyph_color": [
+        238,
+        66,
+        44,
+        255
+      ],
       "cast_halo_duration": 0.75,
       "effects": [
         {
@@ -111,7 +141,12 @@
               "art_id": 602,
               "scale": 1.6,
               "duration": 0.25,
-              "tint": [255, 140, 60, 230]
+              "tint": [
+                255,
+                140,
+                60,
+                230
+              ]
             }
           ]
         }
@@ -125,7 +160,7 @@
       "passive_trigger": "none",
       "description": "땅을 내리치는 뇌격 장풍으로 주변 적에게 피해와 1.8초 기절을 가합니다.",
       "icon_art_id": 601,
-      "cost_type": "energy",
+      "cost_type": "mp",
       "cost_amount": 35,
       "cooldown": 5.0,
       "unlock_level": 1,
@@ -135,7 +170,12 @@
           "art_id": 602,
           "scale": 4.0,
           "duration": 0.36,
-          "tint": [255, 235, 90, 240]
+          "tint": [
+            255,
+            235,
+            90,
+            240
+          ]
         },
         {
           "type": "damage_aoe",
@@ -161,12 +201,22 @@
       "description": "땅을 접어 무적 고속 이동하며 6초간 공/이속 강화와 내공을 회복합니다.",
       "icon_art_id": 504,
       "cost_type": "energy",
-      "cost_amount": 30,
+      "cost_amount": 25,
       "cooldown": 6.0,
       "unlock_level": 1,
       "cast_glyph": "縮",
-      "cast_halo_color": [214, 178, 86, 255],
-      "cast_glyph_color": [98, 232, 205, 255],
+      "cast_halo_color": [
+        214,
+        178,
+        86,
+        255
+      ],
+      "cast_glyph_color": [
+        98,
+        232,
+        205,
+        255
+      ],
       "cast_halo_duration": 0.68,
       "effects": [
         {
@@ -199,13 +249,23 @@
       "passive_trigger": "none",
       "description": "세 장의 진화 부적을 날려 적중 지점에 폭발 화진 장판과 기절을 일으킵니다.",
       "icon_art_id": 603,
-      "cost_type": "mp",
-      "cost_amount": 35,
+      "cost_type": "energy",
+      "cost_amount": 30,
       "cooldown": 5.5,
       "unlock_level": 2,
       "cast_glyph": "炎",
-      "cast_halo_color": [226, 172, 68, 255],
-      "cast_glyph_color": [248, 86, 38, 255],
+      "cast_halo_color": [
+        226,
+        172,
+        68,
+        255
+      ],
+      "cast_glyph_color": [
+        248,
+        86,
+        38,
+        255
+      ],
       "cast_halo_duration": 0.85,
       "effects": [
         {
@@ -227,7 +287,12 @@
                   "art_id": 602,
                   "scale": 2.4,
                   "duration": 0.3,
-                  "tint": [255, 110, 40, 235]
+                  "tint": [
+                    255,
+                    110,
+                    40,
+                    235
+                  ]
                 },
                 {
                   "type": "damage_aoe",
@@ -254,15 +319,25 @@
       "school": "dosul",
       "kind": "active",
       "passive_trigger": "none",
-      "description": "전방에 팔괘 진법을 펼쳐 잠시 후 천둥 벼락 광역 피해와 기절을 내립니다.",
+      "description": "전방에 팔괘 진법을 펼쳐 잠시 후 천둥 벼락 광역 도술 피해와 기절을 내립니다.",
       "icon_art_id": 505,
-      "cost_type": "mp",
-      "cost_amount": 40,
+      "cost_type": "energy",
+      "cost_amount": 35,
       "cooldown": 6.5,
       "unlock_level": 2,
       "cast_glyph": "雷",
-      "cast_halo_color": [218, 182, 82, 255],
-      "cast_glyph_color": [122, 214, 255, 255],
+      "cast_halo_color": [
+        218,
+        182,
+        82,
+        255
+      ],
+      "cast_glyph_color": [
+        122,
+        214,
+        255,
+        255
+      ],
       "cast_halo_duration": 0.88,
       "effects": [
         {
@@ -277,7 +352,12 @@
               "art_id": 602,
               "scale": 3.8,
               "duration": 0.38,
-              "tint": [120, 210, 255, 240]
+              "tint": [
+                120,
+                210,
+                255,
+                240
+              ]
             },
             {
               "type": "damage_aoe",
@@ -309,8 +389,18 @@
       "cooldown": 8.0,
       "unlock_level": 3,
       "cast_glyph": "血",
-      "cast_halo_color": [208, 162, 74, 255],
-      "cast_glyph_color": [226, 46, 72, 255],
+      "cast_halo_color": [
+        208,
+        162,
+        74,
+        255
+      ],
+      "cast_glyph_color": [
+        226,
+        46,
+        72,
+        255
+      ],
       "cast_halo_duration": 0.8,
       "effects": [
         {
@@ -336,7 +426,12 @@
           "art_id": 602,
           "scale": 2.4,
           "duration": 0.3,
-          "tint": [235, 65, 90, 225]
+          "tint": [
+            235,
+            65,
+            90,
+            225
+          ]
         }
       ]
     },
@@ -348,7 +443,7 @@
       "passive_trigger": "none",
       "description": "호랑이 발톱처럼 전방 부채꼴을 강하게 베어 밀쳐냄과 기절을 가합니다.",
       "icon_art_id": 601,
-      "cost_type": "energy",
+      "cost_type": "mp",
       "cost_amount": 30,
       "cooldown": 4.5,
       "unlock_level": 1,
@@ -358,7 +453,12 @@
           "art_id": 601,
           "scale": 2.2,
           "duration": 0.26,
-          "tint": [255, 215, 110, 240]
+          "tint": [
+            255,
+            215,
+            110,
+            240
+          ]
         },
         {
           "type": "damage_aoe",
@@ -383,15 +483,25 @@
       "school": "dosul",
       "kind": "active",
       "passive_trigger": "none",
-      "description": "산의 정기를 빌려 호신막과 공/이속 강화, 기력 회복을 동시에 얻습니다.",
+      "description": "장백산의 정기를 빌려 호신막과 공/이속 강화, 내공 회복을 동시에 얻습니다.",
       "icon_art_id": 506,
-      "cost_type": "mp",
-      "cost_amount": 25,
+      "cost_type": "energy",
+      "cost_amount": 22,
       "cooldown": 8.0,
       "unlock_level": 2,
       "cast_glyph": "神",
-      "cast_halo_color": [222, 184, 84, 255],
-      "cast_glyph_color": [120, 238, 176, 255],
+      "cast_halo_color": [
+        222,
+        184,
+        84,
+        255
+      ],
+      "cast_glyph_color": [
+        120,
+        238,
+        176,
+        255
+      ],
       "cast_halo_duration": 0.85,
       "effects": [
         {
@@ -410,7 +520,7 @@
         {
           "type": "restore_resource",
           "target": "self",
-          "resource_type": "energy",
+          "resource_type": "mp",
           "flat_amount": 35
         }
       ]
@@ -440,7 +550,7 @@
       "school": "martial",
       "kind": "passive",
       "passive_trigger": "on_kill",
-      "description": "적을 쓰러뜨리면 생명력·기력을 회복하고 4초간 공격력과 이동속도가 오릅니다.",
+      "description": "적을 쓰러뜨리면 생명력·내공을 회복하고 4초간 공격력과 이동속도가 오릅니다.",
       "icon_art_id": 507,
       "cost_type": "none",
       "cost_amount": 0,
@@ -452,7 +562,12 @@
           "art_id": 602,
           "scale": 2.1,
           "duration": 0.28,
-          "tint": [255, 196, 86, 225]
+          "tint": [
+            255,
+            196,
+            86,
+            225
+          ]
         },
         {
           "type": "heal",
@@ -463,7 +578,7 @@
         {
           "type": "restore_resource",
           "target": "self",
-          "resource_type": "energy",
+          "resource_type": "mp",
           "flat_amount": 20
         },
         {
@@ -481,7 +596,7 @@
       "school": "martial",
       "kind": "passive",
       "passive_trigger": "on_crit",
-      "description": "치명타 적중 시 대상 주위에 검기 파동을 일으켜 추가 피해와 기력 회복을 얻습니다.",
+      "description": "치명타 적중 시 대상 주위에 검기 파동을 일으켜 추가 피해와 내공 회복을 얻습니다.",
       "icon_art_id": 601,
       "cost_type": "none",
       "cost_amount": 0,
@@ -493,7 +608,12 @@
           "art_id": 602,
           "scale": 2.5,
           "duration": 0.28,
-          "tint": [255, 224, 110, 230]
+          "tint": [
+            255,
+            224,
+            110,
+            230
+          ]
         },
         {
           "type": "damage_aoe",
@@ -505,7 +625,7 @@
         {
           "type": "restore_resource",
           "target": "self",
-          "resource_type": "energy",
+          "resource_type": "mp",
           "flat_amount": 12
         }
       ]
@@ -543,8 +663,18 @@
       "cooldown": 18.0,
       "unlock_level": 2,
       "cast_glyph": "護",
-      "cast_halo_color": [218, 176, 78, 255],
-      "cast_glyph_color": [112, 234, 255, 255],
+      "cast_halo_color": [
+        218,
+        176,
+        78,
+        255
+      ],
+      "cast_glyph_color": [
+        112,
+        234,
+        255,
+        255
+      ],
       "cast_halo_duration": 0.82,
       "effects": [
         {
@@ -552,7 +682,12 @@
           "art_id": 602,
           "scale": 3.2,
           "duration": 0.36,
-          "tint": [96, 224, 255, 235]
+          "tint": [
+            96,
+            224,
+            255,
+            235
+          ]
         },
         {
           "type": "shield",
@@ -582,7 +717,7 @@
       "passive_trigger": "none",
       "description": "몸을 가볍게 날려 전방으로 쾌속 질주하고 4초간 바람처럼 빠르게 이동합니다.",
       "icon_art_id": 602,
-      "cost_type": "energy",
+      "cost_type": "mp",
       "cost_amount": 20,
       "cooldown": 4.0,
       "unlock_level": 1,
@@ -592,7 +727,12 @@
           "art_id": 602,
           "scale": 2.4,
           "duration": 0.28,
-          "tint": [150, 245, 225, 225]
+          "tint": [
+            150,
+            245,
+            225,
+            225
+          ]
         },
         {
           "type": "dash_impulse",
@@ -609,6 +749,86 @@
           "duration": 4.0
         }
       ]
+    },
+    {
+      "id": "inner_breath_meditation",
+      "name": "운기조식",
+      "school": "martial",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "호흡을 가다듬어 단전의 내공을 45 회복합니다. 낮은 자연 회복을 보완하는 기본 무공 운기법입니다.",
+      "icon_art_id": 506,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 9.0,
+      "unlock_level": 1,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.2,
+          "duration": 0.32,
+          "tint": [
+            120,
+            210,
+            255,
+            220
+          ]
+        },
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "mp",
+          "flat_amount": 45
+        }
+      ]
+    },
+    {
+      "id": "spirit_draw_ritual",
+      "name": "청운 도인법",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "장백산의 영기를 끌어들여 도술용 기력을 45 회복합니다. 시전 시 '氣' 도술 결계진이 펼쳐집니다.",
+      "icon_art_id": 513,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 10.0,
+      "unlock_level": 1,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.2,
+          "duration": 0.32,
+          "tint": [
+            115,
+            245,
+            205,
+            220
+          ]
+        },
+        {
+          "type": "restore_resource",
+          "target": "self",
+          "resource_type": "energy",
+          "flat_amount": 45
+        }
+      ],
+      "cast_glyph": "氣",
+      "cast_halo_color": [
+        216,
+        184,
+        88,
+        255
+      ],
+      "cast_glyph_color": [
+        110,
+        238,
+        210,
+        255
+      ],
+      "cast_halo_duration": 0.8
     }
   ]
 }

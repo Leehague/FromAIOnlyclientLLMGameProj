@@ -389,6 +389,26 @@ static void TriggerSkillCastVisuals(PlayerEntity& player, const PlayerSpec& pSpe
     }
 }
 
+static SkillExecContext BuildSkillExecContext(const SkillSpec& spec, const EntityManager& ent,
+                                              Vector2 origin, int hitMonsterId = -1, bool hitBoss = false) {
+    const auto& player = ent.GetPlayer();
+    const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
+    bool isDosul = (spec.school == SkillSchool::Dosul);
+    float powerMult = isDosul ? player.dosulPowerMult : player.skillPowerMult;
+
+    SkillExecContext ctx;
+    ctx.origin = origin;
+    ctx.direction = SafeNorm(player.facingVec);
+    ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * powerMult)));
+    ctx.dosulEffectMult = isDosul
+        ? (1.0f + static_cast<float>(player.totalDoryeok) * pSpec.doryeokDosulPowerPctPerPoint * 0.01f)
+        : 1.0f;
+    ctx.fromPlayer = true;
+    ctx.hitMonsterId = hitMonsterId;
+    ctx.hitBoss = hitBoss;
+    return ctx;
+}
+
 bool SkillManager::TryCastSlot(int slotIdx) {
     if (slotIdx < 0 || slotIdx >= m_unlockedSlotCount) return false;
     const std::string& sid = m_equippedSlots[static_cast<size_t>(slotIdx)];
@@ -412,11 +432,7 @@ bool SkillManager::TryCastSlot(int slotIdx) {
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
     TriggerSkillCastVisuals(player, pSpec, *spec, true);
 
-    SkillExecContext ctx;
-    ctx.origin = player.pos;
-    ctx.direction = SafeNorm(player.facingVec);
-    ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
-    ctx.fromPlayer = true;
+    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, player.pos);
     ExecuteEffects(spec->effects, ctx);
     return true;
 }
@@ -432,11 +448,7 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
         const auto& player = ent.GetPlayer();
         if (player.hp <= 0 || player.status.IsStunned()) return false;
         if (!DeductCost(*spec, true)) return false;
-        SkillExecContext ctx;
-        ctx.origin = player.pos;
-        ctx.direction = SafeNorm(player.facingVec);
-        ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
-        ctx.fromPlayer = true;
+        SkillExecContext ctx = BuildSkillExecContext(*spec, ent, player.pos);
         ExecuteEffects(spec->effects, ctx);
         return true;
     }
@@ -457,11 +469,7 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
     TriggerSkillCastVisuals(player, pSpec, *spec, true);
 
-    SkillExecContext ctx;
-    ctx.origin = player.pos;
-    ctx.direction = SafeNorm(player.facingVec);
-    ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
-    ctx.fromPlayer = true;
+    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, player.pos);
     ExecuteEffects(spec->effects, ctx);
     return true;
 }
@@ -530,14 +538,8 @@ int SkillManager::TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, 
             TriggerSkillCastVisuals(ent.GetPlayerMutable(), data.GetPlayerSpec(), sk, false);
         }
 
-        SkillExecContext ctx;
         bool useEventOrigin = (trigger == PassiveTrigger::OnHit || trigger == PassiveTrigger::OnCrit);
-        ctx.origin = useEventOrigin ? eventPos : player.pos;
-        ctx.direction = SafeNorm(player.facingVec);
-        ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
-        ctx.fromPlayer = true;
-        ctx.hitMonsterId = hitMonsterId;
-        ctx.hitBoss = hitBoss;
+        SkillExecContext ctx = BuildSkillExecContext(sk, ent, useEventOrigin ? eventPos : player.pos, hitMonsterId, hitBoss);
 
         ExecuteEffects(sk.effects, ctx);
 
@@ -747,9 +749,10 @@ void SkillManager::HandleStun(const SkillEffectSpec& ef, const SkillExecContext&
     }
 }
 
-void SkillManager::HandleHeal(const SkillEffectSpec& ef, const SkillExecContext& /*ctx*/) {
+void SkillManager::HandleHeal(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
-    int amount = ef.flatAmount + static_cast<int>(std::round(p.maxHp * ef.maxHpRatio));
+    int raw = ef.flatAmount + static_cast<int>(std::round(p.maxHp * ef.maxHpRatio));
+    int amount = static_cast<int>(std::round(static_cast<float>(raw) * std::max(1.0f, ctx.dosulEffectMult)));
     if (amount <= 0) return;
 
     int healed = std::min(amount, p.maxHp - p.hp);
@@ -760,9 +763,10 @@ void SkillManager::HandleHeal(const SkillEffectSpec& ef, const SkillExecContext&
         LIME, 16.0f);
 }
 
-void SkillManager::HandleShield(const SkillEffectSpec& ef, const SkillExecContext& /*ctx*/) {
+void SkillManager::HandleShield(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
-    int amount = ef.flatAmount + static_cast<int>(std::round(p.maxHp * ef.maxHpRatio));
+    int raw = ef.flatAmount + static_cast<int>(std::round(p.maxHp * ef.maxHpRatio));
+    int amount = static_cast<int>(std::round(static_cast<float>(raw) * std::max(1.0f, ctx.dosulEffectMult)));
     if (amount <= 0) return;
 
     p.status.shieldHp = std::max(p.status.shieldHp, amount);

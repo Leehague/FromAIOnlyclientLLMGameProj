@@ -280,6 +280,9 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.baseAgi = r.value("base_agi", 5);
         m_playerSpec.baseInt = r.value("base_int", 5);
         m_playerSpec.baseLuk = r.value("base_luk", 5);
+        m_playerSpec.baseDoryeok = r.value("base_doryeok", 0);
+        m_playerSpec.doryeokEnergyPerPoint = r.value("doryeok_energy_per_point", 15);
+        m_playerSpec.doryeokDosulPowerPctPerPoint = r.value("doryeok_dosul_power_pct_per_point", 8.0f);
         m_playerSpec.startStatPoints = r.value("start_stat_points", 3);
         m_playerSpec.statPointsPerLevel = r.value("stat_points_per_level", 5);
         m_playerSpec.moveSpeed = r.value("move_speed", 145.0f);

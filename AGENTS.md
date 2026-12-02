@@ -1,11 +1,11 @@
-# Project Context & Workspace Rules — 산중비록: 도깨비 숲의 검객 (Joseon Mountain Chronicle)
+# Project Context & Workspace Rules — 장백비록: 낙향 무관과 청운도사 (Chronicle of Mount Jangbaek)
 
 이 파일(`AGENTS.md`)은 Antigravity가 이 프로젝트의 **모든 프롬프트 요청**에서 자동으로 로드하는 상시 컨텍스트 및 작업 규칙입니다.
 
 ---
 
 ## 1. 프로젝트 개요 및 기술 환경
-- **프로젝트**: 《산중비록: 도깨비 숲의 검객 (Joseon Mountain Chronicle)》 — 조선시대 산중 배경 클라이언트 온리 솔로 2D 탑뷰 타일맵 RPG
+- **프로젝트**: 《장백비록: 낙향 무관과 청운도사 (Chronicle of Mount Jangbaek)》 — 조선시대 장백산(백두산) 자락 갑산부 운흥촌 배경 클라이언트 온리 솔로 2D 탑뷰 타일맵 RPG
 - **기술 스택**: C++17, `raylib 5.5`, `nlohmann/json 3.11.3`, CMake (Windows Visual Studio 2022 MSVC x64, `/utf-8`)
 - **빌드 및 자동 검증**:
   - 빌드 & 스모크 테스트: `powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest`
@@ -38,7 +38,7 @@
    - 맵 제작/수정·아트 업로드·아트 요구사항 조회/등록·기획 JSON 편집·로비/인플레이 UI 편집·스킬 편집·역할별 문서(`docs`) 편집 등 미리 구현된 기획자용 툴을 CLI 기반으로 구동할 때만 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 먼저 읽고 해당 명령을 사용한다.
 7. **`[기획자 모드]` 동작 규칙 (기획자 툴 CLI 전용 · `docs/designer/` 소유)**:
    - 사용자가 **`[기획자 모드]`**를 명시한 경우, 작업 수단을 **미리 구현된 기획자용 툴 CLI(`python tools/designer_tool.py ...`)로만 제한**한다.
-   - 시작 시 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 읽고 해당 문서에 정의된 CLI 명령(`map`, `art`, `art-req`, `doc`, `lobby`, `ui-hud`, `skill`, **`docs --role designer`**, `validate`)만 실행한다.
+   - 시작 시 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 읽고 해당 문서에 정의된 CLI 명령(`map`, `art`, `art-req`, `doc`, `lobby`, `ui-hud`, `skill`, **`story`**, **`docs --role designer`**, `validate`)만 실행한다.
    - **`write_file` / `edit_file` 등으로 C++ 소스(`src/`), 툴 코드(`tools/`), 빌드 설정, `data/` 또는 `docs/` 파일을 직접 수정하지 않는다.** (모든 데이터 및 `docs/designer/*.md` 문서 변경은 반드시 `designer_tool.py` CLI를 통해서만 수행한다.)
    - **기획 문서 자동 동기화 & 권한 제한**: 기획 데이터(맵·타일·스킬·아이템·NPC·퀘스트 등)를 변경했다면 `python tools/designer_tool.py docs --role designer ...` 명령으로 **`docs/designer/`**(`game_design.md`, `tile_design.md`)의 해당 내용도 함께 최신화한다. **`docs/art/`와 `docs/code/`는 권한 외 영역이므로 절대 수정하지 않는다.**
    - 요청한 작업이 현재 기획자 툴 CLI로 수행할 수 없는 기능이거나 타 역할(`docs/art/`, `docs/code/`) 편집을 요구하는 경우 임의로 파일을 직접 수정하지 말고, 미지원/권한 외 사항임을 안내한 뒤 **`[에이전트 모드]` 또는 `[아트 모드]` 전환 / 툴 기능 추가** 여부를 사용자에게 먼저 확인한다.

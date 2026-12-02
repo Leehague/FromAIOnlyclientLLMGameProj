@@ -313,3 +313,29 @@ python tools/designer_tool.py socket mirror --art-id 103 --json
 python tools/designer_tool.py socket copy --src 103 --dst 105 --json
 python tools/designer_tool.py socket validate --json
 ```
+
+---
+
+## 11. 스토리 / 시나리오 초안 & 피드백 워크플로우 (`story`)
+
+저장 경로: `docs/designer/story/<story_id>.json` (구조화 원본) + `docs/designer/story/<story_id>.md` (자동 렌더링 검토 대본)  
+시나리오 기획 초안을 바로 확정하지 않고 **버전 관리(`v1`, `v2`, ...) · 챕터별 피드백 이력(`FB-01`) · 개정 · 최종 승인(`draft` → `review` → `approved`)** 흐름으로 협업합니다.
+
+### 구현된 CLI 명령어
+| 기능 | CLI 명령어 |
+| :--- | :--- |
+| 시나리오 목록·상태 조회 | `story list [--status all\|draft\|review\|approved] [--json]` |
+| 시나리오 상세 조회 | `story show --id <story_id> [--json]` |
+| 초안 생성 + 마크다운 대본 자동 렌더링 | `story create --id <story_id> (--json-file <파일> \| --json-data '<JSON>') [--status review] [--overwrite] [--json]` |
+| 피드백 등록 (전체/챕터 단위) | `story feedback --id <story_id> --target <general\|title\|ch1\|...> --text "<피드백>" [--json]` |
+| 피드백 반영 완료 처리 | `story resolve --id <story_id> --fb-id <FB-01> [--note "<반영 메모>"] [--json]` |
+| 시나리오 개정 (버전업 `v+1` + 마크다운 갱신) | `story revise --id <story_id> (--json-file <파일> \| --json-data '<JSON>') --note "<개정 요약>" [--resolve-feedback] [--json]` |
+| 최종 승인 (`status: approved`) | `story approve --id <story_id> [--note "<승인 메모>"] [--json]` |
+| 마크다운 검토 시트 재생성 | `story render --id <story_id> [--json]` |
+
+### CLI 예시
+```powershell
+python tools/designer_tool.py story list --json
+python tools/designer_tool.py story feedback --id main_act1 --target ch3 --text "도력 각성 연출에 스승의 붓글씨 대사 강화" --json
+python tools/designer_tool.py story approve --id main_act1 --note "메인 스토리 1막 최종 확정" --json
+```

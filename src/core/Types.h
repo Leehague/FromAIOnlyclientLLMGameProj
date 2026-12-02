@@ -169,6 +169,7 @@ struct SkillExecContext {
     Vector2 origin{0.0f, 0.0f};
     Vector2 direction{0.0f, 1.0f};
     int casterAtk = 16;
+    float dosulEffectMult = 1.0f; // Scales Dosul heal/shield power from special stat Doryeok
     bool fromPlayer = true;
     int hitMonsterId = -1;
     bool hitBoss = false;
@@ -350,6 +351,9 @@ struct PlayerSpec {
     int baseAgi = 5;
     int baseInt = 5;
     int baseLuk = 5;
+    int baseDoryeok = 0;                     // Special stat: cannot be raised via level-up stat points
+    int doryeokEnergyPerPoint = 15;          // +Max Energy (기력) per 1 Doryeok
+    float doryeokDosulPowerPctPerPoint = 8.0f; // +% Dosul power per 1 Doryeok
     int startStatPoints = 3;
     int statPointsPerLevel = 5;
     float moveSpeed = 145.0f;
@@ -598,6 +602,10 @@ struct PlayerEntity {
     int totalLuk = 5;
     int statPoints = 0;
 
+    // Special Stat: 도력 (道力) — cannot be allocated with level-up points; gained via story/quests/relics
+    int baseDoryeok = 0;
+    int totalDoryeok = 0;
+
     // Permanent additional stats gained from quests / special content
     std::unordered_map<std::string, float> permanentBonusStats;
 
@@ -607,9 +615,11 @@ struct PlayerEntity {
     float evasionPct = 0.0f;
     float lifestealPct = 0.0f;
     float skillPowerMult = 1.0f;
+    float dosulPowerMult = 1.0f;
     float goldBonusPct = 0.0f;
     float moveSpeedMult = 1.0f;
-    float mpRegenPerSec = 5.5f;
+    float mpRegenPerSec = 1.2f;
+    float energyRegenPerSec = 1.5f;
     int armorPen = 0;
 
     StatusEffectState status;

@@ -550,21 +550,22 @@ int GameManager::RunSmokeTestVerification() {
 
         float mpBefore = m_entityManager->GetPlayer().mp;
         float enBefore = m_entityManager->GetPlayer().energy;
-        if (!m_skillManager->TryCastSlot(0) || m_entityManager->GetPlayer().energy >= enBefore) {
-            std::cerr << "[SmokeTest] FAIL: Energy skill cast or cost deduction failed\n";
+        // Slot 0 (whirlwind_slash, Martial) consumes MP (내공); Slot 1 (aegis_heal, Dosul) consumes Energy (기력)
+        if (!m_skillManager->TryCastSlot(0) || m_entityManager->GetPlayer().mp >= mpBefore) {
+            std::cerr << "[SmokeTest] FAIL: Martial MP skill cast or cost deduction failed\n";
             return 27;
         }
         if (!m_skillManager->TryCastSlot(1) ||
-            m_entityManager->GetPlayer().mp >= mpBefore ||
+            m_entityManager->GetPlayer().energy >= enBefore ||
             m_entityManager->GetPlayer().status.shieldHp <= 0) {
-            std::cerr << "[SmokeTest] FAIL: MP shield/heal skill cast failed\n";
+            std::cerr << "[SmokeTest] FAIL: Dosul Energy shield/heal skill cast failed\n";
             return 28;
         }
 
-        // Test insufficient MP rejection
-        m_entityManager->GetPlayerMutable().mp = 0.0f;
+        // Test insufficient Energy rejection for Dosul slot 2 (ember_bolt)
+        m_entityManager->GetPlayerMutable().energy = 0.0f;
         if (m_skillManager->TryCastSlot(2)) {
-            std::cerr << "[SmokeTest] FAIL: Cast succeeded with 0 MP\n";
+            std::cerr << "[SmokeTest] FAIL: Dosul cast succeeded with 0 Energy\n";
             return 29;
         }
 
@@ -626,10 +627,10 @@ int GameManager::RunSmokeTestVerification() {
                 std::cerr << "[SmokeTest] FAIL: Conditional passive bypassed internal cooldown\n";
                 return 58;
             }
-            // Conditional OnKill passive restores energy & grants combat buff
-            pMut.energy = 10.0f;
+            // Conditional OnKill Martial passive restores MP (내공) & grants combat buff
+            pMut.mp = 10.0f;
             int killProcs = m_skillManager->TriggerPassiveEvent(PassiveTrigger::OnKill, pMut.pos);
-            if (killProcs < 1 || pMut.energy <= 10.0f || pMut.status.atkBuffMult < 1.15f) {
+            if (killProcs < 1 || pMut.mp <= 10.0f || pMut.status.atkBuffMult < 1.15f) {
                 std::cerr << "[SmokeTest] FAIL: OnKill conditional passive failed to trigger\n";
                 return 59;
             }
@@ -1002,16 +1003,16 @@ int GameManager::RunSmokeTestVerification() {
             return 73;
         }
 
-        // Clear roll, then cast Gyeonggong and verify distinct dashSpeed (> roll speed), speed buff & cooldown
+        // Clear roll, then cast Gyeonggong (Martial -> consumes MP 내공) and verify distinct dashSpeed (> roll speed), speed buff & cooldown
         p.dashTimer = 0.0f;
         p.dashIsRoll = false;
-        p.energy = static_cast<float>(p.maxEnergy);
-        float energyBefore = p.energy;
+        p.mp = static_cast<float>(p.maxMp);
+        float mpBeforeGyeong = p.mp;
         if (!m_skillManager->TryCastGyeonggong() ||
             p.dashIsRoll || p.dashSpeed <= pSpec.dashSpeed + 50.0f ||
             p.status.speedBuffMult < 1.3f ||
             m_skillManager->GetGyeonggongCooldown() <= 0.0f ||
-            p.energy >= energyBefore) {
+            p.mp >= mpBeforeGyeong) {
             std::cerr << "[SmokeTest] FAIL: Gyeonggong skill cast/dash_impulse speed/buff failed\n";
             return 74;
         }
@@ -1151,6 +1152,66 @@ int GameManager::RunSmokeTestVerification() {
             return 85;
         }
         std::cout << "[SmokeTest] DosulCast animation (107) & dynamic behind-character JSON glyph halo FX ('火'/'護') verified\n";
+    }
+
+    // Test Special Stat '도력(doryeok)', Low Natural Regen, Dedicated Recovery Skills & Main Story 1 Chain
+    {
+        StartNewGame("DoryeokTester");
+        const auto& p0 = m_entityManager->GetPlayer();
+        int initMaxEn = p0.maxEnergy;
+        float initDosulPow = p0.dosulPowerMult;
+        if (p0.totalDoryeok != 0 || p0.mpRegenPerSec >= 2.5f || p0.energyRegenPerSec > 2.0f) {
+            std::cerr << "[SmokeTest] FAIL: Initial Doryeok or low natural regen spec mismatch\n";
+            return 87;
+        }
+        // Leveling up must NOT increase special stat Doryeok
+        m_entityManager->GainExp(120);
+        if (m_entityManager->GetPlayer().totalDoryeok != 0) {
+            std::cerr << "[SmokeTest] FAIL: Special stat Doryeok wrongly increased via level-up\n";
+            return 88;
+        }
+        int maxEnAfterLv = m_entityManager->GetPlayer().maxEnergy;
+        float dosulPowAfterLv = m_entityManager->GetPlayer().dosulPowerMult;
+
+        // Granting +5 Doryeok via story reward increases Max Energy (+75) & Dosul Power (+40%)
+        m_entityManager->GrantPermanentBonusStats({{"doryeok", 5.0f}}, false);
+        const auto& pDor = m_entityManager->GetPlayer();
+        if (pDor.totalDoryeok != 5 ||
+            pDor.maxEnergy != maxEnAfterLv + 75 ||
+            pDor.dosulPowerMult < dosulPowAfterLv + 0.39f) {
+            std::cerr << "[SmokeTest] FAIL: Doryeok scaling on MaxEnergy or DosulPower mismatch\n";
+            return 89;
+        }
+
+        // Dedicated recovery skills: inner_breath_meditation (MP) & spirit_draw_ritual (Energy + '氣' halo)
+        auto& pMut = m_entityManager->GetPlayerMutable();
+        pMut.mp = 10.0f;
+        pMut.energy = 10.0f;
+        if (!m_skillManager->TryCastSkillById("inner_breath_meditation", true) ||
+            m_entityManager->GetPlayer().mp < 50.0f) {
+            std::cerr << "[SmokeTest] FAIL: inner_breath_meditation failed to restore MP\n";
+            return 90;
+        }
+        if (!m_skillManager->TryCastSkillById("spirit_draw_ritual", true) ||
+            m_entityManager->GetPlayer().energy < 50.0f ||
+            m_entityManager->GetPlayer().dosulHaloGlyph != "氣") {
+            std::cerr << "[SmokeTest] FAIL: spirit_draw_ritual failed to restore Energy or display '氣' halo\n";
+            return 91;
+        }
+
+        // Main Story 1 sequential chain & Chapter 3 Doryeok reward spec check
+        const QuestSpec* ms1 = m_dataManager->GetQuestSpec("ms1_01_return_unheung");
+        const QuestSpec* ms3 = m_dataManager->GetQuestSpec("ms1_03_doryeok_awakening");
+        const QuestSpec* ms5 = m_dataManager->GetQuestSpec("ms1_05_jangbaek_sanctum");
+        auto itDor = ms3 ? ms3->rewardBonusStats.find("doryeok") : std::unordered_map<std::string, float>::const_iterator{};
+        if (!ms1 || !ms3 || !ms5 ||
+            ms3->prereqQuestId != "ms1_02_hyesan_traces" ||
+            ms5->prereqQuestId != "ms1_04_bocheon_ridge" ||
+            itDor == ms3->rewardBonusStats.end() || itDor->second < 5.0f) {
+            std::cerr << "[SmokeTest] FAIL: Main Story 1 sequential quest chain or Ch3 Doryeok reward mismatch\n";
+            return 92;
+        }
+        std::cout << "[SmokeTest] Special Stat Doryeok (non-levelable, +MaxEnergy/+DosulPower), low regen, recovery skills & Main Story 1 verified\n";
     }
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
