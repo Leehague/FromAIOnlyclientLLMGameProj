@@ -63,7 +63,7 @@ flowchart TD
 2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션**
    * [Types.h](src/core/Types.h)의 `Direction8`(`0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE`)과 정규화 벡터($1/\sqrt{2}$)로 8방향 동일 속도를 구현했습니다.
    * [EntityManager](src/managers/EntityManager.cpp)의 `MoveEntityWithCollision()`은 X축과 Y축 충돌을 분리 검사해 벽면을 부드럽게 슬라이딩하며, Y좌표 기준 정렬(Y-Sorting)로 탑뷰 원근감을 유지합니다.
-   * **HD-2D 고해상도 스프라이트 분리 렌더링 & 장비 외형 연출 시스템**: `Types.h`/`DataManager`/`EntityManager`에서 텍스처 원본 셀 크기(`frame_width/height`, `frame_size`)와 월드 표시 크기(`render_width/height`, `render_size`)를 분리해 카메라 2배 줌(`zoom=2.0f`)에서 1:1 픽셀 밀도의 **96×96 플레이어(월드 48×48)** 및 **80×80 NPC(월드 40×40)** HD-2D 스프라이트를 지원합니다. [ResourceManager](src/managers/ResourceManager.cpp)의 GLSL 330 **HSV 색상대역 방어구 팔레트 스왑 셰이더**(청색 도포·진홍 허리띠·시안 검기 3대역 연속 음영 보존)로 장착 방어구(`무명 도포`·`청운 도사복`·`두정갑`·`흑철 용린갑`) 색상을 `Idle/Walk/Attack/Roll` 4종 시트 전체에 실시간 반영하며, `EntityManager::RenderPlayer()`의 **8방향 손 소켓(Hand Socket) 무기 부착** 및 [CombatManager](src/managers/CombatManager.cpp)의 **무기별 검기 색상 연동(`data/items.json` `visual`)**을 데이터 드리븐으로 지원합니다.
+   * **HD-2D 고해상도 스프라이트 분리 렌더링 · 3단 공격 모션 · 데이터 드리븐 무기 손 소켓**: `Types.h`/`DataManager`/`EntityManager`에서 텍스처 원본 셀 크기(`frame_width/height`, `frame_size`)와 월드 표시 크기(`render_width/height`, `render_size`)를 분리해 카메라 2배 줌(`zoom=2.0f`)에서 1:1 픽셀 밀도의 **96×96 플레이어(월드 48×48)**, **80×80 NPC·몬스터(월드 40×40)**, **160×160 보스(월드 80×80)** HD-2D 스프라이트를 지원합니다. 기본 공격은 **3단 콤보 시트(`103 순수 동작` → `105 검기 포함` → `106 발도 검기`)**를 연속 순환하며, [ResourceManager](src/managers/ResourceManager.cpp)의 GLSL 330 **HSV 색상대역 방어구 팔레트 스왑 셰이더**와 **`data/weapon_sockets.json` 기반 시트별 8방향×4프레임 수동 무기 손 소켓**(기획자 툴 탭 8에서 좌/우클릭으로 직접 편집 가능) 및 [CombatManager](src/managers/CombatManager.cpp)의 **무기별 검기 색상 연동**을 지원합니다.
 3. **오픈월드 대응 타일맵 엔진 · 경계 제한 8방향 A\* · 경량 `SpatialGrid` AOI · 워프 이름표 & 선택적 상호작용 출입**
    * [MapManager](src/managers/MapManager.cpp): 카메라 프러스텀 컬링 + **`16×16` 타일 청크 `RenderTexture2D` 지연 캐싱(LRU 36청크 상한)** + `LoadMap()` 시 1회 베이크되는 **단일 드로우콜 로컬 윈도우 미니맵 텍스처** + **`data/maps.json`의 심리스 `regions[]` 구역 볼륨**(실시간 구역 배너·안전지대·`ambientTint` 부드러운 색감 보간) + **근접 워프 이름표(`WarpSpec::label`, 인접 다중 타일 포탈 자동 병합) 및 선택적 `interact_only` 출입 분리**(던전 포탈은 밟기 자동 진입, 실내 가옥 문턱은 `[E]` 상호작용 진입 + 커스텀 키바인딩 연동 프롬프트)를 구현했습니다.
    * `MapManager::FindPath`: 정수 비용(직교 `10`, 대각선 `14`)과 Octile 휴리스틱 기반 8방향 A\*에 **세대 스탬프(Generation-Stamped) 무할당 버퍼 재사용 + 로컬 탐색 경계(`±24` 타일) 및 노드 상한(`600`)**을 적용해 대형 맵에서도 `<0.1ms`로 동작합니다.
@@ -76,8 +76,8 @@ flowchart TD
    * [SaveManager](src/managers/SaveManager.cpp): **Memento / Snapshot 패턴**으로 캐릭터 이름·스탯·자원·장비·대장간 강화 단계·퀘스트 진행·확장 스킬 슬롯을 JSON(`saves/slot1.json`)으로 `.tmp → .bak → rename` **원자적 저장**하며, 창 닫기(`X`) / `ESC` 시 `종료 및 저장` 확인 모달(`exit_panel`)을 띄웁니다.
    * [InputManager](src/managers/InputManager.cpp): [data/keybindings.json](data/keybindings.json)의 26개 키 매핑(구르기 `Shift`, 경공 `F` 포함)을 로비/인플레이 설정창(`O`)에서 실시간 재지정(충돌 키 자동 스왑)하여 `saves/keybindings.json`에 영구 저장합니다.
    * `AshenCrownRPG.exe --smoke-test`: 전체 JSON(326개 문자열, 16종 무공·도술·경공[초식 10+심법 5+경공 1], 13종 아이템, 8종 몬스터, 1종 보스, 8명 NPC, 10종 의뢰, 6종 맵)·56개 PNG 텍스처·A\* 경로·스킬 슬롯/코스트·**무술/도술 계열 및 상시/조건 패시브 심법**·**구르기(뇌려타곤 8방향 애니메이션) & 전용 경공 스킬 시스템**·**장비 외형 연출(방어구 팔레트 스왑 셰이더·8방향 무기 소켓·검기 색상)**·4대 기본/추가 스탯·비전투 마을 의뢰(`talk`/`gather`/`deliver`)·신규 NPC 역할(`blacksmith`/`innkeeper`/`dosa`)·오픈월드 시스템(프러스텀/청크/미니맵/심리스 구역/AOI)·**워프 근접 이름표 및 `interact_only` vs 자동 진입 분리**·세이브/로드·키매핑·종료 모달 흐름을 자동 검증합니다.
-5. **데이터 드리븐 UI 레이아웃 (`data/ui_layout.json`) & 기획자용 통합 툴 (UI + CLI)**
-   * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·**아트 시안 스테이징/비교 시트(`art-stage`, `art_staging/`)**·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·**역할별 권한 분리 Markdown 문서 편집(`docs --role designer|art|code`)**·교차 무결성 검증(전투/비전투 퀘스트 목표 검증 포함)을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 참조합니다.
+5. **데이터 드리븐 UI 레이아웃 (`data/ui_layout.json`) & 기획자용 통합 툴 (UI 8탭 + CLI)**
+   * [tools/designer_core.py](tools/designer_core.py)에 맵 편집·아트 업로드·**아트 시안 스테이징/비교 시트(`art-stage`, `art_staging/`)**·**무기 손 소켓 시각 편집기(`socket`, GUI 탭 8 `무기 손 소켓`, `data/weapon_sockets.json`)**·아트 요구사항 큐·JSON 편집/검색·로비/HUD WYSIWYG 편집·스킬 파이프라인 조합·**역할별 권한 분리 Markdown 문서 편집(`docs --role designer|art|code`)**·교차 무결성 검증을 분리하고, 데스크톱 GUI([tools/designer_ui.py](tools/designer_ui.py))와 CLI([tools/designer_tool.py](tools/designer_tool.py))가 동일 코어를 공유합니다. 상세 CLI 문서는 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 참조합니다.
 
 ### 1.4 프로젝트 디렉토리 구조
 ```text
@@ -143,13 +143,13 @@ flowchart TD
 * **비주얼 스타일**: 조선시대 산중 판타지 2D 픽셀아트 (한옥·기와·소나무·약초 꽃밭·장승 관문, 갓·도포·환도의 조선 검객, 산짐승·도깨비·대도깨비 왕 쇠뿔, 신비의 연못, 상평통보 화폐 아이콘).
 * **번호-경로 매핑 분리**: 모든 리소스는 고유 정수 ID와 상대 경로가 기록된 [data/art_mapping.txt](data/art_mapping.txt)로 관리되며, 게임 로직은 파일 경로를 직접 하드코딩하지 않고 Art ID만으로 텍스처를 조회합니다.
 
-### 3.2 현재 등록 리소스 대역 및 규격 요약 (총 56종 PNG — `REQ-001`~`REQ-015` 전원 완료 + 초가집 타일 2종 + 구르기 8방향)
+### 3.2 현재 등록 리소스 대역 및 규격 요약 (총 59종 PNG)
 | Art ID 대역 | 카테고리 | 수량 | 규격 / 프레임 구조 | 저장 경로 |
 | :---: | :--- | :---: | :--- | :--- |
 | `1 ~ 18` | 지형 타일 (초원·흙길·돌마당·동굴·융단·다리·소나무·한옥·기와·성벽·계곡·용암·약초꽃밭·우물·장승·결계문·**초가 지붕·초가 황토벽**) | 18 | `32×32` 단일 타일 | `assets/tiles/` |
-| `101 ~ 104` | 조선 산중 검객 HD-2D (`Idle`, `Walk`, `Attack`, **`Roll` 구르기**) | 4 | **`384×768`** (`96×96` × 4프레임 × **8방향 행**, 월드 `48×48` 표시) | `assets/characters/` |
-| `201 ~ 208` | 필드 몬스터 (`squirrel`, `fox`, `skeleton`, `ember_wraith`, `pheasant`, `mountain_wolf`, `mountain_tiger`, `club_dokkaebi`) | 8 | `160×40` (`40×40` × 4프레임) | `assets/monsters/` |
-| `301` | 보스 '대도깨비 왕 쇠뿔' (`ashen_lord.png`) | 1 | `320×160` (`80×80` × 4프레임 × 2행: 1페이즈/광폭화) | `assets/boss/` |
+| `101 ~ 106` | 조선 산중 검객 HD-2D (`Idle`, `Walk`, **`Attack 순수동작 103`**, **`Roll 구르기 104`**, **`Attack 검기포함 105`**, **`Attack 발도검기 106`**) | 6 | **`384×768`** (`96×96` × 4프레임 × **8방향 행**, 월드 `48×48` 표시) | `assets/characters/` |
+| `201 ~ 209` | 필드 몬스터 HD-2D (`squirrel`, `fox`, `fire_dokkaebi`, `ember_wraith`, `pheasant`, `mountain_wolf`, `mountain_tiger`, `club_dokkaebi`, `fallen_ember_wraith`) | 9 | **`320×80`** (`80×80` × 4프레임, 월드 `40×40`; `fox` v2 검토중) | `assets/monsters/` |
+| `301` | 보스 '대도깨비 왕 쇠뿔' HD-2D (`ashen_lord.png`) | 1 | **`640×320`** (`160×160` × 4프레임 × 2행: 1페이즈/광폭화, 월드 `80×80`) | `assets/boss/` |
 | `401 ~ 408` | 마을 NPC 7명 + 신비의 연못(`npc_healer.png`) HD-2D | 8 | **`320×80`** (`80×80` × 4프레임, 월드 `40×40` 표시) | `assets/npcs/` |
 | `501 ~ 513` | 조선 아이템 아이콘 13종 (산삼 달임물·쑥떡·환도·태을 목검·사인참사검·도사복·두정갑·흑철 용린갑·옥패·칠지도 등) | 13 | `32×32` 아이콘 | `assets/items/` |
 | `601 ~ 604` | 전투 이펙트 & UI (참격·회오리·화염구·**상평통보**) | 4 | `128×32` (4프레임) / `32×32` | `assets/effects/` |

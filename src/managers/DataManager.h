@@ -53,6 +53,10 @@ public:
     const UILayoutSpec& GetUILayout() const { return m_uiLayout; }
     const HudWidgetSpec* GetHudWidget(const std::string& id) const;
 
+    // Data-driven Per-Sheet 8-Dir x 4-Frame Weapon Hand Sockets (loaded from data/weapon_sockets.json)
+    bool GetWeaponSocket(int artId, Direction8 dir, int frame, WeaponSocketFrame& outSocket, int* outFrameW = nullptr, int* outFrameH = nullptr) const;
+    size_t GetWeaponSocketSheetCount() const { return m_weaponSocketSheets.size(); }
+
     const std::string& GetAllLoadedJsonText() const { return m_combinedJsonText; }
 
 private:
@@ -60,6 +64,7 @@ private:
     bool LoadUILayout();
     bool LoadTiles();
     bool LoadPlayer();
+    bool LoadWeaponSockets();
     bool LoadItems();
     bool LoadMonsters();
     bool LoadBosses();
@@ -90,5 +95,6 @@ private:
     std::vector<std::string> m_fontCandidates;
     std::string m_fontExtraGlyphs;
     UILayoutSpec m_uiLayout;
+    std::unordered_map<int, WeaponSocketSheet> m_weaponSocketSheets;
     std::string m_combinedJsonText;
 };

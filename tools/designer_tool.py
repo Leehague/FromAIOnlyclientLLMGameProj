@@ -9,6 +9,7 @@ Usage:
   python tools/designer_tool.py art-req <subcommand> ...    # Art requirement queue (for LLM)
   python tools/designer_tool.py doc <subcommand> ...        # Design JSON viewer, search & editor
   python tools/designer_tool.py docs <subcommand> ...       # Role-scoped Markdown docs editor (designer/art/code)
+  python tools/designer_tool.py socket <subcommand> ...     # Weapon hand-socket editor (data/weapon_sockets.json)
   python tools/designer_tool.py validate [--json]           # Full cross-reference validation
 """
 from __future__ import annotations
@@ -519,6 +520,49 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--status", default="approved", choices=["approved", "discarded", "all"])
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    # --- 10. WEAPON HAND-SOCKET EDITOR (data/weapon_sockets.json) ---
+    p_sock = sub.add_parser("socket", help="Inspect and edit per-sheet 8-dir x 4-frame weapon hand sockets")
+    sock_sub = p_sock.add_subparsers(dest="subcmd", required=True)
+
+    p = sock_sub.add_parser("list", help="List all registered animation sheets in data/weapon_sockets.json")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = sock_sub.add_parser("get", help="Get weapon sockets for a sheet (or specific dir/frame)")
+    p.add_argument("--art-id", type=int, required=True, dest="art_id")
+    p.add_argument("--dir", type=int, default=None, dest="direction")
+    p.add_argument("--frame", type=int, default=None)
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = sock_sub.add_parser("set", help="Set hand socket (x, y, angle, behind) for a sheet dir/frame")
+    p.add_argument("--art-id", type=int, required=True, dest="art_id")
+    p.add_argument("--dir", type=int, required=True, dest="direction")
+    p.add_argument("--frame", type=int, required=True)
+    p.add_argument("--x", type=float, required=True)
+    p.add_argument("--y", type=float, required=True)
+    p.add_argument("--angle", type=float, default=None)
+    p.add_argument("--behind", default=None, choices=["true", "false"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = sock_sub.add_parser("mirror", help="Auto-mirror symmetric East<->West directions (SE<->SW, E<->W, NE<->NW)")
+    p.add_argument("--art-id", type=int, required=True, dest="art_id")
+    p.add_argument("--from-left", action="store_true", dest="from_left", help="Mirror West->East instead of East->West")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = sock_sub.add_parser("copy", help="Copy all 8x4 sockets from one sheet Art ID to another (e.g. 103 -> 105)")
+    p.add_argument("--src", type=int, required=True, dest="src_art_id")
+    p.add_argument("--dst", type=int, required=True, dest="dst_art_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = sock_sub.add_parser("add-sheet", help="Register a new animation Art ID sheet into data/weapon_sockets.json")
+    p.add_argument("--art-id", type=int, required=True, dest="art_id")
+    p.add_argument("--name", default="")
+    p.add_argument("--frame-width", type=int, default=96, dest="frame_width")
+    p.add_argument("--frame-height", type=int, default=96, dest="frame_height")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = sock_sub.add_parser("validate", help="Validate data/weapon_sockets.json")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -982,6 +1026,44 @@ def main(argv=None) -> int:
             elif sc == "clean":
                 res = core.clean_art_stage_sessions(args.status)
                 _emit(res, as_json)
+            return 0
+
+        # ---------- WEAPON HAND-SOCKET EDITOR ----------
+        if args.command == "socket":
+            sc = args.subcmd
+            if sc == "list":
+                data = core.list_weapon_socket_sheets()
+                _emit(data, as_json, lambda rows: [
+                    print(f"Art {r['art_id']:4d} | {r['frame_width']}x{r['frame_height']} ({r['directions']}x{r['frames']}) | {r['name']} -> {r['path']}")
+                    for r in rows
+                ])
+            elif sc == "get":
+                sh = core.get_weapon_socket_sheet(args.art_id)
+                if args.direction is not None:
+                    arr = sh.get("sockets", {}).get(str(args.direction), [])
+                    if args.frame is not None:
+                        _emit(arr[args.frame], True)
+                    else:
+                        _emit(arr, True)
+                else:
+                    _emit(sh, True)
+            elif sc == "set":
+                bh = None if args.behind is None else (args.behind == "true")
+                res = core.set_weapon_socket(args.art_id, args.direction, args.frame, args.x, args.y, args.angle, bh)
+                _emit(res, as_json)
+            elif sc == "mirror":
+                res = core.mirror_weapon_sockets(args.art_id, from_right=not args.from_left)
+                _emit(res, as_json)
+            elif sc == "copy":
+                res = core.copy_weapon_socket_sheet(args.src_art_id, args.dst_art_id)
+                _emit(res, as_json)
+            elif sc == "add-sheet":
+                res = core.register_weapon_socket_sheet(args.art_id, args.name, args.frame_width, args.frame_height)
+                _emit(res, as_json)
+            elif sc == "validate":
+                res = core.validate_weapon_sockets()
+                _emit(res, as_json)
+                return 0 if res["ok"] else 1
             return 0
 
     except Exception as e:

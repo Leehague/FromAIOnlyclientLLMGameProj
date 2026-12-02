@@ -1044,14 +1044,22 @@ int GameManager::RunSmokeTestVerification() {
         }
         const auto& pSpec = m_dataManager->GetPlayerSpec();
         const Texture2D& pIdleTex = m_resourceManager->GetTexture(pSpec.anim.idleArtId);
+        const Texture2D& pAtkKiTex = m_resourceManager->GetTexture(pSpec.anim.attackKiArtId);
+        const Texture2D& pAtkDrawTex = m_resourceManager->GetTexture(pSpec.anim.attackDrawArtId);
         const NpcSpec* elderSpec = m_dataManager->GetNpcSpec("npc_elder");
         const Texture2D& elderTex = elderSpec ? m_resourceManager->GetTexture(elderSpec->artId) : Texture2D{};
+        WeaponSocketFrame wsCheck;
         if (pSpec.anim.frameWidth != 96 || pSpec.anim.frameHeight != 96 ||
             pSpec.anim.renderWidth != 48.0f || pSpec.anim.renderHeight != 48.0f ||
             pIdleTex.width != 384 || pIdleTex.height != 768 ||
+            pAtkKiTex.width != 384 || pAtkKiTex.height != 768 ||
+            pAtkDrawTex.width != 384 || pAtkDrawTex.height != 768 ||
+            !m_dataManager->GetWeaponSocket(103, Direction8::Down, 1, wsCheck) ||
+            !m_dataManager->GetWeaponSocket(105, Direction8::Right, 2, wsCheck) ||
+            !m_dataManager->GetWeaponSocket(106, Direction8::Up, 1, wsCheck) ||
             !elderSpec || elderSpec->frameSize != 80 || elderSpec->renderSize != 40.0f ||
             elderTex.width != 320 || elderTex.height != 80) {
-            std::cerr << "[SmokeTest] FAIL: HD-2D frame_size vs render_size decoupling or texture dimensions mismatch\n";
+            std::cerr << "[SmokeTest] FAIL: HD-2D frame_size/render_size, 3-style attack sheets, or weapon_sockets.json mismatch\n";
             return 80;
         }
 

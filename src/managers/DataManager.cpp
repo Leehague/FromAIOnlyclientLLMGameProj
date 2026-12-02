@@ -60,7 +60,8 @@ bool DataManager::Init() {
            LoadNpcs() &&
            LoadQuests() &&
            LoadMaps() &&
-           LoadSkills();
+           LoadSkills() &&
+           LoadWeaponSockets();
 }
 
 void DataManager::Shutdown() {
@@ -68,6 +69,7 @@ void DataManager::Shutdown() {
     m_fontCandidates.clear();
     m_fontExtraGlyphs.clear();
     m_uiLayout = UILayoutSpec{};
+    m_weaponSocketSheets.clear();
     m_tileMap.clear();
     m_items.clear();
     m_itemMap.clear();
@@ -299,6 +301,8 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.idleArtId = a.value("idle_art_id", 101);
         m_playerSpec.anim.walkArtId = a.value("walk_art_id", 102);
         m_playerSpec.anim.attackArtId = a.value("attack_art_id", 103);
+        m_playerSpec.anim.attackKiArtId = a.value("attack_ki_art_id", 105);
+        m_playerSpec.anim.attackDrawArtId = a.value("attack_draw_art_id", 106);
         m_playerSpec.anim.rollArtId = a.value("roll_art_id", 104);
         m_playerSpec.anim.frameWidth = a.value("frame_width", 48);
         m_playerSpec.anim.frameHeight = a.value("frame_height", 48);
@@ -785,4 +789,65 @@ const MapSpec* DataManager::GetMapSpec(const std::string& id) const {
 const SkillSpec* DataManager::GetSkillSpec(const std::string& id) const {
     auto it = m_skillMap.find(id);
     return it != m_skillMap.end() ? &m_skills[it->second] : nullptr;
+}
+
+bool DataManager::LoadWeaponSockets() {
+    m_weaponSocketSheets.clear();
+    std::string text;
+    if (!ReadFileText("data/weapon_sockets.json", text)) {
+        // Optional backward-compatible fallback: engine falls back to procedural socket table
+        return true;
+    }
+    try {
+        json root = json::parse(text);
+        if (!root.contains("sheets") || !root.at("sheets").is_object()) {
+            return true;
+        }
+        for (auto it = root.at("sheets").begin(); it != root.at("sheets").end(); ++it) {
+            const auto& obj = it.value();
+            WeaponSocketSheet sheet;
+            sheet.artId = obj.value("art_id", std::stoi(it.key()));
+            sheet.name = obj.value("name", it.key());
+            sheet.frameWidth = std::max(1, obj.value("frame_width", 96));
+            sheet.frameHeight = std::max(1, obj.value("frame_height", 96));
+            sheet.frames = std::clamp(obj.value("frames", 4), 1, 4);
+            sheet.directions = std::clamp(obj.value("directions", 8), 1, 8);
+            if (obj.contains("sockets") && obj.at("sockets").is_object()) {
+                const auto& socks = obj.at("sockets");
+                for (int d = 0; d < 8; ++d) {
+                    std::string dk = std::to_string(d);
+                    if (!socks.contains(dk) || !socks.at(dk).is_array()) continue;
+                    const auto& arr = socks.at(dk);
+                    for (int f = 0; f < 4 && f < static_cast<int>(arr.size()); ++f) {
+                        const auto& item = arr[f];
+                        WeaponSocketFrame wf;
+                        wf.x = item.value("x", static_cast<float>(sheet.frameWidth) * 0.5f);
+                        wf.y = item.value("y", static_cast<float>(sheet.frameHeight) * 0.65f);
+                        wf.angleDeg = item.value("angle", 0.0f);
+                        wf.drawBehind = item.value("behind", false);
+                        sheet.sockets[d][f] = wf;
+                        sheet.hasFrame[d][f] = true;
+                    }
+                }
+            }
+            m_weaponSocketSheets[sheet.artId] = std::move(sheet);
+        }
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "[DataManager] Error parsing weapon_sockets.json: " << e.what() << "\n";
+        return false;
+    }
+}
+
+bool DataManager::GetWeaponSocket(int artId, Direction8 dir, int frame, WeaponSocketFrame& outSocket, int* outFrameW, int* outFrameH) const {
+    auto it = m_weaponSocketSheets.find(artId);
+    if (it == m_weaponSocketSheets.end()) return false;
+    const auto& sheet = it->second;
+    int d = std::clamp(static_cast<int>(dir), 0, 7);
+    int f = std::clamp(frame, 0, 3);
+    if (!sheet.hasFrame[d][f]) return false;
+    outSocket = sheet.sockets[d][f];
+    if (outFrameW) *outFrameW = sheet.frameWidth;
+    if (outFrameH) *outFrameH = sheet.frameHeight;
+    return true;
 }

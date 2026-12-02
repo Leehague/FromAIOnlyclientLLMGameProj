@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
 from designer_core import (
     ART_CATEGORIES,
@@ -69,6 +70,7 @@ class DesignerApp(tk.Tk):
         self.tab_lobby = LobbyEditorTab(self.notebook, self)
         self.tab_hud = HudEditorTab(self.notebook, self)
         self.tab_skill = SkillPipelineTab(self.notebook, self)
+        self.tab_socket = WeaponSocketTab(self.notebook, self)
 
         self.notebook.add(self.tab_map, text="  1. 맵 제작/수정  ")
         self.notebook.add(self.tab_art, text="  2. 아트 업로드  ")
@@ -77,6 +79,7 @@ class DesignerApp(tk.Tk):
         self.notebook.add(self.tab_lobby, text="  5. 로비 화면 편집  ")
         self.notebook.add(self.tab_hud, text="  6. 인플레이 UI 편집  ")
         self.notebook.add(self.tab_skill, text="  7. 스킬 파이프라인  ")
+        self.notebook.add(self.tab_socket, text="  8. 무기 손 소켓  ")
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
@@ -151,6 +154,8 @@ class DesignerApp(tk.Tk):
             self.tab_hud.reload_layout()
         elif idx == 6:
             self.tab_skill.reload_all()
+        elif idx == 7:
+            self.tab_socket.reload_all()
 
 
 # ======================================================================
@@ -2438,6 +2443,526 @@ class SkillPipelineTab(ttk.Frame):
             messagebox.showinfo("스킬 검증 통과", "data/skills.json의 모든 스킬·효과 타입·Art ID·코스트·슬롯 설정이 정상입니다!")
         else:
             messagebox.showwarning("스킬 검증 오류", "\n".join(res["issues"]))
+
+
+# ======================================================================
+# TAB 8: WEAPON HAND-SOCKET EDITOR (무기 손 소켓 편집기)
+# ======================================================================
+class WeaponSocketTab(ttk.Frame):
+    DIR_LABELS = [
+        "0: 남 (S ↓)",
+        "1: 서남 (SW ↙)",
+        "2: 서 (W ←)",
+        "3: 서북 (NW ↖)",
+        "4: 북 (N ↑)",
+        "5: 동북 (NE ↗)",
+        "6: 동 (E →)",
+        "7: 동남 (SE ↘)",
+    ]
+
+    def __init__(self, parent, app: DesignerApp):
+        super().__init__(parent)
+        self.app = app
+        self.core = app.core
+
+        self.sheets_meta: List[Dict[str, Any]] = []
+        self.current_art_id: Optional[int] = None
+        self.sheet_data: Optional[Dict[str, Any]] = None
+        self.sheet_img: Optional[Image.Image] = None
+
+        self.weapons_meta: List[Dict[str, Any]] = []
+        self.weapon_img: Optional[Image.Image] = None
+        self.weapon_scale: float = 0.95
+
+        self.cur_dir = tk.IntVar(value=0)
+        self.cur_frame = tk.IntVar(value=0)
+        self.zoom_var = tk.IntVar(value=4)
+        self.show_weapon_var = tk.BooleanVar(value=True)
+        self.show_crosshair_var = tk.BooleanVar(value=True)
+        self.behind_var = tk.BooleanVar(value=False)
+
+        self.x_var = tk.DoubleVar(value=48.0)
+        self.y_var = tk.DoubleVar(value=62.4)
+        self.angle_var = tk.DoubleVar(value=0.0)
+
+        self.playing = False
+        self._play_after_id: Optional[str] = None
+        self._canvas_photo: Optional[ImageTk.PhotoImage] = None
+        self._syncing_vars = False
+        self._dirty = False
+
+        self._build_ui()
+        self.reload_all()
+
+    def _build_ui(self) -> None:
+        # Top toolbar
+        top = ttk.Frame(self)
+        top.pack(fill="x", padx=8, pady=(8, 4))
+
+        ttk.Label(top, text="애니메이션 시트:", style="Header.TLabel").pack(side="left", padx=(0, 6))
+        self.sheet_combo = ttk.Combobox(top, state="readonly", width=34)
+        self.sheet_combo.pack(side="left", padx=(0, 6))
+        self.sheet_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_select_sheet())
+
+        ttk.Button(top, text="+ 시트 등록", command=self._add_sheet_dialog).pack(side="left", padx=2)
+        ttk.Button(top, text="다른 시트로 복사", command=self._copy_sheet_dialog).pack(side="left", padx=2)
+
+        ttk.Label(top, text="미리보기 무기:", style="Muted.TLabel").pack(side="left", padx=(14, 4))
+        self.weapon_combo = ttk.Combobox(top, state="readonly", width=22)
+        self.weapon_combo.pack(side="left", padx=(0, 6))
+        self.weapon_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_select_weapon())
+
+        ttk.Button(top, text="저장 (weapon_sockets.json)", style="Accent.TButton", command=self.save_current_sheet).pack(side="right", padx=4)
+
+        # Main 3-column body
+        body = ttk.Frame(self)
+        body.pack(fill="both", expand=True, padx=8, pady=4)
+
+        # Left column: Direction & Frame selector + Playback
+        left = ttk.Frame(body, width=220)
+        left.pack(side="left", fill="y", padx=(0, 10))
+        left.pack_propagate(False)
+
+        ttk.Label(left, text="1. 방향 선택 (Direction8)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        for d_idx, lbl in enumerate(self.DIR_LABELS):
+            rb = ttk.Radiobutton(
+                left, text=lbl, value=d_idx, variable=self.cur_dir,
+                command=self._on_dir_or_frame_changed
+            )
+            rb.pack(anchor="w", pady=1)
+
+        ttk.Separator(left, orient="horizontal").pack(fill="x", pady=8)
+        ttk.Label(left, text="2. 프레임 선택 (0 ~ 3)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        f_row = ttk.Frame(left)
+        f_row.pack(fill="x", pady=2)
+        for fi in range(4):
+            ttk.Radiobutton(
+                f_row, text=f"F{fi}", value=fi, variable=self.cur_frame,
+                command=self._on_dir_or_frame_changed
+            ).pack(side="left", padx=4)
+
+        self.play_btn = ttk.Button(left, text="▶ 애니메이션 재생", command=self._toggle_play)
+        self.play_btn.pack(fill="x", pady=(8, 4))
+
+        ttk.Separator(left, orient="horizontal").pack(fill="x", pady=8)
+        ttk.Label(left, text="빠른 작업 도구", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        ttk.Button(left, text="이전 프레임 값 복사", command=self._copy_prev_frame).pack(fill="x", pady=2)
+        ttk.Button(left, text="대칭 미러링 (동→서)", command=lambda: self._mirror_sheet(True)).pack(fill="x", pady=2)
+        ttk.Button(left, text="대칭 미러링 (서→동)", command=lambda: self._mirror_sheet(False)).pack(fill="x", pady=2)
+
+        guide = (
+            "조작 안내:\n"
+            "• 좌클릭/드래그: 손(자루) 위치 지정\n"
+            "• 우클릭 드래그: 칼끝 방향 회전\n"
+            "• 마우스 휠: 각도 ±5° 미세 조정\n"
+            "• 동쪽(SE/E/NE)만 맞춘 뒤\n"
+            "  [대칭 미러링]을 누르면 서쪽 자동 완성!"
+        )
+        ttk.Label(left, text=guide, style="Muted.TLabel", justify="left", wraplength=205).pack(anchor="w", pady=(12, 0))
+
+        # Center column: Interactive Zoomed Canvas
+        center = ttk.Frame(body)
+        center.pack(side="left", fill="both", expand=True, padx=4)
+
+        c_hdr = ttk.Frame(center)
+        c_hdr.pack(fill="x", pady=(0, 4))
+        self.canvas_info_lbl = ttk.Label(c_hdr, text="좌클릭: 손 위치 | 우클릭 드래그: 무기 각도", style="Header.TLabel")
+        self.canvas_info_lbl.pack(side="left")
+
+        ttk.Checkbutton(c_hdr, text="십자선", variable=self.show_crosshair_var, command=self._render_canvas).pack(side="right", padx=4)
+        ttk.Checkbutton(c_hdr, text="무기 표시", variable=self.show_weapon_var, command=self._render_canvas).pack(side="right", padx=4)
+
+        self.canvas = tk.Canvas(center, bg="#141722", highlightthickness=1, highlightbackground="#444b66", width=460, height=460)
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Button-1>", self._on_canvas_left)
+        self.canvas.bind("<B1-Motion>", self._on_canvas_left)
+        self.canvas.bind("<Button-3>", self._on_canvas_right)
+        self.canvas.bind("<B3-Motion>", self._on_canvas_right)
+        self.canvas.bind("<MouseWheel>", self._on_canvas_wheel)
+        self.canvas.bind("<Configure>", lambda _e: self._render_canvas())
+
+        # Right column: Fine-tune numeric Inspector
+        right = ttk.Frame(body, width=260)
+        right.pack(side="right", fill="y", padx=(10, 0))
+        right.pack_propagate(False)
+
+        ttk.Label(right, text="소켓 정밀 속성 (원본 픽셀)", style="Header.TLabel").pack(anchor="w", pady=(0, 6))
+
+        def _num_row(label: str, var: tk.DoubleVar, lo: float, hi: float, inc: float):
+            row = ttk.Frame(right)
+            row.pack(fill="x", pady=4)
+            ttk.Label(row, text=label, width=10).pack(side="left")
+            sp = tk.Spinbox(
+                row, from_=lo, to=hi, increment=inc, textvariable=var, width=10,
+                bg=BG_INPUT, fg=FG_TEXT, insertbackground=FG_TEXT, buttonbackground="#343a52",
+                command=self._on_inspector_changed
+            )
+            sp.pack(side="left", padx=4)
+            sp.bind("<Return>", lambda _e: self._on_inspector_changed())
+            sp.bind("<FocusOut>", lambda _e: self._on_inspector_changed())
+
+        _num_row("손 X (px):", self.x_var, 0.0, 256.0, 0.5)
+        _num_row("손 Y (px):", self.y_var, 0.0, 256.0, 0.5)
+        _num_row("각도 (°):", self.angle_var, -180.0, 180.0, 1.0)
+
+        # Angle slider
+        ttk.Label(right, text="각도 슬라이더 (-180° ~ +180°)", style="Muted.TLabel").pack(anchor="w", pady=(6, 0))
+        self.angle_scale = ttk.Scale(right, from_=-180.0, to=180.0, variable=self.angle_var, command=self._on_angle_slider)
+        self.angle_scale.pack(fill="x", pady=(2, 8))
+
+        ttk.Checkbutton(
+            right, text="몸 뒤로 그리기 (drawBehind / 북쪽 등)",
+            variable=self.behind_var, command=self._on_inspector_changed
+        ).pack(anchor="w", pady=4)
+
+        ttk.Separator(right, orient="horizontal").pack(fill="x", pady=10)
+        ttk.Label(right, text="현재 방향 4프레임 요약", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        self.summary_txt = tk.Text(
+            right, height=10, bg=BG_INPUT, fg=FG_TEXT, relief="flat",
+            font=("Consolas", 9), state="disabled"
+        )
+        self.summary_txt.pack(fill="both", expand=True)
+
+    def reload_all(self) -> None:
+        self.sheets_meta = self.core.list_weapon_socket_sheets()
+        vals = [f"[{s['art_id']}] {s['name']} ({s['frame_width']}x{s['frame_height']})" for s in self.sheets_meta]
+        self.sheet_combo["values"] = vals
+
+        # Load weapon items for live preview
+        items = self.core._read_json("data/items.json").get("items", [])
+        art_map = {e["art_id"]: e["path"] for e in self.core.list_art_mappings()}
+        self.weapons_meta = []
+        for it in items:
+            if it.get("type") == "weapon":
+                vis = it.get("visual") or {}
+                wid = int(vis.get("weapon_art_id") or it.get("art_id") or 0)
+                wsc = float(vis.get("weapon_scale", 0.95))
+                if wid in art_map:
+                    self.weapons_meta.append({
+                        "id": it["id"],
+                        "name": it.get("name", it["id"]),
+                        "art_id": wid,
+                        "scale": wsc,
+                        "path": art_map[wid],
+                    })
+        self.weapon_combo["values"] = [f"[{w['art_id']}] {w['name']}" for w in self.weapons_meta]
+        if self.weapons_meta and self.weapon_combo.current() < 0:
+            # Prefer 환도 (504) if available
+            pref = next((i for i, w in enumerate(self.weapons_meta) if w["art_id"] == 504), 0)
+            self.weapon_combo.current(pref)
+            self._on_select_weapon()
+
+        if self.sheets_meta:
+            sel = 0
+            if self.current_art_id is not None:
+                for i, s in enumerate(self.sheets_meta):
+                    if s["art_id"] == self.current_art_id:
+                        sel = i
+                        break
+            else:
+                # Default to 103 (Attack - Pure Slash) if present
+                sel = next((i for i, s in enumerate(self.sheets_meta) if s["art_id"] == 103), 0)
+            self.sheet_combo.current(sel)
+            self._on_select_sheet()
+
+    def _on_select_weapon(self) -> None:
+        idx = self.weapon_combo.current()
+        if idx < 0 or idx >= len(self.weapons_meta):
+            self.weapon_img = None
+            return
+        w = self.weapons_meta[idx]
+        p = self.core.root / w["path"]
+        self.weapon_scale = w["scale"]
+        if p.exists():
+            with Image.open(p) as im:
+                self.weapon_img = im.convert("RGBA")
+        else:
+            self.weapon_img = None
+        self._render_canvas()
+
+    def _on_select_sheet(self) -> None:
+        idx = self.sheet_combo.current()
+        if idx < 0 or idx >= len(self.sheets_meta):
+            return
+        aid = self.sheets_meta[idx]["art_id"]
+        self.current_art_id = aid
+        self.sheet_data = self.core.get_weapon_socket_sheet(aid)
+        self._dirty = False
+        p = self.core.root / self.sheet_data.get("path", "")
+        if p.exists():
+            with Image.open(p) as im:
+                self.sheet_img = im.convert("RGBA")
+        else:
+            self.sheet_img = None
+        self._load_current_frame_to_vars()
+        self._render_canvas()
+
+    def _cur_socket_dict(self) -> Optional[Dict[str, Any]]:
+        if not self.sheet_data:
+            return None
+        d = str(self.cur_dir.get())
+        f = self.cur_frame.get()
+        socks = self.sheet_data.setdefault("sockets", {})
+        arr = socks.setdefault(d, [{"x": 48.0, "y": 62.4, "angle": 0.0, "behind": False} for _ in range(4)])
+        while len(arr) <= f:
+            arr.append({"x": 48.0, "y": 62.4, "angle": 0.0, "behind": False})
+        return arr[f]
+
+    def _load_current_frame_to_vars(self) -> None:
+        sock = self._cur_socket_dict()
+        if not sock:
+            return
+        self._syncing_vars = True
+        try:
+            self.x_var.set(round(float(sock.get("x", 48.0)), 1))
+            self.y_var.set(round(float(sock.get("y", 62.4)), 1))
+            self.angle_var.set(round(float(sock.get("angle", 0.0)), 1))
+            self.behind_var.set(bool(sock.get("behind", False)))
+        finally:
+            self._syncing_vars = False
+        self._refresh_summary()
+
+    def _on_dir_or_frame_changed(self) -> None:
+        self._load_current_frame_to_vars()
+        self._render_canvas()
+
+    def _on_angle_slider(self, _val=None) -> None:
+        if self._syncing_vars:
+            return
+        self.angle_var.set(round(float(self.angle_var.get()), 1))
+        self._on_inspector_changed()
+
+    def _on_inspector_changed(self) -> None:
+        if self._syncing_vars:
+            return
+        sock = self._cur_socket_dict()
+        if not sock:
+            return
+        try:
+            sock["x"] = round(float(self.x_var.get()), 1)
+            sock["y"] = round(float(self.y_var.get()), 1)
+            sock["angle"] = self.core._normalize_angle_deg(float(self.angle_var.get()))
+            sock["behind"] = bool(self.behind_var.get())
+            self._dirty = True
+            self._refresh_summary()
+            self._render_canvas()
+        except Exception:
+            pass
+
+    def _canvas_transform(self) -> Tuple[int, int, int, int, int]:
+        fw = int(self.sheet_data.get("frame_width", 96)) if self.sheet_data else 96
+        fh = int(self.sheet_data.get("frame_height", 96)) if self.sheet_data else 96
+        cw = max(384, self.canvas.winfo_width())
+        ch = max(384, self.canvas.winfo_height())
+        scale = max(2, min(6, min((cw - 24) // max(1, fw), (ch - 24) // max(1, fh))))
+        dw, dh = fw * scale, fh * scale
+        ox = (cw - dw) // 2
+        oy = (ch - dh) // 2
+        return ox, oy, scale, fw, fh
+
+    def _on_canvas_left(self, event) -> None:
+        if not self.sheet_data:
+            return
+        ox, oy, scale, fw, fh = self._canvas_transform()
+        sx = max(0.0, min(float(fw), (event.x - ox) / float(scale)))
+        sy = max(0.0, min(float(fh), (event.y - oy) / float(scale)))
+        self._syncing_vars = True
+        self.x_var.set(round(sx, 1))
+        self.y_var.set(round(sy, 1))
+        self._syncing_vars = False
+        self._on_inspector_changed()
+
+    def _on_canvas_right(self, event) -> None:
+        if not self.sheet_data:
+            return
+        ox, oy, scale, fw, fh = self._canvas_transform()
+        cx = (event.x - ox) / float(scale)
+        cy = (event.y - oy) / float(scale)
+        dx = cx - float(self.x_var.get())
+        dy = cy - float(self.y_var.get())
+        if math.hypot(dx, dy) < 1.5:
+            return
+        ang = self.core._normalize_angle_deg(math.degrees(math.atan2(dy, dx)))
+        self._syncing_vars = True
+        self.angle_var.set(ang)
+        self._syncing_vars = False
+        self._on_inspector_changed()
+
+    def _on_canvas_wheel(self, event) -> None:
+        if not self.sheet_data:
+            return
+        delta = 5.0 if event.delta > 0 else -5.0
+        ang = self.core._normalize_angle_deg(float(self.angle_var.get()) + delta)
+        self._syncing_vars = True
+        self.angle_var.set(ang)
+        self._syncing_vars = False
+        self._on_inspector_changed()
+
+    def _render_canvas(self) -> None:
+        self.canvas.delete("all")
+        if not self.sheet_data:
+            return
+        ox, oy, scale, fw, fh = self._canvas_transform()
+        dw, dh = fw * scale, fh * scale
+
+        # Checkerboard background
+        comp = Image.new("RGBA", (dw, dh), (30, 34, 44, 255))
+        draw = ImageDraw.Draw(comp)
+        tile = max(8, scale * 4)
+        for y in range(0, dh, tile):
+            for x in range(0, dw, tile):
+                col = (196, 202, 210, 255) if ((x // tile + y // tile) % 2 == 0) else (158, 165, 175, 255)
+                draw.rectangle([x, y, x + tile - 1, y + tile - 1], fill=col)
+
+        d_idx = self.cur_dir.get()
+        f_idx = self.cur_frame.get()
+        sock = self._cur_socket_dict() or {"x": fw * 0.5, "y": fh * 0.65, "angle": 0.0, "behind": False}
+        hx = float(sock["x"]) * scale
+        hy = float(sock["y"]) * scale
+        ang = float(sock["angle"])
+        behind = bool(sock["behind"])
+
+        def _paste_weapon(target: Image.Image) -> None:
+            if not self.show_weapon_var.get() or self.weapon_img is None:
+                return
+            # In C++ RenderPlayer(): renderWidth = 48 while frameWidth = 96 -> weapon dst is 2x in 96x96 cell space!
+            w_mult = (fw / 48.0) * self.weapon_scale * scale
+            sw = max(4, int(round(self.weapon_img.width * w_mult)))
+            sh = max(4, int(round(self.weapon_img.height * w_mult)))
+            w_scaled = self.weapon_img.resize((sw, sh), Image.Resampling.NEAREST)
+            piv_x, piv_y = sw * 0.24, sh * 0.76
+            pad_sz = max(sw, sh) * 2 + 16
+            mid = pad_sz // 2
+            tmp = Image.new("RGBA", (pad_sz, pad_sz), (0, 0, 0, 0))
+            tmp.alpha_composite(w_scaled, (int(round(mid - piv_x)), int(round(mid - piv_y))))
+            rot_cw = ang + 45.0
+            rot_img = tmp.rotate(-rot_cw, resample=Image.Resampling.NEAREST, expand=False)
+            target.alpha_composite(rot_img, (int(round(hx - mid)), int(round(hy - mid))))
+
+        if behind:
+            _paste_weapon(comp)
+
+        if self.sheet_img is not None:
+            x0, y0 = f_idx * fw, d_idx * fh
+            if x0 + fw <= self.sheet_img.width and y0 + fh <= self.sheet_img.height:
+                cell_crop = self.sheet_img.crop((x0, y0, x0 + fw, y0 + fh))
+                cell_scaled = cell_crop.resize((dw, dh), Image.Resampling.NEAREST)
+                comp.alpha_composite(cell_scaled, (0, 0))
+
+        if not behind:
+            _paste_weapon(comp)
+
+        if self.show_crosshair_var.get():
+            cd = ImageDraw.Draw(comp)
+            r = max(5, scale + 2)
+            cd.line([(hx - r * 2, hy), (hx + r * 2, hy)], fill=(255, 65, 65, 235), width=2)
+            cd.line([(hx, hy - r * 2), (hx, hy + r * 2)], fill=(255, 65, 65, 235), width=2)
+            cd.ellipse([hx - 4, hy - 4, hx + 4, hy + 4], outline=(255, 235, 90, 255), width=2)
+            # Direction arrow along weapon angle
+            rad = math.radians(ang)
+            ax = hx + math.cos(rad) * (scale * 9)
+            ay = hy + math.sin(rad) * (scale * 9)
+            cd.line([(hx, hy), (ax, ay)], fill=(255, 225, 70, 220), width=2)
+
+        self._canvas_photo = ImageTk.PhotoImage(comp)
+        self.canvas.create_image(ox, oy, anchor="nw", image=self._canvas_photo)
+        dirty_tag = " [미저장]" if self._dirty else ""
+        self.canvas_info_lbl.config(
+            text=f"Art {self.current_art_id} | {self.DIR_LABELS[d_idx]} | F{f_idx} | X={sock['x']}, Y={sock['y']}, 각도={sock['angle']}°{dirty_tag}"
+        )
+
+    def _refresh_summary(self) -> None:
+        if not self.sheet_data:
+            return
+        d = str(self.cur_dir.get())
+        arr = self.sheet_data.get("sockets", {}).get(d, [])
+        lines = [f"방향 {self.DIR_LABELS[self.cur_dir.get()]}:"]
+        for fi, item in enumerate(arr):
+            mark = "▶" if fi == self.cur_frame.get() else " "
+            bh = "뒤" if item.get("behind") else "앞"
+            lines.append(f"{mark} F{fi}: ({item.get('x', 0):5.1f}, {item.get('y', 0):5.1f}) {item.get('angle', 0):6.1f}° [{bh}]")
+        self.summary_txt.config(state="normal")
+        self.summary_txt.delete("1.0", "end")
+        self.summary_txt.insert("1.0", "\n".join(lines))
+        self.summary_txt.config(state="disabled")
+
+    def _toggle_play(self) -> None:
+        self.playing = not self.playing
+        self.play_btn.config(text="⏸ 정지" if self.playing else "▶ 애니메이션 재생")
+        if self.playing:
+            self._tick_play()
+        elif self._play_after_id:
+            self.after_cancel(self._play_after_id)
+            self._play_after_id = None
+
+    def _tick_play(self) -> None:
+        if not self.playing:
+            return
+        self.cur_frame.set((self.cur_frame.get() + 1) % 4)
+        self._on_dir_or_frame_changed()
+        self._play_after_id = self.after(140, self._tick_play)
+
+    def _copy_prev_frame(self) -> None:
+        if not self.sheet_data:
+            return
+        f = self.cur_frame.get()
+        prev_f = (f - 1) % 4
+        d = str(self.cur_dir.get())
+        arr = self.sheet_data.get("sockets", {}).get(d, [])
+        if len(arr) > max(f, prev_f):
+            arr[f] = copy.deepcopy(arr[prev_f])
+            self._dirty = True
+            self._load_current_frame_to_vars()
+            self._render_canvas()
+            self.app.set_status(f"F{prev_f} 소켓을 F{f}로 복사했습니다.")
+
+    def _mirror_sheet(self, from_right: bool) -> None:
+        if self.current_art_id is None or not self.sheet_data:
+            return
+        self.save_current_sheet(silent=True)
+        res = self.core.mirror_weapon_sockets(self.current_art_id, from_right=from_right)
+        self._on_select_sheet()
+        self.app.set_status(f"Art {self.current_art_id} 대칭 미러링 완료: {', '.join(res['mirrored'])}")
+
+    def _add_sheet_dialog(self) -> None:
+        raw_id = simpledialog.askinteger("새 시트 등록", "등록할 캐릭터 애니메이션 Art ID를 입력하세요 (예: 107):", parent=self)
+        if raw_id is None:
+            return
+        name = simpledialog.askstring("시트 이름", "표시 이름 (예: 도술 영창):", initialvalue=f"Art {raw_id}", parent=self) or f"Art {raw_id}"
+        try:
+            self.core.register_weapon_socket_sheet(raw_id, name=name)
+            self.current_art_id = raw_id
+            self.reload_all()
+            self.app.set_status(f"Art {raw_id} 소켓 시트를 등록했습니다.")
+        except Exception as ex:
+            messagebox.showerror("시트 등록 오류", str(ex))
+
+    def _copy_sheet_dialog(self) -> None:
+        if self.current_art_id is None:
+            return
+        dst_id = simpledialog.askinteger(
+            "다른 시트로 전체 복사",
+            f"현재 시트(Art {self.current_art_id})의 8방향×4프레임 소켓 전체를 복사할 대상 Art ID (예: 105):",
+            parent=self,
+        )
+        if dst_id is None:
+            return
+        try:
+            self.save_current_sheet(silent=True)
+            self.core.copy_weapon_socket_sheet(self.current_art_id, dst_id)
+            self.app.set_status(f"Art {self.current_art_id} → Art {dst_id} 소켓 전체 복사 완료!")
+            messagebox.showinfo("복사 완료", f"Art {self.current_art_id}의 모든 소켓을 Art {dst_id}로 복사했습니다.")
+        except Exception as ex:
+            messagebox.showerror("복사 오류", str(ex))
+
+    def save_current_sheet(self, silent: bool = False) -> None:
+        if self.current_art_id is None or not self.sheet_data:
+            return
+        self.core.save_weapon_socket_sheet(self.current_art_id, self.sheet_data)
+        self._dirty = False
+        self._render_canvas()
+        if not silent:
+            self.app.set_status(f"Art {self.current_art_id} 무기 손 소켓 저장 완료 (data/weapon_sockets.json)")
 
 
 def launch_gui(core: Optional[DesignerCore] = None) -> int:

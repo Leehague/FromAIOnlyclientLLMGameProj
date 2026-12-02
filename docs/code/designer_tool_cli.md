@@ -285,3 +285,31 @@ python tools/designer_tool.py art-stage add --session tiger_hd2d --label v2_A --
 # 4. 최종 승인 후보 정식 assets/ 반영 (세션 폴더는 approved 상태로 유지)
 python tools/designer_tool.py art-stage approve --session tiger_hd2d --candidate v2_A --overwrite --json
 ```
+
+---
+
+## 10. 무기 손 소켓 편집기 (`socket` · GUI 탭 8)
+
+저장 파일: `data/weapon_sockets.json`  
+캐릭터 애니메이션 시트별(`101 대기`, `102 걷기`, `103 공격-순수동작`, `105 공격-검기포함`, `106 공격-발도검기` 등)로 **8방향 × 4프레임의 무기 자루 픽셀 좌표(`x`, `y`), 회전 각도(`angle`), Z-Order(`behind`)**를 사람이 시각적으로 직접 지정합니다.  
+엔진(`EntityManager::RenderPlayer`)은 원본 시트 픽셀 좌표를 월드 표시 크기(`render_width/height`)로 자동 환산해 무기를 부착합니다.
+
+### 구현된 기능 목록 (UI 탭 8 + CLI)
+| 기능 | UI 동작 (탭 8 `무기 손 소켓`) | CLI 명령어 |
+| :--- | :--- | :--- |
+| 등록된 소켓 시트 목록 조회 | 상단 `애니메이션 시트` 콤보박스 | `socket list [--json]` |
+| 시트/방향/프레임 소켓 조회 | 방향(0~7)·프레임(F0~F3) 라디오 선택 + 4배 확대 체커보드 캔버스 & 실시간 무기 회전 미리보기 | `socket get --art-id <103> [--dir 0..7] [--frame 0..3] [--json]` |
+| 손 위치·각도·Z-Order 편집 | 캔버스 **좌클릭/드래그(손 위치)** · **우클릭 드래그/휠(무기 각도)** · `몸 뒤로 그리기` 토글 + `▶ 애니메이션 재생` | `socket set --art-id <103> --dir <0..7> --frame <0..3> --x <X> --y <Y> [--angle <DEG>] [--behind true\|false] [--json]` |
+| 좌우 대칭 방향 자동 미러링 | `대칭 미러링 (동→서 / 서→동)` 버튼 (`SE↔SW`, `E↔W`, `NE↔NW` 자동 반전) | `socket mirror --art-id <103> [--from-left] [--json]` |
+| 시트 간 소켓 전체 복사 | `다른 시트로 복사` 버튼 (예: `103` → `105` 1클릭 복제) | `socket copy --src <103> --dst <105> [--json]` |
+| 신규 애니메이션 시트 등록 | `+ 시트 등록` 버튼 (향후 `107 도술` 등 확장) | `socket add-sheet --art-id <ID> [--name "<이름>"] [--frame-width 96] [--frame-height 96] [--json]` |
+| 소켓 무결성 검증 | `전체 데이터 무결성 검증`에 자동 포함 | `socket validate [--json]` |
+
+### CLI 예시
+```powershell
+python tools/designer_tool.py socket list --json
+python tools/designer_tool.py socket set --art-id 103 --dir 6 --frame 1 --x 78.0 --y 52.0 --angle 0.0 --behind false --json
+python tools/designer_tool.py socket mirror --art-id 103 --json
+python tools/designer_tool.py socket copy --src 103 --dst 105 --json
+python tools/designer_tool.py socket validate --json
+```

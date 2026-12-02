@@ -47,6 +47,8 @@
     "idle_art_id": 101,
     "walk_art_id": 102,
     "attack_art_id": 103,
+    "attack_ki_art_id": 105,
+    "attack_draw_art_id": 106,
     "roll_art_id": 104,
     "frame_width": 96,
     "frame_height": 96,

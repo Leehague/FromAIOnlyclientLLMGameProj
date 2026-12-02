@@ -27,6 +27,8 @@
 102 assets/characters/player_walk.png
 103 assets/characters/player_attack.png
 104 assets/characters/player_roll.png
+105 assets/characters/player_attack_ki.png
+106 assets/characters/player_attack_draw.png
 
 # --- Field Monsters (201..299) ---
 201 assets/monsters/squirrel.png

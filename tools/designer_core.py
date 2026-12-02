@@ -251,6 +251,7 @@ class DesignerCore:
         self.art_requests_path = self.data_dir / "art_requests.json"
         self.ui_layout_path = self.data_dir / "ui_layout.json"
         self.skills_path = self.data_dir / "skills.json"
+        self.weapon_sockets_path = self.data_dir / "weapon_sockets.json"
         self.art_doc_path = self.docs_dir / "art" / "art_resources.md"
 
     # ------------------------------------------------------------------
@@ -1199,6 +1200,10 @@ class DesignerCore:
         # Validate data/skills.json (atomic effect registry names, costs, slot config, art_ids)
         skill_check = self.validate_skills()
         issues.extend(skill_check["issues"])
+
+        # Validate data/weapon_sockets.json (per-sheet hand socket coordinates & Art IDs)
+        sock_check = self.validate_weapon_sockets()
+        issues.extend(sock_check["issues"])
 
         return {"ok": len(issues) == 0, "issue_count": len(issues), "issues": issues}
 
@@ -2575,3 +2580,202 @@ class DesignerCore:
                 shutil.rmtree(sdir)
                 removed.append(s["session_id"])
         return {"status_filter": status, "removed_count": len(removed), "removed": removed}
+
+    # ==================================================================
+    # 10. WEAPON HAND-SOCKET EDITOR (data/weapon_sockets.json)
+    # ==================================================================
+    def _load_weapon_sockets_doc(self) -> Dict[str, Any]:
+        if not self.weapon_sockets_path.exists():
+            return {"version": 1, "sheets": {}}
+        data = self._read_json(self.weapon_sockets_path)
+        if not isinstance(data, dict):
+            return {"version": 1, "sheets": {}}
+        data.setdefault("version", 1)
+        data.setdefault("sheets", {})
+        return data
+
+    def _save_weapon_sockets_doc(self, data: Dict[str, Any]) -> None:
+        self._write_json(self.weapon_sockets_path, data)
+
+    @staticmethod
+    def _normalize_angle_deg(deg: float) -> float:
+        a = ((float(deg) + 180.0) % 360.0) - 180.0
+        return round(a, 1)
+
+    def list_weapon_socket_sheets(self) -> List[Dict[str, Any]]:
+        doc = self._load_weapon_sockets_doc()
+        art_map = {e["art_id"]: e["path"] for e in self.list_art_mappings()}
+        rows: List[Dict[str, Any]] = []
+        for k, sh in sorted(doc.get("sheets", {}).items(), key=lambda kv: int(kv[0])):
+            aid = int(sh.get("art_id", int(k)))
+            rows.append({
+                "art_id": aid,
+                "name": sh.get("name", f"Art {aid}"),
+                "path": art_map.get(aid, ""),
+                "frame_width": int(sh.get("frame_width", 96)),
+                "frame_height": int(sh.get("frame_height", 96)),
+                "frames": int(sh.get("frames", 4)),
+                "directions": int(sh.get("directions", 8)),
+            })
+        return rows
+
+    def get_weapon_socket_sheet(self, art_id: int) -> Dict[str, Any]:
+        doc = self._load_weapon_sockets_doc()
+        key = str(int(art_id))
+        sh = doc.get("sheets", {}).get(key)
+        if sh is None:
+            raise ValueError(f"Weapon socket sheet not found for Art ID {art_id}")
+        art_map = {e["art_id"]: e["path"] for e in self.list_art_mappings()}
+        out = copy.deepcopy(sh)
+        out["art_id"] = int(sh.get("art_id", art_id))
+        out["path"] = art_map.get(int(art_id), "")
+        return out
+
+    def register_weapon_socket_sheet(
+        self,
+        art_id: int,
+        name: str = "",
+        frame_width: int = 96,
+        frame_height: int = 96,
+        frames: int = 4,
+        directions: int = 8,
+    ) -> Dict[str, Any]:
+        aid = int(art_id)
+        art_map = {e["art_id"]: e["path"] for e in self.list_art_mappings()}
+        if aid not in art_map:
+            raise ValueError(f"Art ID {aid} is not registered in data/art_mapping.txt")
+        doc = self._load_weapon_sockets_doc()
+        key = str(aid)
+        if key in doc["sheets"]:
+            raise ValueError(f"Weapon socket sheet already exists for Art ID {aid}")
+        cx = round(frame_width * 0.5, 1)
+        cy = round(frame_height * 0.65, 1)
+        sockets = {
+            str(d): [{"x": cx, "y": cy, "angle": 0.0, "behind": (d in (3, 4, 5))} for _ in range(frames)]
+            for d in range(directions)
+        }
+        entry = {
+            "name": name.strip() or f"Art {aid}",
+            "art_id": aid,
+            "frame_width": int(frame_width),
+            "frame_height": int(frame_height),
+            "frames": int(frames),
+            "directions": int(directions),
+            "sockets": sockets,
+        }
+        doc["sheets"][key] = entry
+        self._save_weapon_sockets_doc(doc)
+        return self.get_weapon_socket_sheet(aid)
+
+    def set_weapon_socket(
+        self,
+        art_id: int,
+        direction: int,
+        frame: int,
+        x: float,
+        y: float,
+        angle: Optional[float] = None,
+        behind: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        d = int(direction)
+        f = int(frame)
+        if not (0 <= d <= 7):
+            raise ValueError("direction must be 0..7")
+        if not (0 <= f <= 3):
+            raise ValueError("frame must be 0..3")
+        doc = self._load_weapon_sockets_doc()
+        key = str(int(art_id))
+        if key not in doc.get("sheets", {}):
+            raise ValueError(f"Weapon socket sheet not found for Art ID {art_id}")
+        sh = doc["sheets"][key]
+        socks = sh.setdefault("sockets", {})
+        dk = str(d)
+        arr = socks.setdefault(dk, [{"x": 48.0, "y": 62.4, "angle": 0.0, "behind": False} for _ in range(4)])
+        while len(arr) <= f:
+            arr.append({"x": 48.0, "y": 62.4, "angle": 0.0, "behind": False})
+        cur = arr[f]
+        cur["x"] = round(float(x), 1)
+        cur["y"] = round(float(y), 1)
+        if angle is not None:
+            cur["angle"] = self._normalize_angle_deg(angle)
+        if behind is not None:
+            cur["behind"] = bool(behind)
+        self._save_weapon_sockets_doc(doc)
+        return {"art_id": int(art_id), "direction": d, "frame": f, "socket": cur}
+
+    def save_weapon_socket_sheet(self, art_id: int, sheet_data: Dict[str, Any]) -> Dict[str, Any]:
+        doc = self._load_weapon_sockets_doc()
+        key = str(int(art_id))
+        clean = copy.deepcopy(sheet_data)
+        clean.pop("path", None)
+        clean["art_id"] = int(art_id)
+        doc.setdefault("sheets", {})[key] = clean
+        self._save_weapon_sockets_doc(doc)
+        return self.get_weapon_socket_sheet(int(art_id))
+
+    def mirror_weapon_sockets(self, art_id: int, from_right: bool = True) -> Dict[str, Any]:
+        """
+        Mirrors symmetric East<->West direction pairs: (SE 7 <-> SW 1), (E 6 <-> W 2), (NE 5 <-> NW 3).
+        x' = frame_width - x, y' = y, angle' = normalize(180 - angle), behind' = behind.
+        """
+        doc = self._load_weapon_sockets_doc()
+        key = str(int(art_id))
+        if key not in doc.get("sheets", {}):
+            raise ValueError(f"Weapon socket sheet not found for Art ID {art_id}")
+        sh = doc["sheets"][key]
+        fw = float(sh.get("frame_width", 96))
+        socks = sh.setdefault("sockets", {})
+        pairs = [(7, 1), (6, 2), (5, 3)] if from_right else [(1, 7), (2, 6), (3, 5)]
+        mirrored_dirs = []
+        for src_d, dst_d in pairs:
+            src_arr = socks.get(str(src_d), [])
+            dst_arr = []
+            for item in src_arr:
+                dst_arr.append({
+                    "x": round(fw - float(item.get("x", fw * 0.5)), 1),
+                    "y": round(float(item.get("y", 62.4)), 1),
+                    "angle": self._normalize_angle_deg(180.0 - float(item.get("angle", 0.0))),
+                    "behind": bool(item.get("behind", False)),
+                })
+            socks[str(dst_d)] = dst_arr
+            mirrored_dirs.append(f"{src_d}->{dst_d}")
+        self._save_weapon_sockets_doc(doc)
+        return {"art_id": int(art_id), "mirrored": mirrored_dirs}
+
+    def copy_weapon_socket_sheet(self, src_art_id: int, dst_art_id: int) -> Dict[str, Any]:
+        doc = self._load_weapon_sockets_doc()
+        sk = str(int(src_art_id))
+        dk = str(int(dst_art_id))
+        if sk not in doc.get("sheets", {}):
+            raise ValueError(f"Source socket sheet not found: Art ID {src_art_id}")
+        if dk not in doc.get("sheets", {}):
+            raise ValueError(f"Destination socket sheet not found: Art ID {dst_art_id}")
+        doc["sheets"][dk]["sockets"] = copy.deepcopy(doc["sheets"][sk]["sockets"])
+        doc["sheets"][dk]["frame_width"] = doc["sheets"][sk].get("frame_width", 96)
+        doc["sheets"][dk]["frame_height"] = doc["sheets"][sk].get("frame_height", 96)
+        self._save_weapon_sockets_doc(doc)
+        return {"src_art_id": int(src_art_id), "dst_art_id": int(dst_art_id), "copied": True}
+
+    def validate_weapon_sockets(self) -> Dict[str, Any]:
+        issues: List[str] = []
+        if not self.weapon_sockets_path.exists():
+            return {"ok": True, "issues": issues}
+        doc = self._load_weapon_sockets_doc()
+        art_ids = {e["art_id"] for e in self.list_art_mappings()}
+        for k, sh in doc.get("sheets", {}).items():
+            try:
+                aid = int(sh.get("art_id", int(k)))
+            except Exception:
+                issues.append(f"[weapon_sockets.json] Invalid sheet art_id key '{k}'")
+                continue
+            if aid not in art_ids:
+                issues.append(f"[weapon_sockets.json] Sheet '{k}' references missing art_id {aid}")
+            socks = sh.get("sockets", {})
+            if not isinstance(socks, dict):
+                issues.append(f"[weapon_sockets.json] Sheet {aid} missing sockets object")
+                continue
+            for d in range(8):
+                arr = socks.get(str(d))
+                if not isinstance(arr, list) or len(arr) < 4:
+                    issues.append(f"[weapon_sockets.json] Sheet {aid} dir {d} must have 4 frame entries")
+        return {"ok": len(issues) == 0, "issues": issues}

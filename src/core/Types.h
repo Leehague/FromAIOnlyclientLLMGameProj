@@ -1,6 +1,7 @@
 #pragma once
 
 #include <raylib.h>
+#include <array>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -276,10 +277,30 @@ struct ItemSpec {
     ItemVisualSpec visual;
 };
 
+struct WeaponSocketFrame {
+    float x = 48.0f;       // Pixel X inside source sprite cell (0..frameWidth)
+    float y = 62.4f;       // Pixel Y inside source sprite cell (0..frameHeight)
+    float angleDeg = 0.0f; // Weapon aim angle in degrees (before +45 deg hilt diagonal offset)
+    bool drawBehind = false;
+};
+
+struct WeaponSocketSheet {
+    int artId = 0;
+    std::string name;
+    int frameWidth = 96;
+    int frameHeight = 96;
+    int frames = 4;
+    int directions = 8;
+    std::array<std::array<WeaponSocketFrame, 4>, 8> sockets{};
+    std::array<std::array<bool, 4>, 8> hasFrame{};
+};
+
 struct PlayerAnimSpec {
     int idleArtId = 101;
     int walkArtId = 102;
-    int attackArtId = 103;
+    int attackArtId = 103;      // 공격 1타 / 순수 동작 (Pure Slash)
+    int attackKiArtId = 105;    // 공격 2타 / 검기 포함 (Ki Slash)
+    int attackDrawArtId = 106;  // 공격 3타 / 발도 검기 (Draw Cleave)
     int rollArtId = 104;
     int frameWidth = 48;
     int frameHeight = 48;
@@ -599,6 +620,8 @@ struct PlayerEntity {
     float dashSpeed = 235.0f;
     bool dashIsRoll = false;
     Vector2 dashDir{0.0f, 1.0f};
+    int attackComboStep = 0;            // 0: 순수 동작(103), 1: 검기 포함(105), 2: 발도 검기(106)
+    float attackComboWindowTimer = 0.0f;
 
     float warpCooldownTimer = 0.0f;
     float fountainHealTimer = 0.0f;

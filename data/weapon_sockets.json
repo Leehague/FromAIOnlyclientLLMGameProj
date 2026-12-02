@@ -1,0 +1,1095 @@
+{
+  "version": 1,
+  "sheets": {
+    "101": {
+      "name": "대기 (Idle)",
+      "art_id": 101,
+      "frame_width": 96,
+      "frame_height": 96,
+      "frames": 4,
+      "directions": 8,
+      "sockets": {
+        "0": [
+          {
+            "x": 32,
+            "y": 64.4,
+            "angle": 125,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 62.8,
+            "angle": 125,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 62.8,
+            "angle": 125,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 64.4,
+            "angle": 125,
+            "behind": false
+          }
+        ],
+        "1": [
+          {
+            "x": 30,
+            "y": 62.4,
+            "angle": 155,
+            "behind": false
+          },
+          {
+            "x": 30,
+            "y": 60.8,
+            "angle": 155,
+            "behind": false
+          },
+          {
+            "x": 30,
+            "y": 60.8,
+            "angle": 155,
+            "behind": false
+          },
+          {
+            "x": 30,
+            "y": 62.4,
+            "angle": 155,
+            "behind": false
+          }
+        ],
+        "2": [
+          {
+            "x": 32,
+            "y": 60.4,
+            "angle": 205,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 58.8,
+            "angle": 205,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 58.8,
+            "angle": 205,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 60.4,
+            "angle": 205,
+            "behind": false
+          }
+        ],
+        "3": [
+          {
+            "x": 60,
+            "y": 54.4,
+            "angle": -110,
+            "behind": true
+          },
+          {
+            "x": 60,
+            "y": 52.8,
+            "angle": -110,
+            "behind": true
+          },
+          {
+            "x": 60,
+            "y": 52.8,
+            "angle": -110,
+            "behind": true
+          },
+          {
+            "x": 60,
+            "y": 54.4,
+            "angle": -110,
+            "behind": true
+          }
+        ],
+        "4": [
+          {
+            "x": 64,
+            "y": 54.4,
+            "angle": -75,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 52.8,
+            "angle": -75,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 52.8,
+            "angle": -75,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 54.4,
+            "angle": -75,
+            "behind": true
+          }
+        ],
+        "5": [
+          {
+            "x": 64,
+            "y": 56.4,
+            "angle": -40,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 54.8,
+            "angle": -40,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 54.8,
+            "angle": -40,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 56.4,
+            "angle": -40,
+            "behind": true
+          }
+        ],
+        "6": [
+          {
+            "x": 60,
+            "y": 62.4,
+            "angle": 18,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 60.8,
+            "angle": 18,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 60.8,
+            "angle": 18,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 62.4,
+            "angle": 18,
+            "behind": false
+          }
+        ],
+        "7": [
+          {
+            "x": 60,
+            "y": 66.4,
+            "angle": 58,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 64.8,
+            "angle": 58,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 64.8,
+            "angle": 58,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 66.4,
+            "angle": 58,
+            "behind": false
+          }
+        ]
+      }
+    },
+    "102": {
+      "name": "걷기 (Walk)",
+      "art_id": 102,
+      "frame_width": 96,
+      "frame_height": 96,
+      "frames": 4,
+      "directions": 8,
+      "sockets": {
+        "0": [
+          {
+            "x": 32,
+            "y": 64.4,
+            "angle": 125,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 61.4,
+            "angle": 131,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 64.4,
+            "angle": 125,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 61.4,
+            "angle": 119,
+            "behind": false
+          }
+        ],
+        "1": [
+          {
+            "x": 30,
+            "y": 62.4,
+            "angle": 155,
+            "behind": false
+          },
+          {
+            "x": 30,
+            "y": 59.4,
+            "angle": 161,
+            "behind": false
+          },
+          {
+            "x": 30,
+            "y": 62.4,
+            "angle": 155,
+            "behind": false
+          },
+          {
+            "x": 30,
+            "y": 59.4,
+            "angle": 149,
+            "behind": false
+          }
+        ],
+        "2": [
+          {
+            "x": 32,
+            "y": 60.4,
+            "angle": 205,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 57.4,
+            "angle": 211,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 60.4,
+            "angle": 205,
+            "behind": false
+          },
+          {
+            "x": 32,
+            "y": 57.4,
+            "angle": 199,
+            "behind": false
+          }
+        ],
+        "3": [
+          {
+            "x": 60,
+            "y": 54.4,
+            "angle": -110,
+            "behind": true
+          },
+          {
+            "x": 60,
+            "y": 51.4,
+            "angle": -104,
+            "behind": true
+          },
+          {
+            "x": 60,
+            "y": 54.4,
+            "angle": -110,
+            "behind": true
+          },
+          {
+            "x": 60,
+            "y": 51.4,
+            "angle": -116,
+            "behind": true
+          }
+        ],
+        "4": [
+          {
+            "x": 64,
+            "y": 54.4,
+            "angle": -75,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 51.4,
+            "angle": -69,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 54.4,
+            "angle": -75,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 51.4,
+            "angle": -81,
+            "behind": true
+          }
+        ],
+        "5": [
+          {
+            "x": 64,
+            "y": 56.4,
+            "angle": -40,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 53.4,
+            "angle": -34,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 56.4,
+            "angle": -40,
+            "behind": true
+          },
+          {
+            "x": 64,
+            "y": 53.4,
+            "angle": -46,
+            "behind": true
+          }
+        ],
+        "6": [
+          {
+            "x": 60,
+            "y": 62.4,
+            "angle": 18,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 59.4,
+            "angle": 24,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 62.4,
+            "angle": 18,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 59.4,
+            "angle": 12,
+            "behind": false
+          }
+        ],
+        "7": [
+          {
+            "x": 60,
+            "y": 66.4,
+            "angle": 58,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 63.4,
+            "angle": 64,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 66.4,
+            "angle": 58,
+            "behind": false
+          },
+          {
+            "x": 60,
+            "y": 63.4,
+            "angle": 52,
+            "behind": false
+          }
+        ]
+      }
+    },
+    "103": {
+      "name": "공격 - 순수 동작 (Pure Slash)",
+      "art_id": 103,
+      "frame_width": 96,
+      "frame_height": 96,
+      "frames": 4,
+      "directions": 8,
+      "sockets": {
+        "0": [
+          {
+            "x": 63.8,
+            "y": 64.0,
+            "angle": 22.0,
+            "behind": false
+          },
+          {
+            "x": 53.3,
+            "y": 72.7,
+            "angle": 72.0,
+            "behind": false
+          },
+          {
+            "x": 36.2,
+            "y": 69.2,
+            "angle": 134.0,
+            "behind": false
+          },
+          {
+            "x": 31.5,
+            "y": 62.0,
+            "angle": 166.0,
+            "behind": false
+          }
+        ],
+        "1": [
+          {
+            "x": 54.6,
+            "y": 72.2,
+            "angle": 67.0,
+            "behind": false
+          },
+          {
+            "x": 40.3,
+            "y": 71.8,
+            "angle": 117.0,
+            "behind": false
+          },
+          {
+            "x": 31.0,
+            "y": 58.7,
+            "angle": 179.0,
+            "behind": false
+          },
+          {
+            "x": 33.4,
+            "y": 50.7,
+            "angle": 211.0,
+            "behind": false
+          }
+        ],
+        "2": [
+          {
+            "x": 41.6,
+            "y": 72.3,
+            "angle": 112.0,
+            "behind": false
+          },
+          {
+            "x": 31.8,
+            "y": 63.0,
+            "angle": 162.0,
+            "behind": false
+          },
+          {
+            "x": 35.8,
+            "y": 48.0,
+            "angle": 224.0,
+            "behind": false
+          },
+          {
+            "x": 43.9,
+            "y": 43.8,
+            "angle": 256.0,
+            "behind": false
+          }
+        ],
+        "3": [
+          {
+            "x": 32.4,
+            "y": 64.3,
+            "angle": -203.0,
+            "behind": true
+          },
+          {
+            "x": 32.9,
+            "y": 51.6,
+            "angle": -153.0,
+            "behind": false
+          },
+          {
+            "x": 47.7,
+            "y": 43.4,
+            "angle": -91.0,
+            "behind": false
+          },
+          {
+            "x": 56.8,
+            "y": 45.5,
+            "angle": -59.0,
+            "behind": false
+          }
+        ],
+        "4": [
+          {
+            "x": 32.2,
+            "y": 52.8,
+            "angle": -158.0,
+            "behind": true
+          },
+          {
+            "x": 42.7,
+            "y": 44.1,
+            "angle": -108.0,
+            "behind": false
+          },
+          {
+            "x": 59.8,
+            "y": 47.6,
+            "angle": -46.0,
+            "behind": false
+          },
+          {
+            "x": 64.5,
+            "y": 54.8,
+            "angle": -14.0,
+            "behind": false
+          }
+        ],
+        "5": [
+          {
+            "x": 41.4,
+            "y": 44.6,
+            "angle": -113.0,
+            "behind": true
+          },
+          {
+            "x": 55.7,
+            "y": 45.0,
+            "angle": -63.0,
+            "behind": false
+          },
+          {
+            "x": 65.0,
+            "y": 58.1,
+            "angle": -1.0,
+            "behind": false
+          },
+          {
+            "x": 62.6,
+            "y": 66.1,
+            "angle": 31.0,
+            "behind": false
+          }
+        ],
+        "6": [
+          {
+            "x": 54.4,
+            "y": 44.5,
+            "angle": -68.0,
+            "behind": false
+          },
+          {
+            "x": 64.2,
+            "y": 53.8,
+            "angle": -18.0,
+            "behind": false
+          },
+          {
+            "x": 60.2,
+            "y": 68.8,
+            "angle": 44.0,
+            "behind": false
+          },
+          {
+            "x": 52.1,
+            "y": 73.0,
+            "angle": 76.0,
+            "behind": false
+          }
+        ],
+        "7": [
+          {
+            "x": 63.6,
+            "y": 52.5,
+            "angle": -23.0,
+            "behind": false
+          },
+          {
+            "x": 63.1,
+            "y": 65.2,
+            "angle": 27.0,
+            "behind": false
+          },
+          {
+            "x": 48.3,
+            "y": 73.4,
+            "angle": 89.0,
+            "behind": false
+          },
+          {
+            "x": 39.2,
+            "y": 71.3,
+            "angle": 121.0,
+            "behind": false
+          }
+        ]
+      }
+    },
+    "105": {
+      "name": "공격 - 검기 포함 (Ki Slash)",
+      "art_id": 105,
+      "frame_width": 96,
+      "frame_height": 96,
+      "frames": 4,
+      "directions": 8,
+      "sockets": {
+        "0": [
+          {
+            "x": 63.8,
+            "y": 64.0,
+            "angle": 22.0,
+            "behind": false
+          },
+          {
+            "x": 53.3,
+            "y": 72.7,
+            "angle": 72.0,
+            "behind": false
+          },
+          {
+            "x": 36.2,
+            "y": 69.2,
+            "angle": 134.0,
+            "behind": false
+          },
+          {
+            "x": 31.5,
+            "y": 62.0,
+            "angle": 166.0,
+            "behind": false
+          }
+        ],
+        "1": [
+          {
+            "x": 54.6,
+            "y": 72.2,
+            "angle": 67.0,
+            "behind": false
+          },
+          {
+            "x": 40.3,
+            "y": 71.8,
+            "angle": 117.0,
+            "behind": false
+          },
+          {
+            "x": 31.0,
+            "y": 58.7,
+            "angle": 179.0,
+            "behind": false
+          },
+          {
+            "x": 33.4,
+            "y": 50.7,
+            "angle": 211.0,
+            "behind": false
+          }
+        ],
+        "2": [
+          {
+            "x": 41.6,
+            "y": 72.3,
+            "angle": 112.0,
+            "behind": false
+          },
+          {
+            "x": 31.8,
+            "y": 63.0,
+            "angle": 162.0,
+            "behind": false
+          },
+          {
+            "x": 35.8,
+            "y": 48.0,
+            "angle": 224.0,
+            "behind": false
+          },
+          {
+            "x": 43.9,
+            "y": 43.8,
+            "angle": 256.0,
+            "behind": false
+          }
+        ],
+        "3": [
+          {
+            "x": 32.4,
+            "y": 64.3,
+            "angle": -203.0,
+            "behind": true
+          },
+          {
+            "x": 32.9,
+            "y": 51.6,
+            "angle": -153.0,
+            "behind": false
+          },
+          {
+            "x": 47.7,
+            "y": 43.4,
+            "angle": -91.0,
+            "behind": false
+          },
+          {
+            "x": 56.8,
+            "y": 45.5,
+            "angle": -59.0,
+            "behind": false
+          }
+        ],
+        "4": [
+          {
+            "x": 32.2,
+            "y": 52.8,
+            "angle": -158.0,
+            "behind": true
+          },
+          {
+            "x": 42.7,
+            "y": 44.1,
+            "angle": -108.0,
+            "behind": false
+          },
+          {
+            "x": 59.8,
+            "y": 47.6,
+            "angle": -46.0,
+            "behind": false
+          },
+          {
+            "x": 64.5,
+            "y": 54.8,
+            "angle": -14.0,
+            "behind": false
+          }
+        ],
+        "5": [
+          {
+            "x": 41.4,
+            "y": 44.6,
+            "angle": -113.0,
+            "behind": true
+          },
+          {
+            "x": 55.7,
+            "y": 45.0,
+            "angle": -63.0,
+            "behind": false
+          },
+          {
+            "x": 65.0,
+            "y": 58.1,
+            "angle": -1.0,
+            "behind": false
+          },
+          {
+            "x": 62.6,
+            "y": 66.1,
+            "angle": 31.0,
+            "behind": false
+          }
+        ],
+        "6": [
+          {
+            "x": 54.4,
+            "y": 44.5,
+            "angle": -68.0,
+            "behind": false
+          },
+          {
+            "x": 64.2,
+            "y": 53.8,
+            "angle": -18.0,
+            "behind": false
+          },
+          {
+            "x": 60.2,
+            "y": 68.8,
+            "angle": 44.0,
+            "behind": false
+          },
+          {
+            "x": 52.1,
+            "y": 73.0,
+            "angle": 76.0,
+            "behind": false
+          }
+        ],
+        "7": [
+          {
+            "x": 63.6,
+            "y": 52.5,
+            "angle": -23.0,
+            "behind": false
+          },
+          {
+            "x": 63.1,
+            "y": 65.2,
+            "angle": 27.0,
+            "behind": false
+          },
+          {
+            "x": 48.3,
+            "y": 73.4,
+            "angle": 89.0,
+            "behind": false
+          },
+          {
+            "x": 39.2,
+            "y": 71.3,
+            "angle": 121.0,
+            "behind": false
+          }
+        ]
+      }
+    },
+    "106": {
+      "name": "공격 - 발도 검기 (Draw Cleave)",
+      "art_id": 106,
+      "frame_width": 96,
+      "frame_height": 96,
+      "frames": 4,
+      "directions": 8,
+      "sockets": {
+        "0": [
+          {
+            "x": 63.8,
+            "y": 64.0,
+            "angle": 22.0,
+            "behind": false
+          },
+          {
+            "x": 53.3,
+            "y": 72.7,
+            "angle": 72.0,
+            "behind": false
+          },
+          {
+            "x": 36.2,
+            "y": 69.2,
+            "angle": 134.0,
+            "behind": false
+          },
+          {
+            "x": 31.5,
+            "y": 62.0,
+            "angle": 166.0,
+            "behind": false
+          }
+        ],
+        "1": [
+          {
+            "x": 54.6,
+            "y": 72.2,
+            "angle": 67.0,
+            "behind": false
+          },
+          {
+            "x": 40.3,
+            "y": 71.8,
+            "angle": 117.0,
+            "behind": false
+          },
+          {
+            "x": 31.0,
+            "y": 58.7,
+            "angle": 179.0,
+            "behind": false
+          },
+          {
+            "x": 33.4,
+            "y": 50.7,
+            "angle": 211.0,
+            "behind": false
+          }
+        ],
+        "2": [
+          {
+            "x": 41.6,
+            "y": 72.3,
+            "angle": 112.0,
+            "behind": false
+          },
+          {
+            "x": 31.8,
+            "y": 63.0,
+            "angle": 162.0,
+            "behind": false
+          },
+          {
+            "x": 35.8,
+            "y": 48.0,
+            "angle": 224.0,
+            "behind": false
+          },
+          {
+            "x": 43.9,
+            "y": 43.8,
+            "angle": 256.0,
+            "behind": false
+          }
+        ],
+        "3": [
+          {
+            "x": 32.4,
+            "y": 64.3,
+            "angle": -203.0,
+            "behind": true
+          },
+          {
+            "x": 32.9,
+            "y": 51.6,
+            "angle": -153.0,
+            "behind": false
+          },
+          {
+            "x": 47.7,
+            "y": 43.4,
+            "angle": -91.0,
+            "behind": false
+          },
+          {
+            "x": 56.8,
+            "y": 45.5,
+            "angle": -59.0,
+            "behind": false
+          }
+        ],
+        "4": [
+          {
+            "x": 32.2,
+            "y": 52.8,
+            "angle": -158.0,
+            "behind": true
+          },
+          {
+            "x": 42.7,
+            "y": 44.1,
+            "angle": -108.0,
+            "behind": false
+          },
+          {
+            "x": 59.8,
+            "y": 47.6,
+            "angle": -46.0,
+            "behind": false
+          },
+          {
+            "x": 64.5,
+            "y": 54.8,
+            "angle": -14.0,
+            "behind": false
+          }
+        ],
+        "5": [
+          {
+            "x": 41.4,
+            "y": 44.6,
+            "angle": -113.0,
+            "behind": true
+          },
+          {
+            "x": 55.7,
+            "y": 45.0,
+            "angle": -63.0,
+            "behind": false
+          },
+          {
+            "x": 65.0,
+            "y": 58.1,
+            "angle": -1.0,
+            "behind": false
+          },
+          {
+            "x": 62.6,
+            "y": 66.1,
+            "angle": 31.0,
+            "behind": false
+          }
+        ],
+        "6": [
+          {
+            "x": 54.4,
+            "y": 44.5,
+            "angle": -68.0,
+            "behind": false
+          },
+          {
+            "x": 64.2,
+            "y": 53.8,
+            "angle": -18.0,
+            "behind": false
+          },
+          {
+            "x": 60.2,
+            "y": 68.8,
+            "angle": 44.0,
+            "behind": false
+          },
+          {
+            "x": 52.1,
+            "y": 73.0,
+            "angle": 76.0,
+            "behind": false
+          }
+        ],
+        "7": [
+          {
+            "x": 63.6,
+            "y": 52.5,
+            "angle": -23.0,
+            "behind": false
+          },
+          {
+            "x": 63.1,
+            "y": 65.2,
+            "angle": 27.0,
+            "behind": false
+          },
+          {
+            "x": 48.3,
+            "y": 73.4,
+            "angle": 89.0,
+            "behind": false
+          },
+          {
+            "x": 39.2,
+            "y": 71.3,
+            "angle": 121.0,
+            "behind": false
+          }
+        ]
+      }
+    }
+  }
+}

@@ -511,6 +511,12 @@ void EntityManager::UpdatePlayer(float dt) {
     if (m_player.skillCooldownTimer > 0.0f) m_player.skillCooldownTimer -= dt;
     if (m_player.dashCooldownTimer > 0.0f) m_player.dashCooldownTimer -= dt;
     if (m_player.warpCooldownTimer > 0.0f) m_player.warpCooldownTimer -= dt;
+    if (m_player.attackComboWindowTimer > 0.0f) {
+        m_player.attackComboWindowTimer = std::max(0.0f, m_player.attackComboWindowTimer - dt);
+        if (m_player.attackComboWindowTimer <= 0.0f) {
+            m_player.attackComboStep = 0;
+        }
+    }
 
     // Tick herb gather tile cooldowns
     for (auto it = m_gatherCooldowns.begin(); it != m_gatherCooldowns.end();) {
@@ -586,6 +592,15 @@ void EntityManager::UpdatePlayer(float dt) {
     bool attackPressed = !uiBlocking && !stunned && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll) &&
         (input.IsActionPressed(InputAction::Attack) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
     if (attackPressed && m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) {
+        // 3-style attack combo: 0=순수 동작(103), 1=검기 포함(105), 2=발도 검기(106; also triggered out of Gyeonggong dash!)
+        if (m_player.dashTimer > 0.0f && !m_player.dashIsRoll) {
+            m_player.attackComboStep = 2;
+        } else if (m_player.attackComboWindowTimer > 0.0f) {
+            m_player.attackComboStep = (m_player.attackComboStep + 1) % 3;
+        } else {
+            m_player.attackComboStep = 0;
+        }
+        m_player.attackComboWindowTimer = 1.15f;
         m_player.attackTimer = spec.attackDuration;
         m_player.attackCooldownTimer = spec.attackCooldown;
         m_player.attackHitApplied = false;
@@ -950,7 +965,15 @@ void EntityManager::RenderPlayer() const {
     int artId = spec.anim.idleArtId;
     if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
     else if (m_player.animState == AnimState::Walk) artId = spec.anim.walkArtId;
-    else if (m_player.animState == AnimState::Attack) artId = spec.anim.attackArtId;
+    else if (m_player.animState == AnimState::Attack) {
+        if (m_player.attackComboStep == 1 && spec.anim.attackKiArtId > 0) {
+            artId = spec.anim.attackKiArtId;
+        } else if (m_player.attackComboStep == 2 && spec.anim.attackDrawArtId > 0) {
+            artId = spec.anim.attackDrawArtId;
+        } else {
+            artId = spec.anim.attackArtId;
+        }
+    }
 
     const Texture2D& tex = res.GetTexture(artId);
     float fw = static_cast<float>(spec.anim.frameWidth);
@@ -983,6 +1006,22 @@ void EntityManager::RenderPlayer() const {
         bool drawBehind = false;
     };
     auto computeWeaponSocket = [&]() -> WeaponSocketPose {
+        // 1. Prefer human-authored per-sheet 8-dir x 4-frame hand socket from data/weapon_sockets.json
+        WeaponSocketFrame jsonSock;
+        int sockFw = 96;
+        int sockFh = 96;
+        if (data.GetWeaponSocket(artId, m_player.dir, m_player.animFrame, jsonSock, &sockFw, &sockFh)) {
+            float worldX = dst.x + (jsonSock.x / static_cast<float>(sockFw)) * rw;
+            float worldY = dst.y + (jsonSock.y / static_cast<float>(sockFh)) * rh;
+            return WeaponSocketPose{
+                worldX - m_player.pos.x,
+                worldY - m_player.pos.y,
+                jsonSock.angleDeg,
+                jsonSock.drawBehind
+            };
+        }
+
+        // 2. Fallback procedural socket pose if sheet has no custom entry
         // Matches Direction8 rows: 0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE
         static constexpr WeaponSocketPose kCarry[8] = {
             {-8.0f,  1.0f,  125.0f, false}, // 0 Down (S)
