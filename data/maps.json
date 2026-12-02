@@ -213,6 +213,19 @@
             12
           ],
           "label": "고대 태백 협곡으로"
+        },
+        {
+          "tile": [
+            1,
+            10
+          ],
+          "target_map": "map_hyesan",
+          "target_tile": [
+            28,
+            11
+          ],
+          "label": "혜산진·경흥대로 (서쪽 관문)",
+          "interact_only": true
         }
       ],
       "monster_spawns": [
@@ -914,6 +927,925 @@
         }
       ],
       "monster_spawns": [],
+      "boss_spawn": null
+    },
+    {
+      "id": "map_hanyang",
+      "name": "한양 흥인지문 거리",
+      "type": "field",
+      "txt_path": "data/maps/map_hanyang.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        210,
+        215,
+        238
+      ],
+      "warps": [
+        {
+          "tile": [
+            30,
+            11
+          ],
+          "target_map": "map_pocheon",
+          "target_tile": [
+            2,
+            11
+          ],
+          "label": "누원·포천 길 (동쪽)",
+          "interact_only": false
+        }
+      ],
+      "monster_spawns": [
+        {
+          "monster_id": "hanyang_guard",
+          "tile": [
+            12,
+            10
+          ],
+          "facing": [
+            -1,
+            0
+          ],
+          "patrol_tiles": [
+            [
+              12,
+              10
+            ],
+            [
+              12,
+              15
+            ]
+          ]
+        },
+        {
+          "monster_id": "hanyang_guard",
+          "tile": [
+            17,
+            10
+          ],
+          "facing": [
+            0,
+            1
+          ],
+          "patrol_tiles": [
+            [
+              17,
+              10
+            ],
+            [
+              17,
+              7
+            ]
+          ]
+        },
+        {
+          "monster_id": "hanyang_guard",
+          "tile": [
+            22,
+            10
+          ],
+          "facing": [
+            -1,
+            0
+          ],
+          "patrol_tiles": [
+            [
+              22,
+              10
+            ],
+            [
+              22,
+              14
+            ]
+          ]
+        },
+        {
+          "monster_id": "hanyang_podu_captain",
+          "tile": [
+            26,
+            11
+          ],
+          "facing": [
+            -1,
+            0
+          ]
+        },
+        {
+          "monster_id": "eoduksini",
+          "tile": [
+            14,
+            17
+          ]
+        }
+      ],
+      "interactables": [
+        {
+          "id": "hanyang_letter_clue",
+          "kind": "clue",
+          "group_id": "hanyang_clue",
+          "label": "옛 서찰 화로",
+          "inspect_text": "촛불에 비춘 청운도사의 서찰에서 붉은 '火' 부적 획이 희미하게 떠올랐다 사라졌다!",
+          "tile": [
+            6,
+            9
+          ],
+          "quest_target_id": "hanyang_letter_clue",
+          "accent_color": [
+            245,
+            110,
+            75,
+            255
+          ]
+        },
+        {
+          "id": "hanyang_east_gate",
+          "kind": "stealth_goal",
+          "group_id": "hanyang_gate",
+          "label": "흥인지문 은밀 탈출구",
+          "inspect_text": "파루 직전 흥인지문 샛길로 빠져나갈 수 있다.",
+          "tile": [
+            29,
+            10
+          ],
+          "quest_target_id": "hanyang_east_gate",
+          "accent_color": [
+            120,
+            240,
+            180,
+            255
+          ]
+        }
+      ],
+      "boss_spawn": null
+    },
+    {
+      "id": "map_pocheon",
+      "name": "누원 · 포천 축석령",
+      "type": "field",
+      "txt_path": "data/maps/map_pocheon.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        232,
+        236,
+        224
+      ],
+      "warps": [
+        {
+          "tile": [
+            1,
+            11
+          ],
+          "target_map": "map_hanyang",
+          "target_tile": [
+            28,
+            11
+          ],
+          "label": "한양 흥인지문 (서쪽)",
+          "interact_only": false
+        },
+        {
+          "tile": [
+            30,
+            11
+          ],
+          "target_map": "map_cheorwon",
+          "target_tile": [
+            2,
+            11
+          ],
+          "label": "철원·김화 고석정 (동쪽)",
+          "interact_only": false
+        }
+      ],
+      "monster_spawns": [
+        {
+          "monster_id": "geuseundae",
+          "tile": [
+            16,
+            8
+          ]
+        },
+        {
+          "monster_id": "geuseundae",
+          "tile": [
+            25,
+            14
+          ]
+        },
+        {
+          "monster_id": "slime",
+          "tile": [
+            14,
+            16
+          ]
+        }
+      ],
+      "interactables": [
+        {
+          "id": "pocheon_cairn_1",
+          "kind": "puzzle_node",
+          "group_id": "pocheon_cairns",
+          "label": "축석령 하단 돌탑(基)",
+          "inspect_text": "축석령 전설 ①: 고개 아래 첫 돌을 놓아야 땅의 기운이 가라앉는다.",
+          "tile": [
+            12,
+            8
+          ],
+          "order_index": 1,
+          "total_in_group": 3,
+          "quest_target_id": "pocheon_cairns",
+          "accent_color": [
+            235,
+            195,
+            95,
+            255
+          ]
+        },
+        {
+          "id": "pocheon_cairn_2",
+          "kind": "puzzle_node",
+          "group_id": "pocheon_cairns",
+          "label": "축석령 중단 돌탑(腰)",
+          "inspect_text": "축석령 전설 ②: 고개 허리의 돌을 쌓아 나그네의 평안을 빈다.",
+          "tile": [
+            16,
+            14
+          ],
+          "order_index": 2,
+          "total_in_group": 3,
+          "quest_target_id": "pocheon_cairns",
+          "accent_color": [
+            235,
+            195,
+            95,
+            255
+          ]
+        },
+        {
+          "id": "pocheon_cairn_3",
+          "kind": "puzzle_node",
+          "group_id": "pocheon_cairns",
+          "label": "축석령 상단 돌탑(頂)",
+          "inspect_text": "축석령 전설 ③: 마지막 꼭대기 돌을 올리자 안개가 걷힌다!",
+          "tile": [
+            24,
+            9
+          ],
+          "order_index": 3,
+          "total_in_group": 3,
+          "quest_target_id": "pocheon_cairns",
+          "accent_color": [
+            235,
+            195,
+            95,
+            255
+          ]
+        }
+      ],
+      "boss_spawn": null
+    },
+    {
+      "id": "map_cheorwon",
+      "name": "철원 · 김화 고석정",
+      "type": "field",
+      "txt_path": "data/maps/map_cheorwon.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        224,
+        232,
+        240
+      ],
+      "warps": [
+        {
+          "tile": [
+            1,
+            11
+          ],
+          "target_map": "map_pocheon",
+          "target_tile": [
+            28,
+            11
+          ],
+          "label": "누원·포천 축석령 (서쪽)",
+          "interact_only": false
+        },
+        {
+          "tile": [
+            30,
+            11
+          ],
+          "target_map": "map_cheollyeong",
+          "target_tile": [
+            2,
+            11
+          ],
+          "label": "회양·철령 관문 (동쪽)",
+          "interact_only": false
+        }
+      ],
+      "monster_spawns": [
+        {
+          "monster_id": "susalgwi",
+          "tile": [
+            14,
+            15
+          ]
+        },
+        {
+          "monster_id": "susalgwi",
+          "tile": [
+            20,
+            8
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            23,
+            15
+          ]
+        }
+      ],
+      "interactables": [
+        {
+          "id": "cheorwon_kkeokji_clue",
+          "kind": "clue",
+          "group_id": "cheorwon_clue",
+          "label": "고석정 꺽지 바위 표식",
+          "inspect_text": "임꺽정 은신처 바위 뒤에 청운도사의 행서: '철령 안개 너머로 향한다.'",
+          "tile": [
+            14,
+            7
+          ],
+          "quest_target_id": "cheorwon_kkeokji_clue",
+          "accent_color": [
+            110,
+            215,
+            245,
+            255
+          ]
+        },
+        {
+          "id": "cheorwon_escort_start",
+          "kind": "escort_start",
+          "group_id": "cheorwon_escort",
+          "label": "김화 보부상 수레 (호위 시작)",
+          "inspect_text": "보부상을 고석정 나루터까지 이동 호위한 뒤 거점을 방어하세요!",
+          "tile": [
+            8,
+            12
+          ],
+          "quest_target_id": "cheorwon_escort",
+          "accent_color": [
+            250,
+            210,
+            85,
+            255
+          ]
+        },
+        {
+          "id": "cheorwon_escort_goal",
+          "kind": "escort_goal",
+          "group_id": "cheorwon_escort",
+          "label": "고석정 나루터 (호위/방어 거점)",
+          "inspect_text": "보부상 호위 목적지이자 거점 방어 구역입니다.",
+          "tile": [
+            25,
+            11
+          ],
+          "quest_target_id": "cheorwon_escort",
+          "accent_color": [
+            120,
+            245,
+            150,
+            255
+          ]
+        }
+      ],
+      "boss_spawn": null
+    },
+    {
+      "id": "map_cheollyeong",
+      "name": "회양 · 철령 관문",
+      "type": "field",
+      "txt_path": "data/maps/map_cheollyeong.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        218,
+        228,
+        242
+      ],
+      "warps": [
+        {
+          "tile": [
+            1,
+            11
+          ],
+          "target_map": "map_cheorwon",
+          "target_tile": [
+            28,
+            11
+          ],
+          "label": "철원·김화 고석정 (서쪽)",
+          "interact_only": false
+        },
+        {
+          "tile": [
+            30,
+            11
+          ],
+          "target_map": "map_hamheung",
+          "target_tile": [
+            2,
+            11
+          ],
+          "label": "안변·함흥·북청 (동쪽)",
+          "interact_only": false
+        }
+      ],
+      "monster_spawns": [
+        {
+          "monster_id": "mangnyang",
+          "tile": [
+            13,
+            16
+          ]
+        },
+        {
+          "monster_id": "mangnyang",
+          "tile": [
+            21,
+            16
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            24,
+            7
+          ]
+        }
+      ],
+      "interactables": [
+        {
+          "id": "cheollyeong_lantern_1",
+          "kind": "puzzle_node",
+          "group_id": "cheollyeong_poem",
+          "label": "등불 비석 [鐵嶺·雲]",
+          "inspect_text": "시구: '철령(鐵嶺) 높은 봉에 쉬어 넘는 저 구름아' — (이항복 〈철령 높은 봉에〉)",
+          "tile": [
+            10,
+            7
+          ],
+          "order_index": 1,
+          "total_in_group": 4,
+          "quest_target_id": "cheollyeong_poem",
+          "accent_color": [
+            140,
+            220,
+            255,
+            255
+          ]
+        },
+        {
+          "id": "cheollyeong_lantern_2",
+          "kind": "puzzle_node",
+          "group_id": "cheollyeong_poem",
+          "label": "등불 비석 [孤臣·雨]",
+          "inspect_text": "시구: '고신원루(孤臣寃淚)를 비 삼아 띄어다가' — (이항복 〈철령 높은 봉에〉)",
+          "tile": [
+            21,
+            7
+          ],
+          "order_index": 2,
+          "total_in_group": 4,
+          "quest_target_id": "cheollyeong_poem",
+          "accent_color": [
+            140,
+            220,
+            255,
+            255
+          ]
+        },
+        {
+          "id": "cheollyeong_lantern_3",
+          "kind": "puzzle_node",
+          "group_id": "cheollyeong_poem",
+          "label": "등불 비석 [九重·闕]",
+          "inspect_text": "시구: '임 계신 구중심처(九重深處)에' — (이항복 〈철령 높은 봉에〉)",
+          "tile": [
+            10,
+            15
+          ],
+          "order_index": 3,
+          "total_in_group": 4,
+          "quest_target_id": "cheollyeong_poem",
+          "accent_color": [
+            140,
+            220,
+            255,
+            255
+          ]
+        },
+        {
+          "id": "cheollyeong_lantern_4",
+          "kind": "puzzle_node",
+          "group_id": "cheollyeong_poem",
+          "label": "등불 비석 [忠情·燈]",
+          "inspect_text": "시구: '뿌려 본들 어떠리' — (이항복 〈철령 높은 봉에〉 완성!)",
+          "tile": [
+            21,
+            15
+          ],
+          "order_index": 4,
+          "total_in_group": 4,
+          "quest_target_id": "cheollyeong_poem",
+          "accent_color": [
+            245,
+            195,
+            85,
+            255
+          ]
+        }
+      ],
+      "boss_spawn": null
+    },
+    {
+      "id": "map_hamheung",
+      "name": "안변 · 함흥 · 북청 장터",
+      "type": "field",
+      "txt_path": "data/maps/map_hamheung.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        250,
+        236,
+        214
+      ],
+      "warps": [
+        {
+          "tile": [
+            1,
+            11
+          ],
+          "target_map": "map_cheollyeong",
+          "target_tile": [
+            28,
+            11
+          ],
+          "label": "회양·철령 관문 (서쪽)",
+          "interact_only": false
+        },
+        {
+          "tile": [
+            30,
+            11
+          ],
+          "target_map": "map_gapsan",
+          "target_tile": [
+            2,
+            11
+          ],
+          "label": "갑산부·삼수 설산 (동쪽)",
+          "interact_only": false
+        }
+      ],
+      "monster_spawns": [
+        {
+          "monster_id": "bulgasari",
+          "tile": [
+            22,
+            15
+          ]
+        },
+        {
+          "monster_id": "skeleton",
+          "tile": [
+            15,
+            16
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            26,
+            8
+          ]
+        }
+      ],
+      "interactables": [
+        {
+          "id": "hamheung_drum_1",
+          "kind": "puzzle_node",
+          "group_id": "hamheung_drums",
+          "label": "북청 벽사 북 ① (청룡)",
+          "inspect_text": "북청 사자놀음 벽사 북이 울리며 잡귀의 기운이 흔들린다!",
+          "tile": [
+            9,
+            14
+          ],
+          "order_index": 0,
+          "total_in_group": 3,
+          "quest_target_id": "hamheung_drums",
+          "accent_color": [
+            240,
+            95,
+            75,
+            255
+          ]
+        },
+        {
+          "id": "hamheung_drum_2",
+          "kind": "puzzle_node",
+          "group_id": "hamheung_drums",
+          "label": "북청 벽사 북 ② (백호)",
+          "inspect_text": "사자탈의 위엄이 장터 가득 퍼져 나간다!",
+          "tile": [
+            16,
+            14
+          ],
+          "order_index": 0,
+          "total_in_group": 3,
+          "quest_target_id": "hamheung_drums",
+          "accent_color": [
+            240,
+            95,
+            75,
+            255
+          ]
+        },
+        {
+          "id": "hamheung_drum_3",
+          "kind": "puzzle_node",
+          "group_id": "hamheung_drums",
+          "label": "북청 벽사 북 ③ (주작)",
+          "inspect_text": "세 번째 벽사 북이 울리며 함흥차사 실종의 요마 결계가 걷혔다!",
+          "tile": [
+            23,
+            14
+          ],
+          "order_index": 0,
+          "total_in_group": 3,
+          "quest_target_id": "hamheung_drums",
+          "accent_color": [
+            240,
+            95,
+            75,
+            255
+          ]
+        }
+      ],
+      "boss_spawn": null
+    },
+    {
+      "id": "map_gapsan",
+      "name": "갑산부 · 삼수 설산",
+      "type": "field",
+      "txt_path": "data/maps/map_gapsan.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        210,
+        226,
+        248
+      ],
+      "warps": [
+        {
+          "tile": [
+            1,
+            11
+          ],
+          "target_map": "map_hamheung",
+          "target_tile": [
+            28,
+            11
+          ],
+          "label": "안변·함흥·북청 (서쪽)",
+          "interact_only": false
+        },
+        {
+          "tile": [
+            30,
+            11
+          ],
+          "target_map": "map_hyesan",
+          "target_tile": [
+            2,
+            11
+          ],
+          "label": "혜산진 압록강 진보 (동쪽)",
+          "interact_only": false
+        }
+      ],
+      "monster_spawns": [
+        {
+          "monster_id": "jangsanbeom",
+          "tile": [
+            24,
+            14
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            13,
+            16
+          ]
+        },
+        {
+          "monster_id": "mountain_tiger",
+          "tile": [
+            24,
+            7
+          ]
+        }
+      ],
+      "interactables": [
+        {
+          "id": "gapsan_brazier_1",
+          "kind": "puzzle_node",
+          "group_id": "gapsan_braziers",
+          "label": "삼수 역참 화로 ①",
+          "inspect_text": "꺼진 설산 화로에 도술 불씨를 지펴 혹한을 녹였다!",
+          "tile": [
+            10,
+            8
+          ],
+          "order_index": 0,
+          "total_in_group": 3,
+          "quest_target_id": "gapsan_braziers",
+          "accent_color": [
+            255,
+            145,
+            55,
+            255
+          ]
+        },
+        {
+          "id": "gapsan_brazier_2",
+          "kind": "puzzle_node",
+          "group_id": "gapsan_braziers",
+          "label": "갑산 오두막 화로 ②",
+          "inspect_text": "유배 선비의 오두막 앞 화로가 따뜻하게 타오른다.",
+          "tile": [
+            16,
+            15
+          ],
+          "order_index": 0,
+          "total_in_group": 3,
+          "quest_target_id": "gapsan_braziers",
+          "accent_color": [
+            255,
+            145,
+            55,
+            255
+          ]
+        },
+        {
+          "id": "gapsan_brazier_3",
+          "kind": "puzzle_node",
+          "group_id": "gapsan_braziers",
+          "label": "개마고원 관문 화로 ③",
+          "inspect_text": "세 화로가 모두 타오르며 설산의 한기가 물러났다!",
+          "tile": [
+            25,
+            10
+          ],
+          "order_index": 0,
+          "total_in_group": 3,
+          "quest_target_id": "gapsan_braziers",
+          "accent_color": [
+            255,
+            145,
+            55,
+            255
+          ]
+        }
+      ],
+      "boss_spawn": null
+    },
+    {
+      "id": "map_hyesan",
+      "name": "혜산진 압록강 진보",
+      "type": "field",
+      "txt_path": "data/maps/map_hyesan.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        228,
+        222,
+        232
+      ],
+      "warps": [
+        {
+          "tile": [
+            1,
+            11
+          ],
+          "target_map": "map_gapsan",
+          "target_tile": [
+            28,
+            11
+          ],
+          "label": "갑산부·삼수 설산 (서쪽)",
+          "interact_only": false
+        },
+        {
+          "tile": [
+            30,
+            11
+          ],
+          "target_map": "town",
+          "target_tile": [
+            1,
+            10
+          ],
+          "label": "고향 운흥촌 (장백산 자락)",
+          "interact_only": false
+        }
+      ],
+      "monster_spawns": [
+        {
+          "monster_id": "dueoksini",
+          "tile": [
+            21,
+            15
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            16,
+            8
+          ]
+        },
+        {
+          "monster_id": "bulgae",
+          "tile": [
+            26,
+            15
+          ]
+        }
+      ],
+      "interactables": [
+        {
+          "id": "hyesan_beacon_1",
+          "kind": "puzzle_node",
+          "group_id": "hyesan_beacons",
+          "label": "혜산진 서봉화대 ①",
+          "inspect_text": "서쪽 압록강 초소 봉화대에 첫 불길이 치솟았다!",
+          "tile": [
+            8,
+            8
+          ],
+          "order_index": 1,
+          "total_in_group": 3,
+          "quest_target_id": "hyesan_beacons",
+          "accent_color": [
+            255,
+            95,
+            45,
+            255
+          ]
+        },
+        {
+          "id": "hyesan_beacon_2",
+          "kind": "puzzle_node",
+          "group_id": "hyesan_beacons",
+          "label": "혜산진 중봉화대 ②",
+          "inspect_text": "중앙 진보 봉화대가 연기를 이어받아 타오른다!",
+          "tile": [
+            17,
+            14
+          ],
+          "order_index": 2,
+          "total_in_group": 3,
+          "quest_target_id": "hyesan_beacons",
+          "accent_color": [
+            255,
+            95,
+            45,
+            255
+          ]
+        },
+        {
+          "id": "hyesan_beacon_3",
+          "kind": "puzzle_node",
+          "group_id": "hyesan_beacons",
+          "label": "혜산진 동봉화대 ③",
+          "inspect_text": "3연속 국경 봉화 연결 완료! 운흥촌으로 향하는 길목이 열렸다!",
+          "tile": [
+            26,
+            8
+          ],
+          "order_index": 3,
+          "total_in_group": 3,
+          "quest_target_id": "hyesan_beacons",
+          "accent_color": [
+            255,
+            95,
+            45,
+            255
+          ]
+        }
+      ],
       "boss_spawn": null
     }
   ]

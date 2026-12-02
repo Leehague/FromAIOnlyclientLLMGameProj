@@ -390,6 +390,50 @@ struct MonsterSpec {
     float renderSize = 40.0f;
     int frames = 4;
     bool ranged = false;
+
+    // Stealth Guard / Alert Propagation fields ("monster", "guard", "captain")
+    std::string aiRole = "monster";
+    float visionRange = 135.0f;
+    float visionAngleDeg = 72.0f;
+    float relayRange = 190.0f;      // Max inter-guard distance to relay enemy sighting
+    std::string alertEventId;       // Event fired when alert reaches a "captain"
+};
+
+// Discrete RL MDP Action Space & Atomic Boss Behavior Tree definitions
+enum class BossActionId : int {
+    IdleReposition = 0,
+    ChaseAStar     = 1,
+    MeleeSlam      = 2,
+    FireballRing   = 3,
+    AoeTelegraph   = 4,
+    ChargeDash     = 5,
+    SummonMinions  = 6,
+    EnrageRoar     = 7,
+    Count          = 8
+};
+
+struct BossObservation {
+    static constexpr int kDim = 12;
+    // [0] hp_ratio, [1] enraged, [2] dist_norm, [3] dir_x, [4] dir_y,
+    // [5] player_hp_ratio, [6] player_attacking, [7] player_dosul_cast,
+    // [8] cd_melee, [9] cd_fireball, [10] cd_aoe, [11] cd_charge
+    std::array<float, kDim> features{};
+};
+
+struct BossBTNode {
+    std::string type = "action";    // "selector", "sequence", "condition", "action"
+    std::string name;
+    std::string condKey;            // "hp_below", "hp_above", "dist_below", "dist_above", "enraged", "not_enraged", "cd_ready", "player_casting"
+    float threshold = 0.5f;
+    BossActionId actionId = BossActionId::ChaseAStar;
+    float cooldown = 2.0f;
+    float powerMult = 1.0f;
+    int count = 8;
+    float speed = 155.0f;
+    float radius = 54.0f;
+    float telegraphSec = 1.0f;
+    std::string summonMonsterId;
+    std::vector<BossBTNode> children;
 };
 
 struct BossSpec {
@@ -420,6 +464,8 @@ struct BossSpec {
     int frameSize = 80;
     float renderSize = 80.0f;
     int frames = 4;
+    bool hasBehaviorTree = false;
+    BossBTNode behaviorTree;
 };
 
 struct NpcSpec {
@@ -438,10 +484,12 @@ struct NpcSpec {
 };
 
 struct QuestObjectiveSpec {
-    std::string type = "kill"; // "kill", "talk", "gather", "deliver"
+    std::string type = "kill"; // "kill", "talk", "gather", "deliver", "stealth", "puzzle", "escort", "clue"
     std::string targetId;
     std::string targetName;
     int requiredCount = 1;
+    std::string altKillTargetId; // For "stealth": if spotted & relayed to captain, defeating this ID completes the branch
+    std::string alertEventId;    // Links "stealth" objective to a captain alert event
 };
 
 struct QuestSpec {
@@ -476,6 +524,22 @@ struct MonsterSpawnSpec {
     std::string monsterId;
     int tileX = 0;
     int tileY = 0;
+    std::vector<Vector2> patrolTiles; // Optional ordered patrol waypoints (in tile coords)
+    Vector2 initialFacing{0.0f, 1.0f};
+};
+
+struct MapInteractableSpec {
+    std::string id;
+    std::string kind = "puzzle_node"; // "puzzle_node", "stealth_goal", "clue", "escort_start", "escort_goal"
+    std::string groupId;
+    std::string label;
+    std::string inspectText;
+    int tileX = 0;
+    int tileY = 0;
+    int orderIndex = 0;     // 1..N for ordered sequence puzzles, 0 for unordered
+    int totalInGroup = 1;
+    std::string questTargetId;
+    Color accentColor{235, 195, 95, 255};
 };
 
 struct BossSpawnSpec {
@@ -511,6 +575,7 @@ struct MapSpec {
     std::vector<MapRegionSpec> regions;
     std::vector<WarpSpec> warps;
     std::vector<MonsterSpawnSpec> monsterSpawns;
+    std::vector<MapInteractableSpec> interactables;
     BossSpawnSpec bossSpawn;
 };
 
@@ -663,6 +728,33 @@ struct NpcEntity {
     float radius = 13.0f;
 };
 
+enum class GuardAlertState : int {
+    Patrol = 0,
+    Suspicious,
+    Alerted,
+    Combat
+};
+
+struct GuardRelayPulse {
+    Vector2 from{0.0f, 0.0f};
+    Vector2 to{0.0f, 0.0f};
+    float timer = 0.0f;
+};
+
+struct EscortMissionState {
+    bool active = false;
+    bool defendingPoint = false; // false: Follow-player move escort; true: Hold & defend fixed point
+    std::string groupId;
+    std::string questTargetId;
+    std::string allyName;
+    Vector2 allyPos{0.0f, 0.0f};
+    Vector2 goalPos{0.0f, 0.0f};
+    int allyHp = 160;
+    int allyMaxHp = 160;
+    float defendTimer = 0.0f;
+    float defendDuration = 8.0f;
+};
+
 struct MonsterEntity {
     int instanceId = 0;
     std::string specId;
@@ -673,6 +765,14 @@ struct MonsterEntity {
     float patrolWaitTimer = 0.0f;
     std::vector<Vector2> path;
     float repathTimer = 0.0f;
+
+    // Guard vision / alert relay runtime state
+    Vector2 facingDir{0.0f, 1.0f};
+    GuardAlertState alertState = GuardAlertState::Patrol;
+    float suspicionTimer = 0.0f;
+    bool alertRelayed = false;
+    std::vector<Vector2> patrolWaypoints;
+    size_t patrolWaypointIdx = 0;
 
     int hp = 50;
     int maxHp = 50;
@@ -710,6 +810,14 @@ struct BossEntity {
     float chargeActiveTimer = 0.0f;
     Vector2 chargeDir{0.0f, 1.0f};
     float fireballAngleOffset = 0.0f;
+
+    // Atomic-action Behavior Tree & RL MDP state
+    std::array<float, static_cast<size_t>(BossActionId::Count)> actionCooldowns{};
+    float btDecisionTimer = 0.0f;
+    BossActionId lastAction = BossActionId::ChaseAStar;
+    float lastStepReward = 0.0f;
+    int rlDecisionSteps = 0;
+    int summonedCount = 0;
 
     float hitFlashTimer = 0.0f;
     float animTimer = 0.0f;

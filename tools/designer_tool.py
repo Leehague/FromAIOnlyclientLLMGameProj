@@ -621,6 +621,35 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", required=True, dest="story_id")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    # --- 12. BOSS ATOMIC-ACTION BEHAVIOR TREE & RL MDP EDITOR (data/bosses.json) ---
+    p_bt = sub.add_parser("boss-bt", help="Inspect and edit atomic-action Boss Behavior Trees (RL MDP action space)")
+    bt_sub = p_bt.add_subparsers(dest="subcmd", required=True)
+
+    p = bt_sub.add_parser("actions", help="List all discrete Boss MDP atomic actions (0..7)")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bt_sub.add_parser("list", help="List bosses and their behavior tree status")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bt_sub.add_parser("show", help="Show a boss behavior tree")
+    p.add_argument("--id", required=True, dest="boss_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bt_sub.add_parser("set", help="Replace a boss behavior_tree root from JSON")
+    p.add_argument("--id", required=True, dest="boss_id")
+    p.add_argument("--json-file", default=None, dest="json_file")
+    p.add_argument("--json-data", default=None, dest="json_data")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bt_sub.add_parser("add-node", help="Append a BT node under parent path (e.g. 'root' or '0.1')")
+    p.add_argument("--id", required=True, dest="boss_id")
+    p.add_argument("--parent", default="root", dest="parent_path")
+    p.add_argument("--json-data", required=True, dest="json_data")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bt_sub.add_parser("validate", help="Validate all boss behavior trees and atomic action IDs")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -1179,6 +1208,34 @@ def main(argv=None) -> int:
             elif sc == "render":
                 res = core.render_story_markdown(args.story_id)
                 _emit(res, as_json)
+            return 0
+
+        # ---------- BOSS BEHAVIOR TREE (RL MDP ACTION SPACE) ----------
+        if args.command == "boss-bt":
+            sc = args.subcmd
+            if sc == "actions":
+                res = core.list_boss_actions()
+                _emit(res, as_json, lambda rows: [
+                    print(f"[{r['mdp_id']}] {r['action']:18s} | {r['description']}")
+                    for r in rows
+                ])
+            elif sc == "list":
+                res = core.list_boss_bts()
+                _emit(res, as_json)
+            elif sc == "show":
+                res = core.get_boss_bt(args.boss_id)
+                _emit(res, as_json)
+            elif sc == "set":
+                bt = json.loads(Path(args.json_file).read_text(encoding="utf-8")) if args.json_file else json.loads(args.json_data)
+                res = core.set_boss_bt(args.boss_id, bt)
+                _emit(res, as_json)
+            elif sc == "add-node":
+                res = core.add_boss_bt_node(args.boss_id, args.parent_path, json.loads(args.json_data))
+                _emit(res, as_json)
+            elif sc == "validate":
+                res = core.validate_boss_bts()
+                _emit(res, as_json)
+                return 0 if res["ok"] else 1
             return 0
 
     except Exception as e:

@@ -433,6 +433,11 @@ bool DataManager::LoadMonsters() {
             spec.renderSize = m.value("render_size", static_cast<float>(spec.frameSize));
             spec.frames = m.value("frames", 4);
             spec.ranged = m.value("ranged", false);
+            spec.aiRole = m.value("ai_role", "monster");
+            spec.visionRange = m.value("vision_range", 135.0f);
+            spec.visionAngleDeg = m.value("vision_angle_deg", 72.0f);
+            spec.relayRange = m.value("relay_range", 190.0f);
+            spec.alertEventId = m.value("alert_event_id", "");
             m_monsterMap[spec.id] = spec;
         }
         return true;
@@ -440,6 +445,40 @@ bool DataManager::LoadMonsters() {
         std::cerr << "[DataManager] Error parsing monsters.json: " << e.what() << "\n";
         return false;
     }
+}
+
+static BossActionId ParseBossActionId(const std::string& s) {
+    if (s == "idle_reposition") return BossActionId::IdleReposition;
+    if (s == "chase_astar")     return BossActionId::ChaseAStar;
+    if (s == "melee_slam")      return BossActionId::MeleeSlam;
+    if (s == "fireball_ring")   return BossActionId::FireballRing;
+    if (s == "aoe_telegraph")   return BossActionId::AoeTelegraph;
+    if (s == "charge_dash")     return BossActionId::ChargeDash;
+    if (s == "summon_minions")  return BossActionId::SummonMinions;
+    if (s == "enrage_roar")     return BossActionId::EnrageRoar;
+    return BossActionId::ChaseAStar;
+}
+
+static BossBTNode ParseBossBTNode(const json& n) {
+    BossBTNode node;
+    node.type = n.value("type", "action");
+    node.name = n.value("name", node.type);
+    node.condKey = n.value("cond", "");
+    node.threshold = n.value("threshold", 0.5f);
+    node.actionId = ParseBossActionId(n.value("action", "chase_astar"));
+    node.cooldown = std::max(0.0f, n.value("cooldown", 2.0f));
+    node.powerMult = std::max(0.1f, n.value("power_mult", 1.0f));
+    node.count = std::max(1, n.value("count", 8));
+    node.speed = std::max(10.0f, n.value("speed", 155.0f));
+    node.radius = std::max(12.0f, n.value("radius", 54.0f));
+    node.telegraphSec = std::max(0.2f, n.value("telegraph_sec", 1.0f));
+    node.summonMonsterId = n.value("summon_monster_id", "");
+    if (n.contains("children") && n.at("children").is_array()) {
+        for (const auto& ch : n.at("children")) {
+            node.children.push_back(ParseBossBTNode(ch));
+        }
+    }
+    return node;
 }
 
 bool DataManager::LoadBosses() {
@@ -476,6 +515,10 @@ bool DataManager::LoadBosses() {
             spec.frameSize = b.value("frame_size", 80);
             spec.renderSize = b.value("render_size", static_cast<float>(spec.frameSize));
             spec.frames = b.value("frames", 4);
+            if (b.contains("behavior_tree") && b.at("behavior_tree").is_object()) {
+                spec.hasBehaviorTree = true;
+                spec.behaviorTree = ParseBossBTNode(b.at("behavior_tree"));
+            }
             m_bossMap[spec.id] = spec;
         }
         return true;
@@ -540,6 +583,8 @@ bool DataManager::LoadQuests() {
                 os.targetId = obj.at("target_id").get<std::string>();
                 os.targetName = obj.value("target_name", os.targetId);
                 os.requiredCount = obj.value("required_count", 1);
+                os.altKillTargetId = obj.value("alt_kill_target_id", "");
+                os.alertEventId = obj.value("alert_event_id", "");
                 spec.objectives.push_back(os);
             }
             spec.rewardGold = q.value("reward_gold", 0);
@@ -634,7 +679,34 @@ bool DataManager::LoadMaps() {
                     s.monsterId = ms.at("monster_id").get<std::string>();
                     s.tileX = ms.at("tile")[0].get<int>();
                     s.tileY = ms.at("tile")[1].get<int>();
-                    spec.monsterSpawns.push_back(s);
+                    if (ms.contains("patrol_tiles") && ms.at("patrol_tiles").is_array()) {
+                        for (const auto& pt : ms.at("patrol_tiles")) {
+                            if (pt.is_array() && pt.size() >= 2) {
+                                s.patrolTiles.push_back(Vector2{pt[0].get<float>(), pt[1].get<float>()});
+                            }
+                        }
+                    }
+                    if (ms.contains("facing") && ms.at("facing").is_array() && ms.at("facing").size() >= 2) {
+                        s.initialFacing = Vector2{ms.at("facing")[0].get<float>(), ms.at("facing")[1].get<float>()};
+                    }
+                    spec.monsterSpawns.push_back(std::move(s));
+                }
+            }
+            if (m.contains("interactables") && m.at("interactables").is_array()) {
+                for (const auto& itObj : m.at("interactables")) {
+                    MapInteractableSpec is;
+                    is.id = itObj.at("id").get<std::string>();
+                    is.kind = itObj.value("kind", "puzzle_node");
+                    is.groupId = itObj.value("group_id", is.id);
+                    is.label = itObj.value("label", is.id);
+                    is.inspectText = itObj.value("inspect_text", "");
+                    is.tileX = itObj.at("tile")[0].get<int>();
+                    is.tileY = itObj.at("tile")[1].get<int>();
+                    is.orderIndex = itObj.value("order_index", 0);
+                    is.totalInGroup = std::max(1, itObj.value("total_in_group", 1));
+                    is.questTargetId = itObj.value("quest_target_id", is.groupId);
+                    is.accentColor = ParseColorRGBA(itObj, "accent_color", Color{235, 195, 95, 255});
+                    spec.interactables.push_back(std::move(is));
                 }
             }
             if (m.contains("boss_spawn") && !m["boss_spawn"].is_null()) {

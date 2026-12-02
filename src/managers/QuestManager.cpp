@@ -18,6 +18,7 @@ void QuestManager::Shutdown() {
 
 void QuestManager::Reset() {
     m_progress.clear();
+    m_triggeredAlertEvents.clear();
     for (const auto& q : GameManager::Get().Data().GetAllQuests()) {
         QuestProgress qp;
         qp.questId = q.id;
@@ -224,6 +225,31 @@ void QuestManager::NotifyObjectiveProgress(const std::string& objType, const std
 
 void QuestManager::NotifyTargetKilled(const std::string& targetId) {
     NotifyObjectiveProgress("kill", targetId, 1);
+
+    // Branching Stealth Resolution: if a stealth objective was compromised (captain alerted),
+    // defeating its altKillTargetId (e.g. Podu Captain) completes the stealth objective!
+    const auto& data = GameManager::Get().Data();
+    for (auto& qp : m_progress) {
+        if (qp.status != QuestStatus::Active) continue;
+        const QuestSpec* spec = data.GetQuestSpec(qp.questId);
+        if (!spec) continue;
+        bool changed = false;
+        bool allDone = true;
+        for (size_t i = 0; i < spec->objectives.size() && i < qp.counts.size(); ++i) {
+            const auto& obj = spec->objectives[i];
+            if (obj.type == "stealth" && !obj.altKillTargetId.empty() &&
+                obj.altKillTargetId == targetId && qp.counts[i] < obj.requiredCount) {
+                qp.counts[i] = obj.requiredCount;
+                changed = true;
+                GameManager::Get().AddToast(data.FormatText("toast.stealth_combat_clear", {obj.targetName}), GOLD, 3.0f);
+            }
+            if (qp.counts[i] < obj.requiredCount) allDone = false;
+        }
+        if (changed && allDone) {
+            qp.status = QuestStatus::ReadyToTurnIn;
+            GameManager::Get().AddToast(data.FormatText("toast.quest_ready", {spec->title}), LIME, 3.5f);
+        }
+    }
 }
 
 void QuestManager::NotifyNpcTalked(const std::string& npcId) {
@@ -232,6 +258,45 @@ void QuestManager::NotifyNpcTalked(const std::string& npcId) {
 
 void QuestManager::NotifyGathered(const std::string& gatherKey) {
     NotifyObjectiveProgress("gather", gatherKey, 1);
+}
+
+void QuestManager::NotifyPuzzleSolved(const std::string& puzzleTargetId) {
+    NotifyObjectiveProgress("puzzle", puzzleTargetId, 1);
+}
+
+void QuestManager::NotifyClueFound(const std::string& clueTargetId) {
+    NotifyObjectiveProgress("clue", clueTargetId, 1);
+}
+
+void QuestManager::NotifyEscortCompleted(const std::string& escortTargetId) {
+    NotifyObjectiveProgress("escort", escortTargetId, 1);
+}
+
+void QuestManager::NotifyStealthCleared(const std::string& stealthTargetId) {
+    const auto& data = GameManager::Get().Data();
+    for (const auto& q : data.GetAllQuests()) {
+        if (GetQuestStatus(q.id) != QuestStatus::Active) continue;
+        for (const auto& obj : q.objectives) {
+            if (obj.type == "stealth" && obj.targetId == stealthTargetId) {
+                if (!obj.alertEventId.empty() && IsStealthAlertTriggered(obj.alertEventId)) {
+                    GameManager::Get().AddToast(data.GetText("toast.stealth_must_defeat_captain"), RED, 2.8f);
+                    return;
+                }
+            }
+        }
+    }
+    NotifyObjectiveProgress("stealth", stealthTargetId, 1);
+}
+
+void QuestManager::NotifyStealthAlerted(const std::string& alertEventId) {
+    if (alertEventId.empty()) return;
+    if (!IsStealthAlertTriggered(alertEventId)) {
+        m_triggeredAlertEvents.push_back(alertEventId);
+    }
+}
+
+bool QuestManager::IsStealthAlertTriggered(const std::string& alertEventId) const {
+    return std::find(m_triggeredAlertEvents.begin(), m_triggeredAlertEvents.end(), alertEventId) != m_triggeredAlertEvents.end();
 }
 
 void QuestManager::SyncItemObjectives() {

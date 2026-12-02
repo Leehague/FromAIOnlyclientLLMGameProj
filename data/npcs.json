@@ -136,6 +136,111 @@
       "render_size": 40,
       "frames": 4,
       "greeting": "따끈한 산채 국밥과 도깨비 쑥떡 약주로 기운을 북돋우고 가세요! 마을 의뢰도 있답니다."
+    },
+    {
+      "id": "npc_hanyang_scholar",
+      "name": "고서점 묵객 노인",
+      "role": "quest",
+      "map_id": "map_hanyang",
+      "tile": [
+        5,
+        10
+      ],
+      "art_id": 401,
+      "frame_size": 80,
+      "render_size": 40,
+      "frames": 4,
+      "greeting": "이 서찰의 붉은 '火' 획... 장백산 청운도사의 묵적이 틀림없소. 병조 포졸들의 시야를 피해 흥인지문을 빠져나가시게!"
+    },
+    {
+      "id": "npc_pocheon_monk",
+      "name": "도봉산 기인 노승",
+      "role": "quest",
+      "map_id": "map_pocheon",
+      "tile": [
+        6,
+        10
+      ],
+      "art_id": 407,
+      "frame_size": 80,
+      "render_size": 40,
+      "frames": 4,
+      "greeting": "축석령 돌탑을 세우고 그슨대를 물리치면, 청운 도우의 글제자인 자네에게 기초 '도깨비불 부적' 인결을 열어 주마."
+    },
+    {
+      "id": "npc_cheorwon_merchant",
+      "name": "김화 보부상 단주",
+      "role": "quest",
+      "map_id": "map_cheorwon",
+      "tile": [
+        6,
+        10
+      ],
+      "art_id": 402,
+      "frame_size": 80,
+      "render_size": 40,
+      "frames": 4,
+      "greeting": "고석정 한탄강에 수살귀가 들끓소! 나를 나루터까지 이동 호위하고 거점까지 지켜 주시오!"
+    },
+    {
+      "id": "npc_cheollyeong_sage",
+      "name": "철령 은둔 선비",
+      "role": "quest",
+      "map_id": "map_cheollyeong",
+      "tile": [
+        15,
+        10
+      ],
+      "art_id": 405,
+      "frame_size": 80,
+      "render_size": 40,
+      "frames": 4,
+      "greeting": "백사 이항복 대감의 〈철령 높은 봉에〉 시조 순서대로 팔괘 등불 4기를 밝히면 참된 도력(道力)이 개안될 것이오."
+    },
+    {
+      "id": "npc_hamheung_leader",
+      "name": "북청 사자놀음 우두머리",
+      "role": "quest",
+      "map_id": "map_hamheung",
+      "tile": [
+        7,
+        10
+      ],
+      "art_id": 404,
+      "frame_size": 80,
+      "render_size": 40,
+      "frames": 4,
+      "greeting": "벽사 북 3기를 울리고 쇠를 먹는 불가사리를 도술 불꽃으로 물리쳐 주시오!"
+    },
+    {
+      "id": "npc_gapsan_exile",
+      "name": "갑산 유배 선비 정약명",
+      "role": "quest",
+      "map_id": "map_gapsan",
+      "tile": [
+        6,
+        10
+      ],
+      "art_id": 401,
+      "frame_size": 80,
+      "render_size": 40,
+      "frames": 4,
+      "greeting": "이 삼수갑산 혹한 속에 화로 3곳에 불을 지피고 설산의 장산범을 물리쳐 주시게."
+    },
+    {
+      "id": "npc_hyesan_commander",
+      "name": "혜산진 첨사",
+      "role": "quest",
+      "map_id": "map_hyesan",
+      "tile": [
+        6,
+        10
+      ],
+      "art_id": 404,
+      "frame_size": 80,
+      "render_size": 40,
+      "frames": 4,
+      "greeting": "서→중→동 봉화대 3기를 점화하고 두억시니를 격퇴하면 청운도사님의 직필 서찰을 건네드리겠소!"
     }
   ]
 }

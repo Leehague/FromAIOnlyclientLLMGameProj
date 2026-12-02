@@ -339,3 +339,20 @@ python tools/designer_tool.py story list --json
 python tools/designer_tool.py story feedback --id main_act1 --target ch3 --text "도력 각성 연출에 스승의 붓글씨 대사 강화" --json
 python tools/designer_tool.py story approve --id main_act1 --note "메인 스토리 1막 최종 확정" --json
 ```
+
+---
+
+## 12. 보스 원자 액션 행동트리 & 강화학습 MDP 편집기 (`boss-bt`)
+
+저장 파일: `data/bosses.json` (`behavior_tree` 섹션)  
+보스의 모든 행동을 **8종 이산 원자 액션(`BossActionId 0..7` = 강화학습 MDP Action Space)**으로 분리해, 기획자가 JSON/CLI로 행동트리(`selector`/`sequence`/`condition`/`action`)를 조합하거나 추후 RL 정책(`SetBossRLPolicy`)을 그대로 연결할 수 있습니다.
+
+### 구현된 CLI 명령어
+| 기능 | CLI 명령어 |
+| :--- | :--- |
+| 이산 원자 액션(MDP Action Space 0~7) 목록 조회 | `boss-bt actions [--json]` |
+| 보스별 행동트리 상태 목록 | `boss-bt list [--json]` |
+| 특정 보스 행동트리 조회 | `boss-bt show --id <boss_id> [--json]` |
+| 보스 행동트리 루트 교체 | `boss-bt set --id <boss_id> (--json-file <파일> \| --json-data '<JSON>') [--json]` |
+| 보스 행동트리 노드 추가 | `boss-bt add-node --id <boss_id> [--parent root\|0.1] --json-data '<JSON>' [--json]` |
+| 보스 행동트리 & 액션 ID 무결성 검증 | `boss-bt validate [--json]` |

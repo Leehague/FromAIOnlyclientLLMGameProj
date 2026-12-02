@@ -33,6 +33,12 @@ public:
     void NotifyTargetKilled(const std::string& targetId);
     void NotifyNpcTalked(const std::string& npcId);
     void NotifyGathered(const std::string& gatherKey);
+    void NotifyPuzzleSolved(const std::string& puzzleTargetId);
+    void NotifyClueFound(const std::string& clueTargetId);
+    void NotifyEscortCompleted(const std::string& escortTargetId);
+    void NotifyStealthCleared(const std::string& stealthTargetId);
+    void NotifyStealthAlerted(const std::string& alertEventId);
+    bool IsStealthAlertTriggered(const std::string& alertEventId) const;
     void SyncItemObjectives();
 
     // Memento / Snapshot serialization (ID-keyed for forward compatibility)
@@ -43,4 +49,5 @@ private:
     void NotifyObjectiveProgress(const std::string& objType, const std::string& targetId, int delta = 1);
     QuestProgress* FindProgressMutable(const std::string& questId);
     std::vector<QuestProgress> m_progress;
+    std::vector<std::string> m_triggeredAlertEvents;
 };

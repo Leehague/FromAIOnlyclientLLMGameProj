@@ -1164,6 +1164,15 @@ class DesignerCore:
                 if sid not in items:
                     issues.append(f"[npcs.json] NPC '{n['id']}' sells unknown item '{sid}'")
         tile_specials = {t.get("special", "none") for t in tiles}
+        interactable_targets = set()
+        for mp in maps.values():
+            for itb in mp.get("interactables", []):
+                if itb.get("quest_target_id"):
+                    interactable_targets.add(itb["quest_target_id"])
+                if itb.get("group_id"):
+                    interactable_targets.add(itb["group_id"])
+                if itb.get("id"):
+                    interactable_targets.add(itb["id"])
         for q in quests:
             if q.get("giver_npc_id") not in npcs:
                 issues.append(f"[quests.json] Quest '{q['id']}' unknown giver_npc_id '{q.get('giver_npc_id')}'")
@@ -1182,6 +1191,12 @@ class DesignerCore:
                 elif otype == "gather":
                     if tid not in tile_specials:
                         issues.append(f"[quests.json] Quest '{q['id']}' unknown gather tile special '{tid}'")
+                elif otype in ("stealth", "puzzle", "escort", "clue"):
+                    if interactable_targets and tid not in interactable_targets:
+                        issues.append(f"[quests.json] Quest '{q['id']}' {otype} target_id '{tid}' not found in any map interactables")
+                    alt_k = obj.get("alt_kill_target_id", "")
+                    if alt_k and alt_k not in monsters and alt_k not in bosses:
+                        issues.append(f"[quests.json] Quest '{q['id']}' alt_kill_target_id '{alt_k}' unknown")
                 else:
                     issues.append(f"[quests.json] Quest '{q['id']}' unknown objective type '{otype}'")
             if q.get("reward_item_id") and q["reward_item_id"] not in items:
@@ -1204,6 +1219,10 @@ class DesignerCore:
         # Validate data/weapon_sockets.json (per-sheet hand socket coordinates & Art IDs)
         sock_check = self.validate_weapon_sockets()
         issues.extend(sock_check["issues"])
+
+        # Validate data/bosses.json atomic-action behavior trees (RL MDP action space)
+        bt_check = self.validate_boss_bts()
+        issues.extend(bt_check["issues"])
 
         return {"ok": len(issues) == 0, "issue_count": len(issues), "issues": issues}
 
@@ -3096,3 +3115,101 @@ class DesignerCore:
         })
         jpath.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return self.render_story_markdown(story_id)
+
+    # ==================================================================
+    # 12. ATOMIC-ACTION BOSS BEHAVIOR TREE & RL MDP EDITOR (data/bosses.json)
+    # ==================================================================
+    BOSS_ACTION_SPACE: Dict[str, Dict[str, Any]] = {
+        "idle_reposition": {"mdp_id": 0, "desc": "거리 유지 / 측면 선회"},
+        "chase_astar":     {"mdp_id": 1, "desc": "8방향 A* 플레이어 추적"},
+        "melee_slam":      {"mdp_id": 2, "desc": "근접 강타 (cooldown, power_mult)"},
+        "fireball_ring":   {"mdp_id": 3, "desc": "방사형 탄막 (cooldown, count, speed, power_mult)"},
+        "aoe_telegraph":   {"mdp_id": 4, "desc": "예고 장판 폭격 (cooldown, radius, telegraph_sec, count, power_mult)"},
+        "charge_dash":     {"mdp_id": 5, "desc": "예고 돌진 (cooldown, telegraph_sec)"},
+        "summon_minions":  {"mdp_id": 6, "desc": "부하 소환 (cooldown, count, summon_monster_id)"},
+        "enrage_roar":     {"mdp_id": 7, "desc": "광폭화 전환 포효"},
+    }
+    BOSS_BT_CONDITIONS: Tuple[str, ...] = (
+        "hp_below", "hp_above", "dist_below", "dist_above",
+        "enraged", "not_enraged", "cd_ready", "player_casting",
+    )
+
+    def list_boss_actions(self) -> List[Dict[str, Any]]:
+        return [
+            {"action": k, "mdp_id": v["mdp_id"], "description": v["desc"]}
+            for k, v in self.BOSS_ACTION_SPACE.items()
+        ]
+
+    def list_boss_bts(self) -> List[Dict[str, Any]]:
+        raw = self._read_json("data/bosses.json")
+        out = []
+        for b in raw.get("bosses", []):
+            bt = b.get("behavior_tree")
+            out.append({
+                "id": b.get("id", ""),
+                "name": b.get("name", ""),
+                "has_behavior_tree": isinstance(bt, dict),
+                "root_type": bt.get("type", "") if isinstance(bt, dict) else "",
+                "root_children": len(bt.get("children", [])) if isinstance(bt, dict) else 0,
+            })
+        return out
+
+    def get_boss_bt(self, boss_id: str) -> Dict[str, Any]:
+        raw = self._read_json("data/bosses.json")
+        b = next((x for x in raw.get("bosses", []) if x.get("id") == boss_id), None)
+        if not b:
+            raise ValueError(f"Boss not found: '{boss_id}'")
+        return {"id": boss_id, "name": b.get("name", boss_id), "behavior_tree": b.get("behavior_tree", {})}
+
+    def set_boss_bt(self, boss_id: str, bt_root: Dict[str, Any]) -> Dict[str, Any]:
+        raw = self._read_json("data/bosses.json")
+        b = next((x for x in raw.get("bosses", []) if x.get("id") == boss_id), None)
+        if not b:
+            raise ValueError(f"Boss not found: '{boss_id}'")
+        b["behavior_tree"] = bt_root
+        self._write_json("data/bosses.json", raw)
+        return {"id": boss_id, "updated": True, "behavior_tree": bt_root}
+
+    def add_boss_bt_node(self, boss_id: str, parent_path: str, node: Dict[str, Any]) -> Dict[str, Any]:
+        raw = self._read_json("data/bosses.json")
+        b = next((x for x in raw.get("bosses", []) if x.get("id") == boss_id), None)
+        if not b:
+            raise ValueError(f"Boss not found: '{boss_id}'")
+        cur = b.setdefault("behavior_tree", {"type": "selector", "name": "Root", "children": []})
+        if parent_path and parent_path != "root":
+            for tok in parent_path.split("."):
+                cur = cur.get("children", [])[int(tok)]
+        cur.setdefault("children", []).append(node)
+        self._write_json("data/bosses.json", raw)
+        return {"id": boss_id, "parent_path": parent_path, "added": node}
+
+    def validate_boss_bts(self) -> Dict[str, Any]:
+        issues: List[str] = []
+        raw = self._read_json("data/bosses.json")
+        monsters = {m["id"] for m in self._read_json("data/monsters.json").get("monsters", [])}
+        valid_node_types = {"selector", "sequence", "condition", "action"}
+
+        def _check(bid: str, node: Dict[str, Any], path: str) -> None:
+            nt = node.get("type", "")
+            if nt not in valid_node_types:
+                issues.append(f"[bosses.json] Boss '{bid}' BT '{path}' unknown node type '{nt}'")
+                return
+            if nt == "condition":
+                ck = node.get("cond", "")
+                if ck not in self.BOSS_BT_CONDITIONS:
+                    issues.append(f"[bosses.json] Boss '{bid}' BT '{path}' unknown condition '{ck}'")
+            elif nt == "action":
+                act = node.get("action", "")
+                if act not in self.BOSS_ACTION_SPACE:
+                    issues.append(f"[bosses.json] Boss '{bid}' BT '{path}' unknown atomic action '{act}'")
+                smid = node.get("summon_monster_id", "")
+                if smid and smid not in monsters:
+                    issues.append(f"[bosses.json] Boss '{bid}' BT '{path}' summon_monster_id '{smid}' unknown")
+            for idx, ch in enumerate(node.get("children", [])):
+                _check(bid, ch, f"{path}.{idx}")
+
+        for b in raw.get("bosses", []):
+            bt = b.get("behavior_tree")
+            if isinstance(bt, dict):
+                _check(b.get("id", ""), bt, "root")
+        return {"ok": len(issues) == 0, "issues": issues}

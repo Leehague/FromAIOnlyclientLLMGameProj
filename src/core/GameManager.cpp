@@ -1214,6 +1214,125 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Special Stat Doryeok (non-levelable, +MaxEnergy/+DosulPower), low regen, recovery skills & Main Story 1 verified\n";
     }
 
+    // Test Guard Vision/Alert Relay, Branching Stealth, Real Joseon Poem Puzzle, Hybrid Escort & RL-Ready Boss BT
+    {
+        // 1. Stealth Guard Alert Relay + Undetected vs Spotted-Captain Branching in map_hanyang
+        StartNewGame("StealthTester");
+        ChangeMap("map_hanyang", 5, 10, false);
+        if (!m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth")) {
+            std::cerr << "[SmokeTest] FAIL: Could not accept ms1_ch1_hanyang_stealth\n";
+            return 93;
+        }
+        // Branch A: Undetected clear
+        m_entityManager->InteractMapObjectById("hanyang_letter_clue");
+        m_entityManager->InteractMapObjectById("hanyang_east_gate");
+        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::ReadyToTurnIn) {
+            std::cerr << "[SmokeTest] FAIL: Undetected stealth branch did not reach ReadyToTurnIn\n";
+            return 94;
+        }
+        // Branch B: Spotted guard relays alert across chain -> Captain alerted -> must defeat Captain!
+        StartNewGame("StealthAlertTester");
+        ChangeMap("map_hanyang", 5, 10, false);
+        m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth");
+        m_entityManager->InteractMapObjectById("hanyang_letter_clue");
+        m_entityManager->PropagateGuardAlert(0);
+        if (!m_entityManager->WasCaptainAlerted() ||
+            m_entityManager->GetAlertedGuardCount() < 3 ||
+            !m_questManager->IsStealthAlertTriggered("hanyang_podu_spotted")) {
+            std::cerr << "[SmokeTest] FAIL: Guard alert propagation to Podu Captain failed\n";
+            return 95;
+        }
+        // Gate must be blocked once captain alerted
+        m_entityManager->InteractMapObjectById("hanyang_east_gate");
+        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") == QuestStatus::ReadyToTurnIn) {
+            std::cerr << "[SmokeTest] FAIL: Compromised stealth gate wrongly cleared without defeating Captain\n";
+            return 96;
+        }
+        m_questManager->NotifyTargetKilled("hanyang_podu_captain");
+        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::ReadyToTurnIn) {
+            std::cerr << "[SmokeTest] FAIL: Defeating alerted Podu Captain did not complete stealth branch\n";
+            return 97;
+        }
+
+        // 2. Real Joseon Sijo (이항복 〈철령 높은 봉에〉) 4-lantern deduction puzzle in map_cheollyeong
+        ChangeMap("map_cheollyeong", 15, 10, false);
+        m_questManager->AcceptQuest("ms1_ch4_cheollyeong_doryeok");
+        m_entityManager->InteractMapObjectById("cheollyeong_lantern_2"); // wrong first -> resets
+        m_entityManager->InteractMapObjectById("cheollyeong_lantern_1");
+        m_entityManager->InteractMapObjectById("cheollyeong_lantern_2");
+        m_entityManager->InteractMapObjectById("cheollyeong_lantern_3");
+        m_entityManager->InteractMapObjectById("cheollyeong_lantern_4");
+        const auto* ch4Prog = m_questManager->GetQuestProgress("ms1_ch4_cheollyeong_doryeok");
+        if (!ch4Prog || ch4Prog->counts.empty() || ch4Prog->counts[0] < 1) {
+            std::cerr << "[SmokeTest] FAIL: Cheollyeong real-poem 4-lantern puzzle failed\n";
+            return 98;
+        }
+
+        // 3. Hybrid Follow + Fixed-Point Defend Escort in map_cheorwon
+        ChangeMap("map_cheorwon", 8, 12, false);
+        m_questManager->AcceptQuest("ms1_ch3_cheorwon_escort");
+        m_entityManager->InteractMapObjectById("cheorwon_escort_start");
+        if (!m_entityManager->GetEscortState().active || m_entityManager->GetEscortState().defendingPoint) {
+            std::cerr << "[SmokeTest] FAIL: Hybrid escort did not enter Phase 1 (follow)\n";
+            return 99;
+        }
+        // Guide player step-by-step across Cheorwon river bridge (y=11) so ally follows smoothly into Phase 2 (defend point)
+        const int escortWaypoints[][2] = {{11, 11}, {14, 11}, {17, 11}, {21, 11}, {25, 11}};
+        for (const auto& wp : escortWaypoints) {
+            m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(wp[0], wp[1]);
+            for (int step = 0; step < 60 && !m_entityManager->GetEscortState().defendingPoint; ++step) {
+                m_entityManager->Update(0.05f);
+            }
+        }
+        for (int step = 0; step < 120 && !m_entityManager->GetEscortState().defendingPoint; ++step) {
+            m_entityManager->Update(0.05f);
+        }
+        if (!m_entityManager->GetEscortState().defendingPoint) {
+            std::cerr << "[SmokeTest] FAIL: Hybrid escort did not transition to Phase 2 (defend point)\n";
+            return 100;
+        }
+        for (int step = 0; step < 200 && m_entityManager->GetEscortState().active; ++step) {
+            m_entityManager->Update(0.05f);
+        }
+        const auto* ch3Prog = m_questManager->GetQuestProgress("ms1_ch3_cheorwon_escort");
+        if (!ch3Prog || ch3Prog->counts.size() < 2 || ch3Prog->counts[1] < 1) {
+            std::cerr << "[SmokeTest] FAIL: Hybrid escort Phase 2 completion failed\n";
+            return 101;
+        }
+
+        // 4. Atomic-Action Boss Behavior Tree & RL MDP Policy Hook in boss_room
+        ChangeMap("boss_room", 12, 13, false);
+        const BossSpec* alSpec = m_dataManager->GetBossSpec("ashen_lord");
+        if (!alSpec || !alSpec->hasBehaviorTree) {
+            std::cerr << "[SmokeTest] FAIL: ashen_lord missing data-driven behavior_tree\n";
+            return 102;
+        }
+        BossObservation obs = m_entityManager->ComputeBossObservation();
+        if (obs.features[0] <= 0.0f || obs.features[0] > 1.0f) {
+            std::cerr << "[SmokeTest] FAIL: Boss RL MDP observation vector out of range\n";
+            return 103;
+        }
+        // Drop HP below 50% -> BT must select EnrageRoar!
+        m_entityManager->GetBoss().hp = m_entityManager->GetBoss().maxHp / 3;
+        const BossBTNode* btNode = nullptr;
+        BossActionId btAct = m_entityManager->StepBossPolicyDecision(*alSpec, btNode);
+        if (btAct != BossActionId::EnrageRoar) {
+            std::cerr << "[SmokeTest] FAIL: Boss BT did not pick EnrageRoar at low HP\n";
+            return 104;
+        }
+        // Plug external RL Policy callback (Action Space = FireballRing)
+        m_entityManager->SetBossRLPolicy([](const BossObservation&) { return BossActionId::FireballRing; });
+        BossActionId rlAct = m_entityManager->StepBossPolicyDecision(*alSpec, btNode);
+        bool execOk = m_entityManager->ExecuteBossAtomicAction(rlAct, *alSpec, nullptr, 1.0f / 60.0f);
+        m_entityManager->ClearBossRLPolicy();
+        if (rlAct != BossActionId::FireballRing || !execOk) {
+            std::cerr << "[SmokeTest] FAIL: External RL Boss Policy callback or atomic action execution failed\n";
+            return 105;
+        }
+        RenderFrame();
+        std::cout << "[SmokeTest] Guard Vision/Alert Relay, Branching Stealth, Poem Puzzle, Hybrid Escort & RL-Ready Boss BT verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

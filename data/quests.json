@@ -454,6 +454,232 @@
       "dialogue_offer": "결계 너머 대도깨비 왕 쇠뿔이 장백산의 요기를 부추기고 있소. 무공과 도력을 모두 발휘해 쇠뿔을 쓰러뜨리고 청운도사님의 행방을 확인해 주시오!",
       "dialogue_progress": "붉은 결계문 너머 알현실에서 대도깨비 왕 쇠뿔을 쓰러뜨리고 돌아오시게.",
       "dialogue_complete": "해냈구려, 이도! 봉인석 위 청운도사님의 서찰에 '천지의 안개가 걷히는 날, 동쪽 무산부 고개에서 기다리마'라 적혀 있소. [도력 +5]와 함께 2막의 여정이 열렸소!"
+    },
+    {
+      "id": "ms1_ch1_hanyang_stealth",
+      "title": "[여정 1장 · 한양] 흥인지문 야밤 탈출 (잠입/발각 분기)",
+      "description": "고서점 화로에서 청운도사 서찰의 붉은 묵적을 조사하고, 병조 포졸들의 시야를 피해 흥인지문을 은밀 돌파하세요. (포두 대장에게 발각 전파 시 대장을 격파해야 돌파 가능!)",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_hanyang_scholar",
+      "objectives": [
+        {
+          "type": "clue",
+          "target_id": "hanyang_letter_clue",
+          "target_name": "옛 서찰 화로 조사",
+          "required_count": 1
+        },
+        {
+          "type": "stealth",
+          "target_id": "hanyang_east_gate",
+          "target_name": "흥인지문 돌파 (은밀 또는 포두 격파)",
+          "required_count": 1,
+          "alt_kill_target_id": "hanyang_podu_captain",
+          "alert_event_id": "hanyang_podu_spotted"
+        }
+      ],
+      "reward_gold": 120,
+      "reward_exp": 100,
+      "reward_item_id": "potion_hp",
+      "reward_item_count": 2,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "evasion": 3.0
+      },
+      "dialogue_offer": "포졸들이 순찰하며 서로 경보를 전파하오. 들키지 않고 성문을 빠져나가든, 포두 대장 강철수를 쓰러뜨리고 나가든 자네의 선택이오!",
+      "dialogue_progress": "병조 포졸의 시야 부채꼴을 조심하시오. 대장에게 경보가 닿으면 정면 승부를 벌여야 하오.",
+      "dialogue_complete": "흥인지문을 벗어났군! 이제 북관대로를 따라 누원·포천 축석령으로 향하게."
+    },
+    {
+      "id": "ms1_ch2_pocheon_spark",
+      "title": "[여정 2장 · 누원·포천] 축석령 돌탑과 도깨비불 입문",
+      "description": "축석령 돌탑 3기를 하→중→상 순서대로 쌓고, 누원점 숲길의 그슨대 2마리를 퇴치해 기초 도술 '도깨비불 부적'과 첫 도력(+1)을 얻으세요.",
+      "prereq_quest_id": "ms1_ch1_hanyang_stealth",
+      "giver_npc_id": "npc_pocheon_monk",
+      "objectives": [
+        {
+          "type": "puzzle",
+          "target_id": "pocheon_cairns",
+          "target_name": "축석령 돌탑 3기 순서 쌓기",
+          "required_count": 1
+        },
+        {
+          "type": "kill",
+          "target_id": "geuseundae",
+          "target_name": "그슨대",
+          "required_count": 2
+        }
+      ],
+      "reward_gold": 160,
+      "reward_exp": 130,
+      "reward_item_id": "potion_hp",
+      "reward_item_count": 2,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "doryeok": 1.0
+      },
+      "dialogue_offer": "축석령의 무너진 돌탑을 순서대로 세우고 그슨대를 물리치면, 청운 도우의 기초 도술 '도깨비불 부적'을 깨우쳐 주마.",
+      "dialogue_progress": "돌탑은 하단(基) → 중단(腰) → 상단(頂) 순서로 쌓아야 한다네.",
+      "dialogue_complete": "좋다! 이제 손끝에 작은 도력(+1)이 싹텄느니라. 철원 고석정을 지나 철령으로 오르거라!"
+    },
+    {
+      "id": "ms1_ch3_cheorwon_escort",
+      "title": "[여정 3장 · 철원·김화] 고석정 꺽지 단서와 보부상 호위",
+      "description": "고석정 꺽지 바위 표식을 조사하고, 김화 보부상을 나루터까지 이동 호위한 뒤 거점을 방어하세요.",
+      "prereq_quest_id": "ms1_ch2_pocheon_spark",
+      "giver_npc_id": "npc_cheorwon_merchant",
+      "objectives": [
+        {
+          "type": "clue",
+          "target_id": "cheorwon_kkeokji_clue",
+          "target_name": "고석정 꺽지 표식",
+          "required_count": 1
+        },
+        {
+          "type": "escort",
+          "target_id": "cheorwon_escort",
+          "target_name": "보부상 이동 호위 & 거점 방어",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 220,
+      "reward_exp": 160,
+      "reward_item_id": "sword_steel",
+      "reward_item_count": 1,
+      "reward_stat_points": 2,
+      "reward_bonus_stats": {
+        "atk": 3.0
+      },
+      "dialogue_offer": "수살귀가 들끓는 한탄강변을 건너 고석정 나루터까지 나를 호위하고 거점을 지켜 주시오!",
+      "dialogue_progress": "보부상 수레 지점에서 [E]로 호위를 시작해 나루터까지 이동한 뒤 8초간 버텨 주시오.",
+      "dialogue_complete": "목숨을 건졌소! 청운도사님은 동쪽 회양 철령 고개로 오르셨다오."
+    },
+    {
+      "id": "ms1_ch4_cheollyeong_doryeok",
+      "title": "[여정 4장 · 회양·철령] 〈철령 높은 봉에〉 등불 퍼즐과 도력 개안",
+      "description": "백사 이항복의 실존 시조 〈철령 높은 봉에〉 어순대로 팔괘 등불 비석 4기를 점화하고, 안개의 요괴 망량 2마리를 제압해 특수 스탯 도력(+5)을 본격 개안하세요.",
+      "prereq_quest_id": "ms1_ch3_cheorwon_escort",
+      "giver_npc_id": "npc_cheollyeong_sage",
+      "objectives": [
+        {
+          "type": "puzzle",
+          "target_id": "cheollyeong_poem",
+          "target_name": "이항복 시조 4등불 추리 점화",
+          "required_count": 1
+        },
+        {
+          "type": "kill",
+          "target_id": "mangnyang",
+          "target_name": "망량",
+          "required_count": 2
+        }
+      ],
+      "reward_gold": 300,
+      "reward_exp": 220,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 2,
+      "reward_stat_points": 3,
+      "reward_bonus_stats": {
+        "doryeok": 5.0
+      },
+      "dialogue_offer": "이항복 대감의 시조 순서(철령·구름 → 고신·비 → 구중·대궐 → 충정·등불)대로 4등불을 밝히고 망량을 물리치면 참된 도력이 열릴 것이오!",
+      "dialogue_progress": "각 비석의 시구를 읽고 시조의 원래 순서대로 4개의 등불을 점화하시오.",
+      "dialogue_complete": "장하구나! 단전 너머의 영기가 완전히 열려 [도력 +5]가 정식 개안되었다!"
+    },
+    {
+      "id": "ms1_ch5_hamheung_lion",
+      "title": "[여정 5장 · 함흥·북청] 사자놀음 벽사와 불가사리 토벌",
+      "description": "북청 장터의 벽사 북 3기를 울려 요마 결계를 깨고, 칼에 강하고 불 도술에 약한 불가사리를 격파하세요.",
+      "prereq_quest_id": "ms1_ch4_cheollyeong_doryeok",
+      "giver_npc_id": "npc_hamheung_leader",
+      "objectives": [
+        {
+          "type": "puzzle",
+          "target_id": "hamheung_drums",
+          "target_name": "북청 벽사 북 3기 의식",
+          "required_count": 1
+        },
+        {
+          "type": "kill",
+          "target_id": "bulgasari",
+          "target_name": "불가사리",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 360,
+      "reward_exp": 260,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 1,
+      "reward_stat_points": 3,
+      "reward_bonus_stats": {
+        "doryeok": 2.0
+      },
+      "dialogue_offer": "사자놀음 벽사 북 3기를 울리고 쇠를 먹는 불가사리를 불 도술로 잠재워 주시오!",
+      "dialogue_progress": "장터 남쪽의 벽사 북 3기를 모두 울리고 불가사리를 쓰러뜨려 주시오.",
+      "dialogue_complete": "통쾌하오! [도력 +2]가 깊어졌소. 이제 갑산부·삼수 설산으로 향하시게."
+    },
+    {
+      "id": "ms1_ch6_gapsan_exile",
+      "title": "[여정 6장 · 갑산·삼수] 설산 화로 점화와 장산범 격퇴",
+      "description": "삼수갑산 설산의 꺼진 화로 3곳에 불을 지피고, 설산의 흰 괴수 장산범을 격퇴하세요.",
+      "prereq_quest_id": "ms1_ch5_hamheung_lion",
+      "giver_npc_id": "npc_gapsan_exile",
+      "objectives": [
+        {
+          "type": "puzzle",
+          "target_id": "gapsan_braziers",
+          "target_name": "설산 화로 3곳 점화",
+          "required_count": 1
+        },
+        {
+          "type": "kill",
+          "target_id": "jangsanbeom",
+          "target_name": "장산범",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 420,
+      "reward_exp": 300,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 2,
+      "reward_stat_points": 3,
+      "reward_bonus_stats": {
+        "doryeok": 2.0
+      },
+      "dialogue_offer": "혹한 속에 꺼진 화로 3곳에 불씨를 지피고, 사람 목소리를 흉내 내는 장산범을 물리쳐 주시오.",
+      "dialogue_progress": "설산 곳곳의 화로 3곳을 점화하고 장산범을 쓰러뜨려 주시오.",
+      "dialogue_complete": "살아났소! [도력 +2]를 얻으셨구려. 동쪽 혜산진만 넘으면 고향 운흥촌일세!"
+    },
+    {
+      "id": "ms1_ch7_hyesan_beacon",
+      "title": "[여정 7장 · 혜산진] 압록강 봉화대 점화와 두억시니 격퇴",
+      "description": "압록강 초소의 서→중→동 봉화대 3기를 순서대로 점화하고, 야차 악귀 두억시니를 물리쳐 청운도사의 직필 서찰을 인수받으세요.",
+      "prereq_quest_id": "ms1_ch6_gapsan_exile",
+      "giver_npc_id": "npc_hyesan_commander",
+      "objectives": [
+        {
+          "type": "puzzle",
+          "target_id": "hyesan_beacons",
+          "target_name": "봉화대 서→중→동 3연속 점화",
+          "required_count": 1
+        },
+        {
+          "type": "kill",
+          "target_id": "dueoksini",
+          "target_name": "두억시니",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 500,
+      "reward_exp": 360,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 2,
+      "reward_stat_points": 4,
+      "reward_bonus_stats": {
+        "doryeok": 2.0
+      },
+      "dialogue_offer": "서→중→동 순서로 국경 봉화대를 점화하고 두억시니를 막아내면 스승님의 직필 서찰을 전해 드리겠소!",
+      "dialogue_progress": "봉화대 순서(서 ① → 중 ② → 동 ③)를 지켜 점화하고 두억시니를 격퇴하시오.",
+      "dialogue_complete": "해내셨소! 스승님의 서찰과 함께 [도력 +2]가 깃들었소. 동쪽 관문 너머 고향 운흥촌으로 귀향하시게!"
     }
   ]
 }

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <queue>
 
 static float VecLen(Vector2 v) {
     return std::sqrt(v.x * v.x + v.y * v.y);
@@ -387,6 +388,11 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
     m_player.dosulCastTimer = 0.0f;
     m_player.dosulHaloTimer = 0.0f;
     m_gatherCooldowns.clear();
+    m_relayPulses.clear();
+    m_captainAlerted = false;
+    m_activatedObjects.clear();
+    m_puzzleGroupProgress.clear();
+    m_escort = EscortMissionState{};
 
     // Populate NPCs for this map
     m_npcs.clear();
@@ -399,7 +405,7 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
         }
     }
 
-    // Populate Field Monsters
+    // Populate Field Monsters & Stealth Guards
     m_monsters.clear();
     const MapSpec* ms = data.GetMapSpec(mapId);
     if (ms) {
@@ -412,10 +418,15 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
             me.spawnPos = mapMgr.TileToWorldCenter(sp.tileX, sp.tileY);
             me.pos = me.spawnPos;
             me.patrolTarget = me.spawnPos;
+            Vector2 fDir = VecNorm(sp.initialFacing);
+            me.facingDir = (VecLen(fDir) > 0.1f) ? fDir : Vector2{0.0f, 1.0f};
+            for (const auto& pt : sp.patrolTiles) {
+                me.patrolWaypoints.push_back(mapMgr.TileToWorldCenter(static_cast<int>(pt.x), static_cast<int>(pt.y)));
+            }
             me.hp = mspec->maxHp;
             me.maxHp = mspec->maxHp;
             me.alive = true;
-            m_monsters.push_back(me);
+            m_monsters.push_back(std::move(me));
         }
 
         // Populate Boss
@@ -431,11 +442,14 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
                 m_boss.pos = m_boss.spawnPos;
                 m_boss.hp = bspec->maxHp;
                 m_boss.maxHp = bspec->maxHp;
-                m_boss.alive = !wasDefeated;
+                m_boss.alive = (ms->bossSpawn.bossId == "ashen_lord") ? !wasDefeated : true;
                 m_boss.enraged = false;
                 m_boss.fireballTimer = 2.4f;
                 m_boss.aoeTimer = 3.8f;
                 m_boss.chargeTimer = 5.5f;
+                m_boss.actionCooldowns.fill(0.0f);
+                m_boss.btDecisionTimer = 0.0f;
+                m_boss.summonedCount = 0;
             }
         }
     }
@@ -509,10 +523,16 @@ const NpcSpec* EntityManager::FindNearestInteractableNpc(float maxRange) const {
 }
 
 void EntityManager::Update(float dt) {
+    for (auto it = m_relayPulses.begin(); it != m_relayPulses.end();) {
+        it->timer -= dt;
+        if (it->timer <= 0.0f) it = m_relayPulses.erase(it);
+        else ++it;
+    }
     UpdatePlayer(dt);
     UpdateNpcs(dt);
     UpdateMonsters(dt);
     UpdateBoss(dt);
+    UpdateEscortMission(dt);
     RebuildSpatialGrids();
 }
 
@@ -559,10 +579,13 @@ void EntityManager::UpdatePlayer(float dt) {
         if (input.IsActionPressed(InputAction::Potion2)) GameManager::Get().Economy().UseOrEquipItem("potion_hi");
     }
 
-    // Interact with NPC, interact-only warp doorway, or nearby herb tile
+    // Interact with NPC, map puzzle/clue/stealth/escort object, interact-only warp, or nearby herb tile
     if (!uiBlocking && !stunned && input.IsActionPressed(InputAction::Interact)) {
         if (const NpcSpec* npc = FindNearestInteractableNpc(54.0f)) {
             ui.InteractWithNpc(*npc);
+            return;
+        }
+        if (TryInteractMapObject()) {
             return;
         }
         if (TryInteractWarp()) {
@@ -738,9 +761,15 @@ void EntityManager::UpdateMonsters(float dt) {
     m_lastActiveMonsterCount = 0;
     m_lastSleepingMonsterCount = 0;
 
-    for (auto& m : m_monsters) {
+    for (size_t idx = 0; idx < m_monsters.size(); ++idx) {
+        auto& m = m_monsters[idx];
         const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
         if (!spec) continue;
+
+        if (spec->aiRole == "guard" || spec->aiRole == "captain") {
+            UpdateGuardMonster(idx, m, *spec, dt);
+            continue;
+        }
 
         if (!m.alive) {
             m.respawnTimer -= dt;
@@ -852,25 +881,607 @@ void EntityManager::UpdateMonsters(float dt) {
     }
 }
 
+bool EntityManager::HasLineOfSight(Vector2 a, Vector2 b) const {
+    const auto& mapMgr = GameManager::Get().Map();
+    int ts = std::max(1, mapMgr.GetTileSize());
+    float dist = VecLen(Vector2{b.x - a.x, b.y - a.y});
+    int steps = std::max(1, static_cast<int>(dist / 12.0f));
+    for (int i = 1; i < steps; ++i) {
+        float t = static_cast<float>(i) / static_cast<float>(steps);
+        float px = a.x + (b.x - a.x) * t;
+        float py = a.y + (b.y - a.y) * t;
+        int tx = static_cast<int>(std::floor(px / static_cast<float>(ts)));
+        int ty = static_cast<int>(std::floor(py / static_cast<float>(ts)));
+        if (!mapMgr.IsTileWalkable(tx, ty)) return false;
+    }
+    return true;
+}
+
+int EntityManager::GetAlertedGuardCount() const {
+    int cnt = 0;
+    const auto& data = GameManager::Get().Data();
+    for (const auto& m : m_monsters) {
+        if (!m.alive) continue;
+        const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
+        if (spec && (spec->aiRole == "guard" || spec->aiRole == "captain") &&
+            (m.alertState == GuardAlertState::Alerted || m.alertState == GuardAlertState::Combat)) {
+            ++cnt;
+        }
+    }
+    return cnt;
+}
+
+void EntityManager::PropagateGuardAlert(size_t sourceIdx) {
+    if (sourceIdx >= m_monsters.size()) return;
+    const auto& data = GameManager::Get().Data();
+    auto& combat = GameManager::Get().Combat();
+
+    std::queue<size_t> q;
+    std::vector<bool> visited(m_monsters.size(), false);
+    q.push(sourceIdx);
+    visited[sourceIdx] = true;
+
+    const MonsterSpec* srcSpec = data.GetMonsterSpec(m_monsters[sourceIdx].specId);
+    if (m_monsters[sourceIdx].alertState == GuardAlertState::Patrol ||
+        m_monsters[sourceIdx].alertState == GuardAlertState::Suspicious) {
+        m_monsters[sourceIdx].alertState = GuardAlertState::Alerted;
+        if (srcSpec) {
+            GameManager::Get().AddToast(
+                data.FormatText("toast.stealth_guard_spotted", {srcSpec->name}), ORANGE, 2.5f);
+        }
+        combat.SpawnFloatingText(Vector2{m_monsters[sourceIdx].pos.x, m_monsters[sourceIdx].pos.y - 34.0f},
+                                 data.GetText("world.guard_alert_float"), RED, 14.0f);
+    }
+
+    bool captainReached = false;
+    std::string captainName;
+    std::string captainEventId;
+
+    while (!q.empty()) {
+        size_t u = q.front();
+        q.pop();
+        const MonsterSpec* uSpec = data.GetMonsterSpec(m_monsters[u].specId);
+        if (!uSpec) continue;
+        if (uSpec->aiRole == "captain") {
+            captainReached = true;
+            captainName = uSpec->name;
+            if (!uSpec->alertEventId.empty()) captainEventId = uSpec->alertEventId;
+        }
+
+        float relayR = std::max(32.0f, uSpec->relayRange);
+        for (size_t v = 0; v < m_monsters.size(); ++v) {
+            if (visited[v] || !m_monsters[v].alive) continue;
+            const MonsterSpec* vSpec = data.GetMonsterSpec(m_monsters[v].specId);
+            if (!vSpec || (vSpec->aiRole != "guard" && vSpec->aiRole != "captain")) continue;
+            float d = VecLen(Vector2{m_monsters[v].pos.x - m_monsters[u].pos.x,
+                                     m_monsters[v].pos.y - m_monsters[u].pos.y});
+            if (d <= relayR) {
+                visited[v] = true;
+                if (m_monsters[v].alertState != GuardAlertState::Combat) {
+                    m_monsters[v].alertState = GuardAlertState::Alerted;
+                }
+                m_monsters[v].alertRelayed = true;
+                m_relayPulses.push_back(GuardRelayPulse{m_monsters[u].pos, m_monsters[v].pos, 1.35f});
+                q.push(v);
+            }
+        }
+    }
+
+    if (captainReached) {
+        bool firstTrigger = !m_captainAlerted;
+        m_captainAlerted = true;
+        for (size_t i = 0; i < m_monsters.size(); ++i) {
+            if (!m_monsters[i].alive) continue;
+            const MonsterSpec* sp = data.GetMonsterSpec(m_monsters[i].specId);
+            if (sp && (sp->aiRole == "guard" || sp->aiRole == "captain") &&
+                (visited[i] || m_monsters[i].alertState == GuardAlertState::Alerted)) {
+                m_monsters[i].alertState = GuardAlertState::Combat;
+            }
+        }
+        if (firstTrigger) {
+            if (!captainEventId.empty()) {
+                GameManager::Get().Quests().NotifyStealthAlerted(captainEventId);
+            }
+            GameManager::Get().AddToast(
+                data.FormatText("toast.stealth_spotted_captain", {captainName}), RED, 3.8f);
+        }
+    }
+}
+
+void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const MonsterSpec& spec, float dt) {
+    auto& combat = GameManager::Get().Combat();
+    if (!m.alive) {
+        if (spec.aiRole == "captain") return; // Defeated captain does not respawn during mission
+        m.respawnTimer -= dt;
+        if (m.respawnTimer <= 0.0f) {
+            m.alive = true;
+            m.hp = spec.maxHp;
+            m.maxHp = spec.maxHp;
+            m.pos = m.spawnPos;
+            m.alertState = GuardAlertState::Patrol;
+            m.alertRelayed = false;
+            m.knockbackVel = {0.0f, 0.0f};
+            m.path.clear();
+        }
+        return;
+    }
+
+    ++m_lastActiveMonsterCount;
+    if (m.hitFlashTimer > 0.0f) m.hitFlashTimer -= dt;
+    if (m.attackCooldownTimer > 0.0f) m.attackCooldownTimer -= dt;
+    m.status.Update(dt);
+
+    if (VecLen(m.knockbackVel) > 4.0f) {
+        MoveEntityWithCollision(m.pos, m.radius, Vector2{m.knockbackVel.x * dt, m.knockbackVel.y * dt});
+        m.knockbackVel.x *= std::exp(-9.0f * dt);
+        m.knockbackVel.y *= std::exp(-9.0f * dt);
+    }
+    if (m.status.IsStunned()) return;
+
+    // Taking damage immediately alerts this guard and propagates alert along guard chain
+    if (m.hitFlashTimer > 0.0f && m.alertState != GuardAlertState::Combat) {
+        m.alertState = GuardAlertState::Combat;
+        PropagateGuardAlert(idx);
+    }
+
+    Vector2 toPlayer{m_player.pos.x - m.pos.x, m_player.pos.y - m.pos.y};
+    float dist = VecLen(toPlayer);
+
+    // Vision Cone check (range + angle + wall line-of-sight)
+    bool spottedInVision = false;
+    if (dist <= spec.visionRange) {
+        if (dist <= 28.0f) {
+            spottedInVision = HasLineOfSight(m.pos, m_player.pos);
+        } else {
+            Vector2 dirToP = VecNorm(toPlayer);
+            float dot = m.facingDir.x * dirToP.x + m.facingDir.y * dirToP.y;
+            float cosHalf = std::cos((spec.visionAngleDeg * 0.5f) * (PI / 180.0f));
+            if (dot >= cosHalf && HasLineOfSight(m.pos, m_player.pos)) {
+                spottedInVision = true;
+            }
+        }
+    }
+
+    if (spottedInVision) {
+        m.facingDir = VecNorm(toPlayer);
+        m.facingLeft = (m.facingDir.x < 0.0f);
+        if (m.alertState == GuardAlertState::Patrol || m.alertState == GuardAlertState::Suspicious) {
+            PropagateGuardAlert(idx);
+        }
+    }
+
+    if (m.alertState == GuardAlertState::Combat || m.alertState == GuardAlertState::Alerted) {
+        m.facingDir = VecNorm(toPlayer);
+        m.facingLeft = (m.facingDir.x < 0.0f);
+        if (dist > spec.attackRange * 0.85f) {
+            m.repathTimer -= dt;
+            if (m.repathTimer <= 0.0f || m.path.empty()) {
+                m.repathTimer = 0.25f;
+                m.path = GameManager::Get().Map().FindPath(m.pos, m_player.pos, m.radius);
+            }
+            while (!m.path.empty() && VecLen(Vector2{m.path.front().x - m.pos.x, m.path.front().y - m.pos.y}) < 10.0f) {
+                m.path.erase(m.path.begin());
+            }
+            Vector2 moveTarget = m.path.empty() ? m_player.pos : m.path.front();
+            Vector2 dir = VecNorm(Vector2{moveTarget.x - m.pos.x, moveTarget.y - m.pos.y});
+            MoveEntityWithCollision(m.pos, m.radius, Vector2{dir.x * spec.moveSpeed * dt, dir.y * spec.moveSpeed * dt});
+        }
+        if (dist <= spec.attackRange + m_player.radius && m.attackCooldownTimer <= 0.0f) {
+            m.attackCooldownTimer = spec.attackCooldown;
+            combat.DamagePlayer(spec.atk, m.pos);
+        }
+    } else if (!m.patrolWaypoints.empty()) {
+        // Ordered guard patrol along waypoints
+        Vector2 wp = m.patrolWaypoints[m.patrolWaypointIdx % m.patrolWaypoints.size()];
+        Vector2 toWp{wp.x - m.pos.x, wp.y - m.pos.y};
+        if (VecLen(toWp) < 8.0f) {
+            m.patrolWaitTimer -= dt;
+            if (m.patrolWaitTimer <= 0.0f) {
+                m.patrolWaitTimer = 1.2f;
+                m.patrolWaypointIdx = (m.patrolWaypointIdx + 1) % m.patrolWaypoints.size();
+            }
+        } else {
+            Vector2 dir = VecNorm(toWp);
+            m.facingDir = dir;
+            m.facingLeft = (dir.x < 0.0f);
+            MoveEntityWithCollision(m.pos, m.radius, Vector2{dir.x * spec.moveSpeed * 0.55f * dt, dir.y * spec.moveSpeed * 0.55f * dt});
+        }
+    }
+
+    m.animTimer += dt * 5.5f;
+    if (m.animTimer >= 1.0f) {
+        m.animTimer -= 1.0f;
+        m.animFrame = (m.animFrame + 1) % spec.frames;
+    }
+}
+
+bool EntityManager::TryInteractMapObject() {
+    const auto& mapMgr = GameManager::Get().Map();
+    const MapSpec* ms = GameManager::Get().Data().GetMapSpec(mapMgr.GetCurrentMapId());
+    if (!ms || ms->interactables.empty()) return false;
+
+    const MapInteractableSpec* best = nullptr;
+    float bestDistSq = 56.0f * 56.0f;
+    for (const auto& obj : ms->interactables) {
+        Vector2 pos = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
+        float dx = pos.x - m_player.pos.x;
+        float dy = pos.y - m_player.pos.y;
+        float d2 = dx * dx + dy * dy;
+        if (d2 <= bestDistSq) {
+            bestDistSq = d2;
+            best = &obj;
+        }
+    }
+    return best ? InteractMapObjectById(best->id) : false;
+}
+
+bool EntityManager::InteractMapObjectById(const std::string& objId) {
+    const auto& mapMgr = GameManager::Get().Map();
+    const auto& data = GameManager::Get().Data();
+    const MapSpec* ms = data.GetMapSpec(mapMgr.GetCurrentMapId());
+    if (!ms) return false;
+
+    const MapInteractableSpec* obj = nullptr;
+    for (const auto& it : ms->interactables) {
+        if (it.id == objId) {
+            obj = &it;
+            break;
+        }
+    }
+    if (!obj) return false;
+
+    auto& quests = GameManager::Get().Quests();
+    if (obj->kind == "puzzle_node") {
+        if (!obj->inspectText.empty()) {
+            GameManager::Get().AddToast(obj->inspectText, obj->accentColor, 3.2f);
+        }
+        if (obj->orderIndex > 0) {
+            int curStep = m_puzzleGroupProgress[obj->groupId];
+            if (curStep >= obj->totalInGroup) return true;
+            if (obj->orderIndex == curStep + 1) {
+                m_puzzleGroupProgress[obj->groupId] = obj->orderIndex;
+                m_activatedObjects.insert(obj->id);
+                GameManager::Get().AddToast(
+                    data.FormatText("toast.puzzle_step_ok", {
+                        std::to_string(obj->orderIndex), std::to_string(obj->totalInGroup), obj->label
+                    }), LIME, 2.4f);
+                if (obj->orderIndex >= obj->totalInGroup) {
+                    GameManager::Get().AddToast(data.FormatText("toast.puzzle_solved", {obj->groupId}), GOLD, 3.2f);
+                    quests.NotifyPuzzleSolved(obj->questTargetId);
+                }
+            } else {
+                // Wrong sequence -> reset group so player re-reads poem/clue texts
+                m_puzzleGroupProgress[obj->groupId] = 0;
+                for (const auto& other : ms->interactables) {
+                    if (other.groupId == obj->groupId) m_activatedObjects.erase(other.id);
+                }
+                GameManager::Get().AddToast(data.GetText("toast.puzzle_wrong_order"), ORANGE, 2.8f);
+            }
+        } else {
+            m_activatedObjects.insert(obj->id);
+            int done = 0;
+            for (const auto& other : ms->interactables) {
+                if (other.groupId == obj->groupId && m_activatedObjects.count(other.id)) ++done;
+            }
+            if (done >= obj->totalInGroup) {
+                GameManager::Get().AddToast(data.FormatText("toast.puzzle_solved", {obj->label}), GOLD, 3.0f);
+                quests.NotifyPuzzleSolved(obj->questTargetId);
+            }
+        }
+        return true;
+    }
+    if (obj->kind == "clue") {
+        bool first = (m_activatedObjects.insert(obj->id)).second;
+        if (!obj->inspectText.empty()) {
+            GameManager::Get().AddToast(obj->inspectText, SKYBLUE, 3.5f);
+        }
+        if (first) {
+            GameManager::Get().AddToast(data.FormatText("toast.clue_found", {obj->label}), LIME, 2.5f);
+            quests.NotifyClueFound(obj->questTargetId);
+        }
+        return true;
+    }
+    if (obj->kind == "stealth_goal") {
+        if (m_captainAlerted) {
+            GameManager::Get().AddToast(data.GetText("toast.stealth_must_defeat_captain"), RED, 3.0f);
+            return true;
+        }
+        m_activatedObjects.insert(obj->id);
+        GameManager::Get().AddToast(data.GetText("toast.stealth_undetected_clear"), LIME, 3.2f);
+        quests.NotifyStealthCleared(obj->questTargetId);
+        return true;
+    }
+    if (obj->kind == "escort_start") {
+        if (m_escort.active) return true;
+        Vector2 startPos = mapMgr.TileToWorldCenter(obj->tileX, obj->tileY);
+        Vector2 goalPos = startPos;
+        for (const auto& other : ms->interactables) {
+            if (other.kind == "escort_goal" && other.groupId == obj->groupId) {
+                goalPos = mapMgr.TileToWorldCenter(other.tileX, other.tileY);
+                break;
+            }
+        }
+        m_escort = EscortMissionState{};
+        m_escort.active = true;
+        m_escort.defendingPoint = false;
+        m_escort.groupId = obj->groupId;
+        m_escort.questTargetId = obj->questTargetId;
+        m_escort.allyName = obj->label;
+        m_escort.allyPos = startPos;
+        m_escort.goalPos = goalPos;
+        m_escort.defendDuration = 8.0f;
+        m_escort.defendTimer = 0.0f;
+        GameManager::Get().AddToast(data.FormatText("toast.escort_start", {obj->label}), GOLD, 3.0f);
+        return true;
+    }
+    return false;
+}
+
+void EntityManager::UpdateEscortMission(float dt) {
+    if (!m_escort.active) return;
+    const auto& data = GameManager::Get().Data();
+
+    if (!m_escort.defendingPoint) {
+        // Phase 1: Hybrid Follow-Player Escort (NPC follows player smoothly toward destination)
+        Vector2 toPlayer{m_player.pos.x - m_escort.allyPos.x, m_player.pos.y - m_escort.allyPos.y};
+        float dP = VecLen(toPlayer);
+        if (dP > 28.0f && dP < 340.0f) {
+            Vector2 dir = VecNorm(toPlayer);
+            MoveEntityWithCollision(m_escort.allyPos, 11.0f, Vector2{dir.x * 125.0f * dt, dir.y * 125.0f * dt});
+        }
+        float dGoal = VecLen(Vector2{m_escort.goalPos.x - m_escort.allyPos.x, m_escort.goalPos.y - m_escort.allyPos.y});
+        if (dGoal <= 42.0f) {
+            m_escort.defendingPoint = true;
+            m_escort.defendTimer = m_escort.defendDuration;
+            GameManager::Get().AddToast(
+                data.FormatText("toast.escort_defend_phase", {std::to_string(static_cast<int>(m_escort.defendDuration))}),
+                SKYBLUE, 3.2f);
+        }
+    } else {
+        // Phase 2: Fixed-Point Defense Hold
+        m_escort.defendTimer -= dt;
+        if (m_escort.defendTimer <= 0.0f) {
+            m_escort.active = false;
+            m_escort.defendingPoint = false;
+            GameManager::Get().AddToast(data.GetText("toast.escort_complete"), GOLD, 3.2f);
+            GameManager::Get().Quests().NotifyEscortCompleted(m_escort.questTargetId);
+        }
+    }
+}
+
+BossObservation EntityManager::ComputeBossObservation() const {
+    BossObservation obs{};
+    Vector2 toP{m_player.pos.x - m_boss.pos.x, m_player.pos.y - m_boss.pos.y};
+    float dist = VecLen(toP);
+    Vector2 dir = (dist > 0.01f) ? Vector2{toP.x / dist, toP.y / dist} : Vector2{0.0f, 1.0f};
+    obs.features[0] = std::clamp(static_cast<float>(m_boss.hp) / static_cast<float>(std::max(1, m_boss.maxHp)), 0.0f, 1.0f);
+    obs.features[1] = m_boss.enraged ? 1.0f : 0.0f;
+    obs.features[2] = std::clamp(dist / 360.0f, 0.0f, 1.0f);
+    obs.features[3] = dir.x;
+    obs.features[4] = dir.y;
+    obs.features[5] = std::clamp(static_cast<float>(m_player.hp) / static_cast<float>(std::max(1, m_player.maxHp)), 0.0f, 1.0f);
+    obs.features[6] = (m_player.animState == AnimState::Attack) ? 1.0f : 0.0f;
+    obs.features[7] = (m_player.animState == AnimState::DosulCast) ? 1.0f : 0.0f;
+    obs.features[8]  = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::MeleeSlam)] <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[9]  = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::FireballRing)] <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[10] = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::AoeTelegraph)] <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[11] = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::ChargeDash)] <= 0.0f) ? 1.0f : 0.0f;
+    return obs;
+}
+
+bool EntityManager::EvaluateBossBTNode(const BossBTNode& node, const BossObservation& obs,
+                                       const BossSpec& /*spec*/, const BossBTNode*& outActionNode) const {
+    if (node.type == "selector") {
+        for (const auto& ch : node.children) {
+            if (EvaluateBossBTNode(ch, obs, *GameManager::Get().Data().GetBossSpec(m_boss.specId), outActionNode)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (node.type == "sequence") {
+        const BossBTNode* chosen = nullptr;
+        for (const auto& ch : node.children) {
+            if (!EvaluateBossBTNode(ch, obs, *GameManager::Get().Data().GetBossSpec(m_boss.specId), chosen)) {
+                return false;
+            }
+        }
+        if (chosen) outActionNode = chosen;
+        return true;
+    }
+    if (node.type == "condition") {
+        float distPx = obs.features[2] * 360.0f;
+        if (node.condKey == "hp_below")       return obs.features[0] <= node.threshold;
+        if (node.condKey == "hp_above")       return obs.features[0] >= node.threshold;
+        if (node.condKey == "dist_below")     return distPx <= node.threshold;
+        if (node.condKey == "dist_above")     return distPx >= node.threshold;
+        if (node.condKey == "enraged")        return m_boss.enraged;
+        if (node.condKey == "not_enraged")    return !m_boss.enraged;
+        if (node.condKey == "player_casting") return (obs.features[7] > 0.5f);
+        if (node.condKey == "cd_ready") {
+            size_t ai = static_cast<size_t>(node.actionId);
+            return ai < m_boss.actionCooldowns.size() && m_boss.actionCooldowns[ai] <= 0.0f;
+        }
+        return true;
+    }
+    if (node.type == "action") {
+        size_t ai = static_cast<size_t>(node.actionId);
+        if (ai < m_boss.actionCooldowns.size() && m_boss.actionCooldowns[ai] > 0.0f) {
+            return false;
+        }
+        outActionNode = &node;
+        return true;
+    }
+    return false;
+}
+
+BossActionId EntityManager::StepBossPolicyDecision(const BossSpec& spec, const BossBTNode*& outActionNode) {
+    outActionNode = nullptr;
+    BossObservation obs = ComputeBossObservation();
+    ++m_boss.rlDecisionSteps;
+
+    // 1. Pluggable External RL Policy (MDP: obs -> discrete action space 0..7)
+    if (m_bossRLPolicy) {
+        BossActionId act = m_bossRLPolicy(obs);
+        int ai = std::clamp(static_cast<int>(act), 0, static_cast<int>(BossActionId::Count) - 1);
+        return static_cast<BossActionId>(ai);
+    }
+
+    // 2. Data-Driven Behavior Tree Policy (data/bosses.json -> behavior_tree)
+    if (spec.hasBehaviorTree) {
+        if (EvaluateBossBTNode(spec.behaviorTree, obs, spec, outActionNode) && outActionNode) {
+            return outActionNode->actionId;
+        }
+    }
+    return BossActionId::ChaseAStar;
+}
+
+bool EntityManager::ExecuteBossAtomicAction(BossActionId actionId, const BossSpec& spec,
+                                            const BossBTNode* paramsNode, float dt) {
+    auto& combat = GameManager::Get().Combat();
+    const auto& data = GameManager::Get().Data();
+    Vector2 toPlayer{m_player.pos.x - m_boss.pos.x, m_player.pos.y - m_boss.pos.y};
+    float dist = VecLen(toPlayer);
+    size_t ai = static_cast<size_t>(actionId);
+    float cdOverride = paramsNode ? paramsNode->cooldown : -1.0f;
+    float pMult = paramsNode ? paramsNode->powerMult : 1.0f;
+
+    m_boss.lastAction = actionId;
+    m_boss.lastStepReward = 0.0f;
+
+    switch (actionId) {
+        case BossActionId::IdleReposition: {
+            Vector2 dir = VecNorm(toPlayer);
+            Vector2 tangent{-dir.y, dir.x};
+            float speed = (m_boss.enraged ? spec.enrageSpeed : spec.moveSpeed) * 0.6f;
+            MoveEntityWithCollision(m_boss.pos, m_boss.radius, Vector2{tangent.x * speed * dt, tangent.y * speed * dt});
+            return true;
+        }
+        case BossActionId::ChaseAStar: {
+            float speed = m_boss.enraged ? spec.enrageSpeed : spec.moveSpeed;
+            if (dist > spec.attackRange * 0.85f) {
+                m_boss.repathTimer -= dt;
+                if (m_boss.repathTimer <= 0.0f || m_boss.path.empty()) {
+                    m_boss.repathTimer = 0.25f;
+                    m_boss.path = GameManager::Get().Map().FindPath(m_boss.pos, m_player.pos, m_boss.radius);
+                }
+                while (!m_boss.path.empty() && VecLen(Vector2{m_boss.path.front().x - m_boss.pos.x, m_boss.path.front().y - m_boss.pos.y}) < 14.0f) {
+                    m_boss.path.erase(m_boss.path.begin());
+                }
+                Vector2 moveTarget = m_boss.path.empty() ? m_player.pos : m_boss.path.front();
+                Vector2 dir = VecNorm(Vector2{moveTarget.x - m_boss.pos.x, moveTarget.y - m_boss.pos.y});
+                MoveEntityWithCollision(m_boss.pos, m_boss.radius, Vector2{dir.x * speed * dt, dir.y * speed * dt});
+            }
+            return true;
+        }
+        case BossActionId::MeleeSlam: {
+            if (m_boss.actionCooldowns[ai] > 0.0f) return false;
+            m_boss.actionCooldowns[ai] = (cdOverride >= 0.0f) ? cdOverride : (m_boss.enraged ? spec.attackCooldown * 0.8f : spec.attackCooldown);
+            if (dist <= spec.attackRange + m_player.radius + 10.0f) {
+                int dmg = std::max(1, static_cast<int>(std::round(spec.atk * pMult)));
+                combat.DamagePlayer(dmg, m_boss.pos);
+                m_boss.lastStepReward += 1.0f;
+            }
+            return true;
+        }
+        case BossActionId::FireballRing: {
+            if (m_boss.actionCooldowns[ai] > 0.0f) return false;
+            m_boss.actionCooldowns[ai] = (cdOverride >= 0.0f) ? cdOverride : (m_boss.enraged ? spec.fireballCooldown * 0.72f : spec.fireballCooldown);
+            int count = paramsNode ? paramsNode->count : (m_boss.enraged ? spec.fireballCountP2 : spec.fireballCountP1);
+            float spd = paramsNode ? paramsNode->speed : spec.fireballSpeed;
+            m_boss.fireballAngleOffset += 0.35f;
+            for (int i = 0; i < count; ++i) {
+                float angle = m_boss.fireballAngleOffset + (2.0f * PI * i) / static_cast<float>(std::max(1, count));
+                Vector2 vel{std::cos(angle) * spd, std::sin(angle) * spd};
+                combat.SpawnProjectile(m_boss.pos, vel, std::max(1, static_cast<int>(spec.atk * 0.85f * pMult)), false, 603);
+            }
+            m_boss.lastStepReward += 0.35f;
+            return true;
+        }
+        case BossActionId::AoeTelegraph: {
+            if (m_boss.actionCooldowns[ai] > 0.0f) return false;
+            m_boss.actionCooldowns[ai] = (cdOverride >= 0.0f) ? cdOverride : (m_boss.enraged ? spec.aoeCooldown * 0.75f : spec.aoeCooldown);
+            float rad = paramsNode ? paramsNode->radius : spec.aoeRadius;
+            float tel = paramsNode ? paramsNode->telegraphSec : spec.aoeTelegraph;
+            int cnt = paramsNode ? std::clamp(paramsNode->count, 1, 5) : (m_boss.enraged ? 3 : 1);
+            combat.SpawnTelegraphZone(m_player.pos, rad, tel, static_cast<int>(spec.atk * 1.35f * pMult));
+            for (int extra = 1; extra < cnt; ++extra) {
+                Vector2 offPos{
+                    m_player.pos.x + static_cast<float>(GetRandomValue(-85, 85)),
+                    m_player.pos.y + static_cast<float>(GetRandomValue(-85, 85))
+                };
+                combat.SpawnTelegraphZone(offPos, rad * 0.85f, tel + 0.22f * extra, static_cast<int>(spec.atk * 1.2f * pMult));
+            }
+            m_boss.lastStepReward += 0.45f;
+            return true;
+        }
+        case BossActionId::ChargeDash: {
+            if (m_boss.actionCooldowns[ai] > 0.0f) return false;
+            m_boss.actionCooldowns[ai] = (cdOverride >= 0.0f) ? cdOverride : spec.chargeCooldown;
+            m_boss.chargeTelegraphTimer = paramsNode ? paramsNode->telegraphSec : 0.65f;
+            m_boss.chargeDir = VecNorm(toPlayer);
+            m_boss.path.clear();
+            m_boss.repathTimer = 0.0f;
+            combat.SpawnFloatingText(Vector2{m_boss.pos.x, m_boss.pos.y - 42.0f},
+                                     data.GetText("combat.boss_charge_float"), ORANGE, 18.0f);
+            m_boss.lastStepReward += 0.4f;
+            return true;
+        }
+        case BossActionId::SummonMinions: {
+            if (m_boss.actionCooldowns[ai] > 0.0f || m_boss.summonedCount >= 4) return false;
+            m_boss.actionCooldowns[ai] = (cdOverride >= 0.0f) ? cdOverride : 12.0f;
+            std::string mid = (paramsNode && !paramsNode->summonMonsterId.empty()) ? paramsNode->summonMonsterId : "skeleton";
+            const MonsterSpec* mspec = data.GetMonsterSpec(mid);
+            if (!mspec) return false;
+            int cnt = paramsNode ? std::clamp(paramsNode->count, 1, 2) : 1;
+            for (int k = 0; k < cnt && m_boss.summonedCount < 4; ++k) {
+                Vector2 sp{m_boss.pos.x + (k == 0 ? -36.0f : 36.0f), m_boss.pos.y + 18.0f};
+                if (!GameManager::Get().Map().IsCircleWalkable(sp, 13.0f)) sp = m_boss.pos;
+                MonsterEntity me;
+                me.instanceId = m_nextMonsterInstanceId++;
+                me.specId = mspec->id;
+                me.spawnPos = sp;
+                me.pos = sp;
+                me.patrolTarget = sp;
+                me.hp = mspec->maxHp;
+                me.maxHp = mspec->maxHp;
+                me.alive = true;
+                m_monsters.push_back(std::move(me));
+                ++m_boss.summonedCount;
+            }
+            GameManager::Get().AddToast(data.FormatText("toast.boss_summon", {spec.name}), ORANGE, 2.5f);
+            m_boss.lastStepReward += 0.5f;
+            return true;
+        }
+        case BossActionId::EnrageRoar: {
+            if (m_boss.enraged) return false;
+            m_boss.enraged = true;
+            m_boss.actionCooldowns[ai] = 999.0f;
+            GameManager::Get().AddToast(data.FormatText("toast.boss_enrage", {spec.name}), RED, 3.8f);
+            combat.SpawnFloatingText(Vector2{m_boss.pos.x, m_boss.pos.y - 44.0f},
+                                     data.GetText("combat.boss_enrage_float"), RED, 24.0f);
+            m_boss.lastStepReward += 0.8f;
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
 void EntityManager::UpdateBoss(float dt) {
     if (!m_boss.active || !m_boss.alive) return;
     const BossSpec* spec = GameManager::Get().Data().GetBossSpec(m_boss.specId);
     if (!spec) return;
 
     auto& combat = GameManager::Get().Combat();
+    const auto& data = GameManager::Get().Data();
 
     if (m_boss.hitFlashTimer > 0.0f) m_boss.hitFlashTimer -= dt;
     if (m_boss.attackCooldownTimer > 0.0f) m_boss.attackCooldownTimer -= dt;
-    m_boss.status.Update(dt);
-
-    // Check Phase 2 Enrage transition
-    const auto& data = GameManager::Get().Data();
-    if (!m_boss.enraged && static_cast<float>(m_boss.hp) <= static_cast<float>(m_boss.maxHp) * spec->enrageHpRatio) {
-        m_boss.enraged = true;
-        GameManager::Get().AddToast(data.FormatText("toast.boss_enrage", {spec->name}), RED, 3.8f);
-        combat.SpawnFloatingText(Vector2{m_boss.pos.x, m_boss.pos.y - 44.0f},
-                                 data.GetText("combat.boss_enrage_float"), RED, 24.0f);
+    for (float& cd : m_boss.actionCooldowns) {
+        if (cd > 0.0f) cd = std::max(0.0f, cd - dt);
     }
+    m_boss.status.Update(dt);
 
     // Apply light knockback
     if (VecLen(m_boss.knockbackVel) > 4.0f) {
@@ -886,7 +1497,7 @@ void EntityManager::UpdateBoss(float dt) {
     Vector2 toPlayer{m_player.pos.x - m_boss.pos.x, m_player.pos.y - m_boss.pos.y};
     float dist = VecLen(toPlayer);
 
-    // Phase 2 Dash Charge Logic
+    // Ongoing Charge Dash execution
     if (m_boss.chargeTelegraphTimer > 0.0f) {
         m_boss.chargeTelegraphTimer -= dt;
         if (m_boss.chargeTelegraphTimer <= 0.0f) {
@@ -900,74 +1511,30 @@ void EntityManager::UpdateBoss(float dt) {
         if (dist <= m_boss.radius + m_player.radius + 8.0f) {
             combat.DamagePlayer(static_cast<int>(spec->atk * 1.4f), m_boss.pos);
         }
+    } else if (m_bossRLPolicy || spec->hasBehaviorTree) {
+        // Atomic-Action Behavior Tree / RL MDP Policy Pipeline
+        const BossBTNode* chosenNode = nullptr;
+        BossActionId act = StepBossPolicyDecision(*spec, chosenNode);
+        if (!ExecuteBossAtomicAction(act, *spec, chosenNode, dt)) {
+            ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
+        }
+        // Keep A* movement flowing smoothly between periodic ranged/AoE casts
+        if (act != BossActionId::ChaseAStar && act != BossActionId::IdleReposition && act != BossActionId::ChargeDash) {
+            ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
+        }
     } else {
-        // Standard boss pursuit via A* pathfinding (routes cleanly around obsidian pillars)
-        float speed = m_boss.enraged ? spec->enrageSpeed : spec->moveSpeed;
-        if (dist > spec->attackRange * 0.85f) {
-            m_boss.repathTimer -= dt;
-            if (m_boss.repathTimer <= 0.0f || m_boss.path.empty()) {
-                m_boss.repathTimer = 0.25f;
-                m_boss.path = GameManager::Get().Map().FindPath(m_boss.pos, m_player.pos, m_boss.radius);
-            }
-
-            while (!m_boss.path.empty() && VecLen(Vector2{m_boss.path.front().x - m_boss.pos.x, m_boss.path.front().y - m_boss.pos.y}) < 14.0f) {
-                m_boss.path.erase(m_boss.path.begin());
-            }
-
-            Vector2 moveTarget = m_boss.path.empty() ? m_player.pos : m_boss.path.front();
-            Vector2 dir = VecNorm(Vector2{moveTarget.x - m_boss.pos.x, moveTarget.y - m_boss.pos.y});
-            MoveEntityWithCollision(m_boss.pos, m_boss.radius, Vector2{dir.x * speed * dt, dir.y * speed * dt});
+        // Legacy fallback when a boss has no behavior_tree defined
+        if (!m_boss.enraged && static_cast<float>(m_boss.hp) <= static_cast<float>(m_boss.maxHp) * spec->enrageHpRatio) {
+            ExecuteBossAtomicAction(BossActionId::EnrageRoar, *spec, nullptr, dt);
         }
-
-        // Melee Slam
-        if (dist <= spec->attackRange + m_player.radius && m_boss.attackCooldownTimer <= 0.0f) {
-            m_boss.attackCooldownTimer = m_boss.enraged ? spec->attackCooldown * 0.8f : spec->attackCooldown;
-            combat.DamagePlayer(spec->atk, m_boss.pos);
+        ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
+        if (dist <= spec->attackRange + m_player.radius) {
+            ExecuteBossAtomicAction(BossActionId::MeleeSlam, *spec, nullptr, dt);
         }
-
-        // Pattern 1: Radial Fireball Barrage
-        m_boss.fireballTimer -= dt;
-        if (m_boss.fireballTimer <= 0.0f) {
-            m_boss.fireballTimer = m_boss.enraged ? spec->fireballCooldown * 0.72f : spec->fireballCooldown;
-            int count = m_boss.enraged ? spec->fireballCountP2 : spec->fireballCountP1;
-            m_boss.fireballAngleOffset += 0.35f;
-            for (int i = 0; i < count; ++i) {
-                float angle = m_boss.fireballAngleOffset + (2.0f * PI * i) / static_cast<float>(count);
-                Vector2 vel{std::cos(angle) * spec->fireballSpeed, std::sin(angle) * spec->fireballSpeed};
-                combat.SpawnProjectile(m_boss.pos, vel, static_cast<int>(spec->atk * 0.85f), false, 603);
-            }
-        }
-
-        // Pattern 2: Telegraphed Cursed AoE Slam Zones
-        m_boss.aoeTimer -= dt;
-        if (m_boss.aoeTimer <= 0.0f) {
-            m_boss.aoeTimer = m_boss.enraged ? spec->aoeCooldown * 0.75f : spec->aoeCooldown;
-            combat.SpawnTelegraphZone(m_player.pos, spec->aoeRadius, spec->aoeTelegraph,
-                                      static_cast<int>(spec->atk * 1.35f));
-            if (m_boss.enraged) {
-                for (int extra = 0; extra < 2; ++extra) {
-                    Vector2 offPos{
-                        m_player.pos.x + static_cast<float>(GetRandomValue(-85, 85)),
-                        m_player.pos.y + static_cast<float>(GetRandomValue(-85, 85))
-                    };
-                    combat.SpawnTelegraphZone(offPos, spec->aoeRadius * 0.85f, spec->aoeTelegraph + 0.25f * extra,
-                                              static_cast<int>(spec->atk * 1.2f));
-                }
-            }
-        }
-
-        // Pattern 3 (Phase 2): Telegraphed Charge
-        if (m_boss.enraged) {
-            m_boss.chargeTimer -= dt;
-            if (m_boss.chargeTimer <= 0.0f && dist > 60.0f) {
-                m_boss.chargeTimer = spec->chargeCooldown;
-                m_boss.chargeTelegraphTimer = 0.65f;
-                m_boss.chargeDir = VecNorm(toPlayer);
-                m_boss.path.clear();
-                m_boss.repathTimer = 0.0f;
-                combat.SpawnFloatingText(Vector2{m_boss.pos.x, m_boss.pos.y - 42.0f},
-                                         data.GetText("combat.boss_charge_float"), ORANGE, 18.0f);
-            }
+        ExecuteBossAtomicAction(BossActionId::FireballRing, *spec, nullptr, dt);
+        ExecuteBossAtomicAction(BossActionId::AoeTelegraph, *spec, nullptr, dt);
+        if (m_boss.enraged && dist > 60.0f) {
+            ExecuteBossAtomicAction(BossActionId::ChargeDash, *spec, nullptr, dt);
         }
     }
 
@@ -1491,7 +2058,92 @@ void EntityManager::RenderBoss() const {
     }
 }
 
+void EntityManager::RenderGuardVisionAndRelays() const {
+    const auto& data = GameManager::Get().Data();
+    for (const auto& m : m_monsters) {
+        if (!m.alive) continue;
+        const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
+        if (!spec || (spec->aiRole != "guard" && spec->aiRole != "captain")) continue;
+
+        float baseDeg = std::atan2(m.facingDir.y, m.facingDir.x) * (180.0f / PI);
+        float half = spec->visionAngleDeg * 0.5f;
+        Color coneCol = (m.alertState == GuardAlertState::Patrol)
+            ? Color{250, 210, 75, 48}
+            : Color{240, 58, 48, 76};
+        DrawCircleSector(m.pos, spec->visionRange, baseDeg - half, baseDeg + half, 18, coneCol);
+        DrawCircleSectorLines(m.pos, spec->visionRange, baseDeg - half, baseDeg + half, 18,
+                              Color{coneCol.r, coneCol.g, coneCol.b, 145});
+    }
+    for (const auto& rp : m_relayPulses) {
+        unsigned char a = static_cast<unsigned char>(std::clamp(static_cast<int>(rp.timer * 190.0f), 0, 255));
+        DrawLineEx(rp.from, rp.to, 3.0f, Color{255, 72, 48, a});
+        DrawCircleV(rp.to, 8.0f, Color{255, 195, 65, static_cast<unsigned char>(a / 2)});
+    }
+}
+
+void EntityManager::RenderMapInteractables() const {
+    const auto& mapMgr = GameManager::Get().Map();
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+    const MapSpec* ms = data.GetMapSpec(mapMgr.GetCurrentMapId());
+    if (!ms || ms->interactables.empty()) return;
+
+    float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 4.0f);
+    for (const auto& obj : ms->interactables) {
+        Vector2 pos = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
+        bool lit = (m_activatedObjects.count(obj.id) > 0);
+        Color col = lit ? Color{110, 245, 150, 235} : obj.accentColor;
+
+        DrawCircleGradient(static_cast<int>(pos.x), static_cast<int>(pos.y), 14.0f + pulse * 3.0f,
+                           Color{col.r, col.g, col.b, lit ? static_cast<unsigned char>(130) : static_cast<unsigned char>(78)},
+                           Color{col.r, col.g, col.b, 0});
+        DrawPoly(pos, 4, lit ? 8.0f : 6.5f, 45.0f, col);
+        DrawPolyLinesEx(pos, 4, lit ? 9.5f : 8.0f, 45.0f, 1.4f, Color{24, 18, 14, 220});
+
+        float lw = res.MeasureTextKR(obj.label, 9.5f);
+        res.DrawTextKR(obj.label, pos.x - lw * 0.5f, pos.y - 22.0f, 9.5f, col);
+
+        float dx = pos.x - m_player.pos.x;
+        float dy = pos.y - m_player.pos.y;
+        if (dx * dx + dy * dy <= 56.0f * 56.0f) {
+            std::string hint = data.FormatText("world.interact_object_fmt", {obj.label});
+            float hw = res.MeasureTextKR(hint, 9.5f);
+            DrawRectangleRounded(Rectangle{pos.x - hw * 0.5f - 4.0f, pos.y + 10.0f, hw + 8.0f, 13.5f},
+                                 0.3f, 4, Color{12, 16, 24, 215});
+            res.DrawTextKR(hint, pos.x - hw * 0.5f, pos.y + 11.5f, 9.5f, GOLD);
+        }
+    }
+}
+
+void EntityManager::RenderEscortAlly() const {
+    if (!m_escort.active) return;
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+
+    // Draw destination ring
+    DrawCircleLines(static_cast<int>(m_escort.goalPos.x), static_cast<int>(m_escort.goalPos.y),
+                    24.0f, m_escort.defendingPoint ? LIME : GOLD);
+    // Draw escorted ally sprite (uses Merchant/NPC art 402)
+    const Texture2D& tex = res.GetTexture(402);
+    float fs = static_cast<float>(tex.height);
+    Rectangle src{0.0f, 0.0f, fs, fs};
+    Rectangle dst{m_escort.allyPos.x - 20.0f, m_escort.allyPos.y - 26.0f, 40.0f, 40.0f};
+    DrawEllipse(static_cast<int>(m_escort.allyPos.x), static_cast<int>(m_escort.allyPos.y + 8.0f), 11.0f, 5.0f, Color{0, 0, 0, 110});
+    DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, WHITE);
+
+    std::string tag = m_escort.defendingPoint
+        ? data.FormatText("world.escort_defend_fmt", {std::to_string(static_cast<int>(std::ceil(m_escort.defendTimer)))})
+        : data.GetText("world.escort_ally_label");
+    float tw = res.MeasureTextKR(tag, 10.0f);
+    res.DrawTextKR(tag, m_escort.allyPos.x - tw * 0.5f, m_escort.allyPos.y - 36.0f, 10.0f, LIME);
+}
+
 void EntityManager::Render() {
+    // Ground-level overlays: Guard Vision Cones / Alert Relay pulses & Map Puzzle/Clue/Stealth Interactables
+    RenderGuardVisionAndRelays();
+    RenderMapInteractables();
+    RenderEscortAlly();
+
     // Camera Frustum Culling via SpatialGrid + Y-sorted draw list
     Rectangle vis = GameManager::Get().Map().GetVisibleWorldRect(64.0f);
     auto inRect = [&](Vector2 p) {

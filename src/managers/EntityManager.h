@@ -3,8 +3,10 @@
 #include "core/IManager.h"
 #include "core/SpatialGrid.h"
 #include "core/Types.h"
+#include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 // [Requirement 5, 7] Manages Player (8-dir movement & animation), NPCs, Field Monsters, and Boss Monster.
@@ -32,6 +34,24 @@ public:
     bool ApplyDosaBlessing(int goldCost = 50);
     bool TryGatherNearHerb();
     bool TryInteractWarp();
+    bool TryInteractMapObject();
+    bool InteractMapObjectById(const std::string& objId);
+
+    // Guard Vision / Inter-Guard Alert Propagation API
+    bool HasLineOfSight(Vector2 a, Vector2 b) const;
+    void PropagateGuardAlert(size_t sourceIdx);
+    int GetAlertedGuardCount() const;
+    bool WasCaptainAlerted() const { return m_captainAlerted; }
+    const EscortMissionState& GetEscortState() const { return m_escort; }
+
+    // Atomic-Action Boss Behavior Tree & RL MDP Interface
+    using BossRLPolicyFn = std::function<BossActionId(const BossObservation&)>;
+    void SetBossRLPolicy(BossRLPolicyFn policyFn) { m_bossRLPolicy = std::move(policyFn); }
+    void ClearBossRLPolicy() { m_bossRLPolicy = nullptr; }
+    BossObservation ComputeBossObservation() const;
+    BossActionId StepBossPolicyDecision(const BossSpec& spec, const BossBTNode*& outActionNode);
+    bool ExecuteBossAtomicAction(BossActionId actionId, const BossSpec& spec, const BossBTNode* paramsNode, float dt);
+
     void GrantStatPoints(int points, bool showToast = true);
     void GrantPermanentBonusStats(const std::unordered_map<std::string, float>& bonusStats, bool showToast = true);
     std::string FormatBonusStatsSummary(const std::unordered_map<std::string, float>& bonusStats) const;
@@ -69,7 +89,10 @@ private:
     void UpdatePlayer(float dt);
     void UpdateNpcs(float dt);
     void UpdateMonsters(float dt);
+    void UpdateGuardMonster(size_t idx, MonsterEntity& m, const MonsterSpec& spec, float dt);
     void UpdateBoss(float dt);
+    void UpdateEscortMission(float dt);
+    bool EvaluateBossBTNode(const BossBTNode& node, const BossObservation& obs, const BossSpec& spec, const BossBTNode*& outActionNode) const;
     void MoveEntityWithCollision(Vector2& pos, float radius, Vector2 delta);
 
     void RenderPlayer() const;
@@ -78,6 +101,9 @@ private:
     void RenderNpc(const NpcEntity& npc) const;
     void RenderMonster(const MonsterEntity& m) const;
     void RenderBoss() const;
+    void RenderGuardVisionAndRelays() const;
+    void RenderMapInteractables() const;
+    void RenderEscortAlly() const;
 
     PlayerEntity m_player;
     std::vector<NpcEntity> m_npcs;
@@ -85,6 +111,14 @@ private:
     BossEntity m_boss;
     int m_nextMonsterInstanceId = 1;
     std::unordered_map<int, float> m_gatherCooldowns;
+
+    // Guard Alert Propagation & Interactive Puzzle / Escort runtime state
+    std::vector<GuardRelayPulse> m_relayPulses;
+    bool m_captainAlerted = false;
+    std::unordered_set<std::string> m_activatedObjects;
+    std::unordered_map<std::string, int> m_puzzleGroupProgress;
+    EscortMissionState m_escort;
+    BossRLPolicyFn m_bossRLPolicy;
 
     // Lightweight Uniform Spatial Grid AOI (reused each frame with zero per-frame allocations)
     SpatialGrid m_monsterGrid;

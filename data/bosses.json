@@ -27,7 +27,71 @@
       "art_id": 301,
       "frame_size": 160,
       "frames": 4,
-      "render_size": 80
+      "render_size": 80,
+      "behavior_tree": {
+        "type": "selector",
+        "name": "AshenLord_Root",
+        "children": [
+          {
+            "type": "sequence",
+            "name": "Phase2_Enrage_Trigger",
+            "children": [
+              {"type": "condition", "cond": "not_enraged"},
+              {"type": "condition", "cond": "hp_below", "threshold": 0.5},
+              {"type": "action", "action": "enrage_roar"}
+            ]
+          },
+          {
+            "type": "sequence",
+            "name": "Enraged_Charge_Dash",
+            "children": [
+              {"type": "condition", "cond": "enraged"},
+              {"type": "condition", "cond": "dist_above", "threshold": 65.0},
+              {"type": "action", "action": "charge_dash", "cooldown": 6.5, "telegraph_sec": 0.65}
+            ]
+          },
+          {
+            "type": "sequence",
+            "name": "Enraged_Summon_Dokkaebi",
+            "children": [
+              {"type": "condition", "cond": "enraged"},
+              {"type": "action", "action": "summon_minions", "cooldown": 14.0, "count": 1, "summon_monster_id": "skeleton"}
+            ]
+          },
+          {
+            "type": "action",
+            "name": "Cursed_AoE_Bombard",
+            "action": "aoe_telegraph",
+            "cooldown": 5.2,
+            "radius": 54.0,
+            "telegraph_sec": 1.15,
+            "count": 2,
+            "power_mult": 1.25
+          },
+          {
+            "type": "action",
+            "name": "Radial_Fireball_Barrage",
+            "action": "fireball_ring",
+            "cooldown": 4.0,
+            "count": 10,
+            "speed": 155.0,
+            "power_mult": 1.0
+          },
+          {
+            "type": "sequence",
+            "name": "Close_Melee_Slam",
+            "children": [
+              {"type": "condition", "cond": "dist_below", "threshold": 66.0},
+              {"type": "action", "action": "melee_slam", "cooldown": 1.15, "power_mult": 1.0}
+            ]
+          },
+          {
+            "type": "action",
+            "name": "Default_AStar_Chase",
+            "action": "chase_astar"
+          }
+        ]
+      }
     }
   ]
 }
