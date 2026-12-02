@@ -33,9 +33,10 @@
       "gold_reward": 38,
       "respawn_time": 14.0,
       "art_id": 202,
-      "frame_size": 40,
+      "frame_size": 80,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "render_size": 40
     },
     {
       "id": "skeleton",
