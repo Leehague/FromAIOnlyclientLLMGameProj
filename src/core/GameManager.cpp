@@ -1102,6 +1102,49 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] HD-2D render_size decoupling (96->48 player, 80->40 NPC) & HSV Palette Swap / Weapon Socket verified\n";
     }
 
+    // Test Dosul Casting Animation (Art ID 107) & Dynamic Behind-Character Circular Hanja/Hangul Halo FX
+    {
+        StartNewGame("DosulTester");
+        const auto& pSpec = m_dataManager->GetPlayerSpec();
+        const Texture2D& dosulTex = m_resourceManager->GetTexture(pSpec.anim.dosulArtId);
+        const SkillSpec* emberSpec = m_dataManager->GetSkillSpec("ember_bolt");
+        const SkillSpec* aegisSpec = m_dataManager->GetSkillSpec("aegis_heal");
+        if (pSpec.anim.dosulArtId != 107 || dosulTex.width != 384 || dosulTex.height != 768 ||
+            !emberSpec || emberSpec->castGlyph != "火" ||
+            !aegisSpec || aegisSpec->castGlyph != "護") {
+            std::cerr << "[SmokeTest] FAIL: Dosul animation spec (107) or cast_glyph JSON metadata mismatch\n";
+            return 81;
+        }
+        Vector2 glyphSz = m_resourceManager->MeasureDosulGlyph("火", 24.0f);
+        if (glyphSz.x <= 4.0f || glyphSz.y <= 4.0f) {
+            std::cerr << "[SmokeTest] FAIL: Dosul glyph font failed to measure Hanja glyph\n";
+            return 82;
+        }
+
+        // Cast Dosul active skill -> must enter AnimState::DosulCast and ignite behind-character '火' halo
+        if (!m_skillManager->TryCastSkillById("ember_bolt", true)) {
+            std::cerr << "[SmokeTest] FAIL: Failed to cast Dosul skill ember_bolt\n";
+            return 83;
+        }
+        const auto& pDosul = m_entityManager->GetPlayer();
+        if (pDosul.animState != AnimState::DosulCast || pDosul.dosulCastTimer <= 0.0f ||
+            pDosul.dosulHaloTimer <= 0.0f || pDosul.dosulHaloGlyph != "火") {
+            std::cerr << "[SmokeTest] FAIL: Dosul cast did not activate DosulCast anim or dynamic halo FX\n";
+            return 84;
+        }
+        RenderFrame();
+        UpdateFrame(0.12f);
+        RenderFrame();
+
+        // Cast Martial active skill -> must use AnimState::Attack (not DosulCast)
+        if (!m_skillManager->TryCastSkillById("whirlwind_slash", true) ||
+            m_entityManager->GetPlayer().animState != AnimState::Attack) {
+            std::cerr << "[SmokeTest] FAIL: Martial skill cast did not stay on AnimState::Attack\n";
+            return 85;
+        }
+        std::cout << "[SmokeTest] DosulCast animation (107) & dynamic behind-character JSON glyph halo FX ('火'/'護') verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

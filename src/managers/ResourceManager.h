@@ -22,6 +22,11 @@ public:
     bool HasTexture(int artId) const;
 
     const Font& GetFont() const { return m_font; }
+    const Font& GetDosulFont() const { return m_dosulFontLoaded ? m_dosulFont : m_font; }
+    bool HasDosulFont() const { return m_dosulFontLoaded; }
+    Vector2 MeasureDosulGlyph(const std::string& text, float fontSize) const;
+    void DrawDosulGlyphCentered(const std::string& text, Vector2 center, float fontSize,
+                                Color fillColor, Color outlineColor, Color glowColor) const;
     void DrawTextKR(const std::string& text, float x, float y, float fontSize, Color color) const;
     float MeasureTextKR(const std::string& text, float fontSize) const;
     // Overflow-safe UTF-8 text helpers: fit/shrink+ellipsis for single lines, word/char wrap inside bounds
@@ -58,6 +63,10 @@ private:
     bool m_customFontLoaded = false;
     std::string m_loadedFontPath;
     int m_loadedFontSize = 28;
+    Font m_dosulFont{};
+    bool m_dosulFontLoaded = false;
+    std::string m_loadedDosulFontPath;
+    int m_loadedDosulFontSize = 48;
     std::set<int> m_loadedCodepoints;
 
     Shader m_paletteShader{};

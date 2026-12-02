@@ -4,6 +4,7 @@
 #include "managers/CombatManager.h"
 #include "managers/EconomyManager.h"
 #include "managers/InputManager.h"
+#include "managers/ResourceManager.h"
 #include "managers/SaveManager.h"
 #include "managers/UIManager.h"
 #include "core/GameManager.h"
@@ -357,6 +358,37 @@ std::string SkillManager::FormatSkillCostText(const SkillSpec& spec) const {
     return "";
 }
 
+static void TriggerSkillCastVisuals(PlayerEntity& player, const PlayerSpec& pSpec, const SkillSpec& spec, bool playCastAnim) {
+    if (playCastAnim) {
+        if (spec.school == SkillSchool::Dosul) {
+            float dur = std::max(0.1f, pSpec.anim.dosulDuration);
+            player.dosulCastTimer = dur;
+            player.dosulCastDurationTotal = dur;
+            player.attackTimer = 0.0f;
+            player.attackHitApplied = true;
+            player.animState = AnimState::DosulCast;
+            player.animFrame = 0;
+            player.animTimer = 0.0f;
+        } else {
+            player.dosulCastTimer = 0.0f;
+            player.attackTimer = pSpec.attackDuration;
+            player.attackHitApplied = true;
+            player.animState = AnimState::Attack;
+            player.animFrame = 0;
+            player.animTimer = 0.0f;
+        }
+    }
+
+    if (!spec.castGlyph.empty()) {
+        GameManager::Get().Resources().EnsureGlyphsForText(spec.castGlyph);
+        player.dosulHaloGlyph = spec.castGlyph;
+        player.dosulHaloColor = spec.castHaloColor;
+        player.dosulGlyphColor = spec.castGlyphColor;
+        player.dosulHaloDurationTotal = std::max(0.15f, spec.castHaloDuration);
+        player.dosulHaloTimer = player.dosulHaloDurationTotal;
+    }
+}
+
 bool SkillManager::TryCastSlot(int slotIdx) {
     if (slotIdx < 0 || slotIdx >= m_unlockedSlotCount) return false;
     const std::string& sid = m_equippedSlots[static_cast<size_t>(slotIdx)];
@@ -378,11 +410,7 @@ bool SkillManager::TryCastSlot(int slotIdx) {
 
     m_slotCooldowns[static_cast<size_t>(slotIdx)] = spec->cooldown;
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
-    player.attackTimer = pSpec.attackDuration;
-    player.attackHitApplied = true;
-    player.animState = AnimState::Attack;
-    player.animFrame = 0;
-    player.animTimer = 0.0f;
+    TriggerSkillCastVisuals(player, pSpec, *spec, true);
 
     SkillExecContext ctx;
     ctx.origin = player.pos;
@@ -418,13 +446,16 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
     }
     if (spec->kind != SkillKind::Active) return false;
     auto& ent = GameManager::Get().Entities();
-    const auto& player = ent.GetPlayer();
+    auto& player = ent.GetPlayerMutable();
     if (player.hp <= 0 || player.status.IsStunned()) return false;
     if (!DeductCost(*spec, true)) return false;
 
     if (slotIdx >= 0) {
         m_slotCooldowns[static_cast<size_t>(slotIdx)] = spec->cooldown;
     }
+
+    const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
+    TriggerSkillCastVisuals(player, pSpec, *spec, true);
 
     SkillExecContext ctx;
     ctx.origin = player.pos;
@@ -494,6 +525,9 @@ int SkillManager::TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, 
 
         if (sk.cooldown > 0.0f) {
             m_passiveCooldowns[sk.id] = sk.cooldown;
+        }
+        if (!sk.castGlyph.empty()) {
+            TriggerSkillCastVisuals(ent.GetPlayerMutable(), data.GetPlayerSpec(), sk, false);
         }
 
         SkillExecContext ctx;

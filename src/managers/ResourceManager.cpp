@@ -90,6 +90,7 @@ void ResourceManager::LoadUIFont() {
 
     std::vector<int> codepoints(m_loadedCodepoints.begin(), m_loadedCodepoints.end());
     m_loadedFontSize = data.GetFontSize();
+    m_customFontLoaded = false;
 
     for (const auto& candidate : data.GetFontCandidates()) {
         if (fs::exists(candidate)) {
@@ -101,28 +102,59 @@ void ResourceManager::LoadUIFont() {
                 m_loadedFontPath = candidate;
                 std::cout << "[ResourceManager] Loaded font from data/strings.json config: " << candidate
                           << " (" << codepoints.size() << " glyphs, size " << m_loadedFontSize << "px)\n";
-                return;
+                break;
             }
         }
     }
 
-    m_font = GetFontDefault();
-    m_customFontLoaded = false;
+    if (!m_customFontLoaded) {
+        m_font = GetFontDefault();
+    }
+
+    // Load dedicated serif/calligraphy font for dynamic Hanja/Hangul Dosul cast halo glyphs
+    m_dosulFontLoaded = false;
+    m_loadedDosulFontSize = std::max(24, data.GetDosulFontSize());
+    for (const auto& candidate : data.GetDosulFontCandidates()) {
+        if (fs::exists(candidate)) {
+            m_dosulFont = LoadFontEx(candidate.c_str(), m_loadedDosulFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
+            if (m_dosulFont.texture.id != 0) {
+                GenTextureMipmaps(&m_dosulFont.texture);
+                SetTextureFilter(m_dosulFont.texture, TEXTURE_FILTER_TRILINEAR);
+                m_dosulFontLoaded = true;
+                m_loadedDosulFontPath = candidate;
+                std::cout << "[ResourceManager] Loaded Dosul glyph font: " << candidate
+                          << " (" << codepoints.size() << " glyphs, size " << m_loadedDosulFontSize << "px)\n";
+                break;
+            }
+        }
+    }
 }
 
 void ResourceManager::EnsureGlyphsForText(const std::string& utf8Text) {
-    if (!m_customFontLoaded || m_loadedFontPath.empty() || utf8Text.empty()) return;
+    if ((!m_customFontLoaded || m_loadedFontPath.empty()) && (!m_dosulFontLoaded || m_loadedDosulFontPath.empty())) return;
+    if (utf8Text.empty()) return;
     size_t before = m_loadedCodepoints.size();
     CollectUtf8Codepoints(utf8Text, m_loadedCodepoints);
     if (m_loadedCodepoints.size() == before) return;
 
     std::vector<int> codepoints(m_loadedCodepoints.begin(), m_loadedCodepoints.end());
-    Font newFont = LoadFontEx(m_loadedFontPath.c_str(), m_loadedFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
-    if (newFont.texture.id != 0) {
-        UnloadFont(m_font);
-        m_font = newFont;
-        GenTextureMipmaps(&m_font.texture);
-        SetTextureFilter(m_font.texture, TEXTURE_FILTER_TRILINEAR);
+    if (m_customFontLoaded && !m_loadedFontPath.empty()) {
+        Font newFont = LoadFontEx(m_loadedFontPath.c_str(), m_loadedFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
+        if (newFont.texture.id != 0) {
+            UnloadFont(m_font);
+            m_font = newFont;
+            GenTextureMipmaps(&m_font.texture);
+            SetTextureFilter(m_font.texture, TEXTURE_FILTER_TRILINEAR);
+        }
+    }
+    if (m_dosulFontLoaded && !m_loadedDosulFontPath.empty()) {
+        Font newDosul = LoadFontEx(m_loadedDosulFontPath.c_str(), m_loadedDosulFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
+        if (newDosul.texture.id != 0) {
+            UnloadFont(m_dosulFont);
+            m_dosulFont = newDosul;
+            GenTextureMipmaps(&m_dosulFont.texture);
+            SetTextureFilter(m_dosulFont.texture, TEXTURE_FILTER_TRILINEAR);
+        }
     }
 }
 
@@ -270,6 +302,10 @@ void ResourceManager::Shutdown() {
         UnloadFont(m_font);
         m_customFontLoaded = false;
     }
+    if (m_dosulFontLoaded) {
+        UnloadFont(m_dosulFont);
+        m_dosulFontLoaded = false;
+    }
 }
 
 const Texture2D& ResourceManager::GetTexture(int artId) const {
@@ -299,6 +335,50 @@ void ResourceManager::DrawTextKR(const std::string& text, float x, float y, floa
 
 float ResourceManager::MeasureTextKR(const std::string& text, float fontSize) const {
     return MeasureTextEx(m_font, text.c_str(), fontSize, 1.0f).x;
+}
+
+Vector2 ResourceManager::MeasureDosulGlyph(const std::string& text, float fontSize) const {
+    const Font& f = GetDosulFont();
+    return MeasureTextEx(f, text.c_str(), fontSize, 0.5f);
+}
+
+void ResourceManager::DrawDosulGlyphCentered(const std::string& text, Vector2 center, float fontSize,
+                                             Color fillColor, Color outlineColor, Color glowColor) const {
+    if (text.empty() || fillColor.a == 0) return;
+    const Font& f = GetDosulFont();
+    Vector2 sz = MeasureTextEx(f, text.c_str(), fontSize, 0.5f);
+    Vector2 base{center.x - sz.x * 0.5f, center.y - sz.y * 0.5f};
+
+    // Soft spiritual bloom behind glyph
+    if (glowColor.a > 0) {
+        float gOff = std::max(1.2f, fontSize * 0.085f);
+        static constexpr float kGlowDirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (const auto& d : kGlowDirs) {
+            DrawTextEx(f, text.c_str(), Vector2{base.x + d[0] * gOff, base.y + d[1] * gOff}, fontSize, 0.5f, glowColor);
+        }
+    }
+
+    // Crisp 8-direction calligraphy seal outline
+    if (outlineColor.a > 0) {
+        float oOff = std::max(0.75f, fontSize * 0.048f);
+        static constexpr float kOutDirs[8][2] = {
+            {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+            {0.71f, 0.71f}, {-0.71f, 0.71f}, {0.71f, -0.71f}, {-0.71f, -0.71f}
+        };
+        for (const auto& d : kOutDirs) {
+            DrawTextEx(f, text.c_str(), Vector2{base.x + d[0] * oOff, base.y + d[1] * oOff}, fontSize, 0.5f, outlineColor);
+        }
+    }
+
+    // Main vibrant seal glyph + subtle bright core
+    DrawTextEx(f, text.c_str(), base, fontSize, 0.5f, fillColor);
+    Color core{
+        static_cast<unsigned char>(std::min(255, static_cast<int>(fillColor.r) + 65)),
+        static_cast<unsigned char>(std::min(255, static_cast<int>(fillColor.g) + 65)),
+        static_cast<unsigned char>(std::min(255, static_cast<int>(fillColor.b) + 55)),
+        static_cast<unsigned char>(static_cast<int>(fillColor.a) * 45 / 100)
+    };
+    DrawTextEx(f, text.c_str(), Vector2{base.x - 0.35f, base.y - 0.35f}, fontSize, 0.5f, core);
 }
 
 std::string ResourceManager::TruncateTextKR(const std::string& text, float maxWidth, float fontSize) const {

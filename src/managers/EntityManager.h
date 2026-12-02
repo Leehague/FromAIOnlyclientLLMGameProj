@@ -73,6 +73,7 @@ private:
     void MoveEntityWithCollision(Vector2& pos, float radius, Vector2 delta);
 
     void RenderPlayer() const;
+    void RenderPlayerDosulHalo() const;
     void RenderNpc(const NpcEntity& npc) const;
     void RenderMonster(const MonsterEntity& m) const;
     void RenderBoss() const;

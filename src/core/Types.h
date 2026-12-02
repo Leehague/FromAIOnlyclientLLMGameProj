@@ -22,7 +22,8 @@ enum class AnimState {
     Idle,
     Walk,
     Attack,
-    Roll
+    Roll,
+    DosulCast
 };
 
 enum class GameScreen {
@@ -149,6 +150,10 @@ struct SkillSpec {
     int costAmount = 0;
     float cooldown = 3.0f;
     int unlockLevel = 1;
+    std::string castGlyph; // Optional Hanja/Hangul glyph shown inside circular Dosul halo behind player
+    Color castHaloColor{218, 176, 78, 255};
+    Color castGlyphColor{238, 66, 44, 255};
+    float castHaloDuration = 0.75f;
     std::vector<SkillEffectSpec> effects;
 };
 
@@ -302,6 +307,7 @@ struct PlayerAnimSpec {
     int attackKiArtId = 105;    // 공격 2타 / 검기 포함 (Ki Slash)
     int attackDrawArtId = 106;  // 공격 3타 / 발도 검기 (Draw Cleave)
     int rollArtId = 104;
+    int dosulArtId = 107;       // 도술 시전 모션 (Two-finger Taoist mudra cast)
     int frameWidth = 48;
     int frameHeight = 48;
     float renderWidth = 48.0f;  // World-space display size (decoupled from source texture pixel resolution)
@@ -312,6 +318,8 @@ struct PlayerAnimSpec {
     float walkFps = 10.0f;
     float attackFps = 15.0f;
     float rollFps = 13.5f;
+    float dosulFps = 10.5f;
+    float dosulDuration = 0.38f;
 };
 
 struct StartItemEntry {
@@ -622,6 +630,15 @@ struct PlayerEntity {
     Vector2 dashDir{0.0f, 1.0f};
     int attackComboStep = 0;            // 0: 순수 동작(103), 1: 검기 포함(105), 2: 발도 검기(106)
     float attackComboWindowTimer = 0.0f;
+
+    // Dosul cast animation & dynamic behind-character circular glyph halo FX
+    float dosulCastTimer = 0.0f;
+    float dosulCastDurationTotal = 0.38f;
+    float dosulHaloTimer = 0.0f;
+    float dosulHaloDurationTotal = 0.75f;
+    std::string dosulHaloGlyph;
+    Color dosulHaloColor{218, 176, 78, 255};
+    Color dosulGlyphColor{238, 66, 44, 255};
 
     float warpCooldownTimer = 0.0f;
     float fountainHealTimer = 0.0f;

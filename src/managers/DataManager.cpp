@@ -93,14 +93,21 @@ bool DataManager::LoadStrings() {
         json root = json::parse(text);
         m_strings.clear();
         m_fontCandidates.clear();
+        m_dosulFontCandidates.clear();
 
         if (root.contains("font")) {
             const auto& f = root.at("font");
             m_fontSize = f.value("size", 28);
+            m_dosulFontSize = f.value("dosul_size", 48);
             m_fontExtraGlyphs = f.value("extra_glyphs", "");
             if (f.contains("candidates")) {
                 for (const auto& c : f.at("candidates")) {
                     m_fontCandidates.push_back(c.get<std::string>());
+                }
+            }
+            if (f.contains("dosul_candidates")) {
+                for (const auto& c : f.at("dosul_candidates")) {
+                    m_dosulFontCandidates.push_back(c.get<std::string>());
                 }
             }
         }
@@ -304,6 +311,7 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.attackKiArtId = a.value("attack_ki_art_id", 105);
         m_playerSpec.anim.attackDrawArtId = a.value("attack_draw_art_id", 106);
         m_playerSpec.anim.rollArtId = a.value("roll_art_id", 104);
+        m_playerSpec.anim.dosulArtId = a.value("dosul_art_id", 107);
         m_playerSpec.anim.frameWidth = a.value("frame_width", 48);
         m_playerSpec.anim.frameHeight = a.value("frame_height", 48);
         m_playerSpec.anim.renderWidth = a.value("render_width", static_cast<float>(m_playerSpec.anim.frameWidth));
@@ -314,6 +322,8 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.walkFps = a.value("walk_fps", 10.0f);
         m_playerSpec.anim.attackFps = a.value("attack_fps", 15.0f);
         m_playerSpec.anim.rollFps = a.value("roll_fps", 13.5f);
+        m_playerSpec.anim.dosulFps = a.value("dosul_fps", 10.5f);
+        m_playerSpec.anim.dosulDuration = a.value("dosul_duration", 0.38f);
         return true;
     } catch (const std::exception& e) {
         std::cerr << "[DataManager] Error parsing player.json: " << e.what() << "\n";
@@ -766,6 +776,10 @@ bool DataManager::LoadSkills() {
             spec.costAmount = std::max(0, s.value("cost_amount", 0));
             spec.cooldown = std::max(0.0f, s.value("cooldown", spec.kind == SkillKind::Passive ? 0.0f : 3.0f));
             spec.unlockLevel = std::max(1, s.value("unlock_level", 1));
+            spec.castGlyph = s.value("cast_glyph", "");
+            spec.castHaloColor = ParseColorRGBA(s, "cast_halo_color", Color{218, 176, 78, 255});
+            spec.castGlyphColor = ParseColorRGBA(s, "cast_glyph_color", Color{238, 66, 44, 255});
+            spec.castHaloDuration = std::clamp(s.value("cast_halo_duration", 0.75f), 0.15f, 4.0f);
             if (s.contains("effects") && s.at("effects").is_array()) {
                 for (const auto& ef : s.at("effects")) {
                     spec.effects.push_back(ParseSkillEffect(ef));

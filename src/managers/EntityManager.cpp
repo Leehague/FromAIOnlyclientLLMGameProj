@@ -371,6 +371,8 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
     m_player.warpCooldownTimer = 0.65f;
     m_player.dashTimer = 0.0f;
     m_player.dashIsRoll = false;
+    m_player.dosulCastTimer = 0.0f;
+    m_player.dosulHaloTimer = 0.0f;
     m_gatherCooldowns.clear();
 
     // Populate NPCs for this map
@@ -511,6 +513,9 @@ void EntityManager::UpdatePlayer(float dt) {
     if (m_player.skillCooldownTimer > 0.0f) m_player.skillCooldownTimer -= dt;
     if (m_player.dashCooldownTimer > 0.0f) m_player.dashCooldownTimer -= dt;
     if (m_player.warpCooldownTimer > 0.0f) m_player.warpCooldownTimer -= dt;
+    if (m_player.dosulHaloTimer > 0.0f) {
+        m_player.dosulHaloTimer = std::max(0.0f, m_player.dosulHaloTimer - dt);
+    }
     if (m_player.attackComboWindowTimer > 0.0f) {
         m_player.attackComboWindowTimer = std::max(0.0f, m_player.attackComboWindowTimer - dt);
         if (m_player.attackComboWindowTimer <= 0.0f) {
@@ -583,6 +588,7 @@ void EntityManager::UpdatePlayer(float dt) {
         m_player.dir = VectorToDirection8(m_player.dashDir.x, m_player.dashDir.y, m_player.dir);
         m_player.facingVec = Direction8ToVector(m_player.dir);
         m_player.attackTimer = 0.0f;
+        m_player.dosulCastTimer = 0.0f;
         m_player.animState = AnimState::Roll;
         m_player.animFrame = 0;
         m_player.animTimer = 0.0f;
@@ -604,6 +610,7 @@ void EntityManager::UpdatePlayer(float dt) {
         m_player.attackTimer = spec.attackDuration;
         m_player.attackCooldownTimer = spec.attackCooldown;
         m_player.attackHitApplied = false;
+        m_player.dosulCastTimer = 0.0f;
         m_player.animState = AnimState::Attack;
         m_player.animFrame = 0;
         m_player.animTimer = 0.0f;
@@ -621,14 +628,17 @@ void EntityManager::UpdatePlayer(float dt) {
         }
     } else if (moving) {
         Vector2 moveDir = VecNorm(Vector2{ix, iy});
-        float speedScale = ((m_player.attackTimer > 0.0f) ? 0.55f : 1.0f) * m_player.moveSpeedMult * m_player.status.speedBuffMult;
+        float speedScale = ((m_player.attackTimer > 0.0f || m_player.dosulCastTimer > 0.0f) ? 0.55f : 1.0f) * m_player.moveSpeedMult * m_player.status.speedBuffMult;
         Vector2 delta{moveDir.x * spec.moveSpeed * speedScale * dt, moveDir.y * spec.moveSpeed * speedScale * dt};
         MoveEntityWithCollision(m_player.pos, m_player.radius, delta);
     }
 
-    // Attack timer & hit trigger mid-swing
+    // Action timers & AnimState priority: Roll > DosulCast > Attack > Walk/Idle
     if (m_player.dashTimer > 0.0f && m_player.dashIsRoll) {
         m_player.animState = AnimState::Roll;
+    } else if (m_player.dosulCastTimer > 0.0f) {
+        m_player.dosulCastTimer = std::max(0.0f, m_player.dosulCastTimer - dt);
+        m_player.animState = AnimState::DosulCast;
     } else if (m_player.attackTimer > 0.0f) {
         m_player.attackTimer -= dt;
         if (!m_player.attackHitApplied && m_player.attackTimer <= spec.attackDuration * 0.65f) {
@@ -643,6 +653,10 @@ void EntityManager::UpdatePlayer(float dt) {
     // 8-Direction Sprite Frame Advancement
     if (m_player.animState == AnimState::Roll) {
         float progress = 1.0f - std::clamp(m_player.dashTimer / std::max(0.05f, m_player.dashDurationTotal), 0.0f, 1.0f);
+        m_player.animFrame = std::clamp(static_cast<int>(progress * static_cast<float>(spec.anim.framesPerRow)),
+                                        0, std::max(0, spec.anim.framesPerRow - 1));
+    } else if (m_player.animState == AnimState::DosulCast) {
+        float progress = 1.0f - std::clamp(m_player.dosulCastTimer / std::max(0.05f, m_player.dosulCastDurationTotal), 0.0f, 1.0f);
         m_player.animFrame = std::clamp(static_cast<int>(progress * static_cast<float>(spec.anim.framesPerRow)),
                                         0, std::max(0, spec.anim.framesPerRow - 1));
     } else {
@@ -951,6 +965,140 @@ void EntityManager::UpdateBoss(float dt) {
     }
 }
 
+void EntityManager::RenderPlayerDosulHalo() const {
+    if (m_player.dosulHaloTimer <= 0.0f) return;
+    const auto& res = GameManager::Get().Resources();
+
+    float total = std::max(0.15f, m_player.dosulHaloDurationTotal);
+    float t = std::clamp(1.0f - (m_player.dosulHaloTimer / total), 0.0f, 1.0f);
+
+    // Pop-in scale (ease-out overshoot) + subtle breathing pulse
+    float scale = 1.0f;
+    if (t < 0.16f) {
+        float u = t / 0.16f;
+        float ease = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+        scale = 0.42f + 0.62f * ease;
+    } else if (t < 0.28f) {
+        float u = (t - 0.16f) / 0.12f;
+        scale = 1.04f - 0.04f * u;
+    } else {
+        scale = 1.0f + 0.025f * std::sin((t - 0.28f) * 15.0f);
+    }
+
+    // Smooth fade-in and fade-out envelope
+    float alpha = 1.0f;
+    if (t < 0.10f) {
+        alpha = t / 0.10f;
+    } else if (t > 0.70f) {
+        alpha = std::clamp((1.0f - t) / 0.30f, 0.0f, 1.0f);
+    }
+    if (alpha <= 0.01f) return;
+
+    auto scaleAlpha = [&](Color c, float mult) -> Color {
+        int a = static_cast<int>(std::round(static_cast<float>(c.a) * alpha * mult));
+        c.a = static_cast<unsigned char>(std::clamp(a, 0, 255));
+        return c;
+    };
+
+    // Center behind swordsman's upper shoulders & head (광배 halo framing)
+    Vector2 center{m_player.pos.x, m_player.pos.y - 20.0f};
+    float R = 25.0f * scale;
+    float rotDeg = t * 52.0f;
+    float rotRad = rotDeg * (PI / 180.0f);
+
+    Color haloCol = m_player.dosulHaloColor;
+    Color glyphCol = m_player.dosulGlyphColor;
+
+    // 1. Soft outer spiritual aura
+    DrawCircleGradient(static_cast<int>(center.x), static_cast<int>(center.y), R * 1.28f,
+                       scaleAlpha(glyphCol, 0.24f), Color{glyphCol.r, glyphCol.g, glyphCol.b, 0});
+
+    // 2. Sumi-e dark ink translucent disk + warm inner glow
+    DrawCircleV(center, R * 0.96f, scaleAlpha(Color{16, 14, 22, 168}, 1.0f));
+    DrawCircleGradient(static_cast<int>(center.x), static_cast<int>(center.y), R * 0.76f,
+                       scaleAlpha(glyphCol, 0.28f), Color{glyphCol.r, glyphCol.g, glyphCol.b, 0});
+
+    // 3. Outer dark ink rim & gold-leaf filigree concentric rings
+    DrawRing(center, R * 0.94f, R * 1.03f, 0.0f, 360.0f, 40, scaleAlpha(Color{16, 14, 20, 235}, 1.0f));
+    DrawRing(center, R * 0.88f, R * 0.95f, 0.0f, 360.0f, 40, scaleAlpha(haloCol, 0.96f));
+    DrawRing(center, R * 0.64f, R * 0.69f, 0.0f, 360.0f, 36, scaleAlpha(haloCol, 0.90f));
+    DrawRing(center, R * 0.60f, R * 0.63f, 0.0f, 360.0f, 32, scaleAlpha(Color{24, 18, 26, 200}, 1.0f));
+
+    // 4. Rotating 8 Bagua Trigrams (팔괘: ☰☱☲☳☴☵☶☷) between inner and outer rings
+    static constexpr int kTrigrams[8][3] = {
+        {1, 1, 1}, {1, 1, 0}, {1, 0, 1}, {1, 0, 0},
+        {0, 1, 1}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}
+    };
+    Color trigCol = scaleAlpha(haloCol, 0.92f);
+    float barHalfLen = R * 0.145f;
+    float barGap = R * 0.032f;
+    float barThick = std::max(1.1f, R * 0.045f);
+    for (int i = 0; i < 8; ++i) {
+        float ang = rotRad + static_cast<float>(i) * (PI * 0.25f);
+        float ca = std::cos(ang);
+        float sa = std::sin(ang);
+        float tx = -sa;
+        float ty = ca;
+        for (int b = 0; b < 3; ++b) {
+            float br = R * (0.725f + static_cast<float>(b) * 0.056f);
+            float bx = center.x + ca * br;
+            float by = center.y + sa * br;
+            if (kTrigrams[i][b] == 1) {
+                DrawLineEx(Vector2{bx - tx * barHalfLen, by - ty * barHalfLen},
+                           Vector2{bx + tx * barHalfLen, by + ty * barHalfLen}, barThick, trigCol);
+            } else {
+                DrawLineEx(Vector2{bx - tx * barHalfLen, by - ty * barHalfLen},
+                           Vector2{bx - tx * barGap, by - ty * barGap}, barThick, trigCol);
+                DrawLineEx(Vector2{bx + tx * barGap, by + ty * barGap},
+                           Vector2{bx + tx * barHalfLen, by + ty * barHalfLen}, barThick, trigCol);
+            }
+        }
+    }
+
+    // 5. Four rotating cardinal seal diamonds on the outer ring
+    for (int k = 0; k < 4; ++k) {
+        float ang = -rotRad * 0.7f + (static_cast<float>(k) * 0.5f + 0.25f) * PI;
+        Vector2 dp{center.x + std::cos(ang) * (R * 0.93f), center.y + std::sin(ang) * (R * 0.93f)};
+        DrawPoly(dp, 4, R * 0.105f, ang * (180.0f / PI), scaleAlpha(haloCol, 0.95f));
+        DrawPoly(dp, 4, R * 0.062f, ang * (180.0f / PI), scaleAlpha(glyphCol, 0.95f));
+    }
+
+    // 6. Gentle rising spiritual sparks / embers
+    for (int s = 0; s < 6; ++s) {
+        float phase = std::fmod(t * 1.4f + static_cast<float>(s) * 0.167f, 1.0f);
+        float sAng = static_cast<float>(s) * 1.0472f + rotRad * 0.5f;
+        float sx = center.x + std::cos(sAng) * (R * (0.85f + 0.22f * phase));
+        float sy = center.y + std::sin(sAng) * (R * 0.85f) - phase * (R * 0.55f);
+        float sa = (1.0f - phase) * alpha;
+        Color spCol = (s % 2 == 0) ? glyphCol : haloCol;
+        spCol.a = static_cast<unsigned char>(std::clamp(static_cast<int>(sa * 210.0f), 0, 255));
+        DrawCircleV(Vector2{sx, sy}, std::max(0.9f, (1.0f - phase * 0.5f) * 1.9f * scale), spCol);
+    }
+
+    // 7. Dynamic JSON-specified Hanja / Hangul glyph rendered centered inside the halo
+    if (!m_player.dosulHaloGlyph.empty()) {
+        int cpCount = 0;
+        const char* p = m_player.dosulHaloGlyph.c_str();
+        const char* end = p + m_player.dosulHaloGlyph.size();
+        while (p < end) {
+            int bytes = 0;
+            GetCodepointNext(p, &bytes);
+            if (bytes <= 0) break;
+            ++cpCount;
+            p += bytes;
+        }
+        float glyphSize = 25.0f * scale;
+        if (cpCount == 2) glyphSize = 16.5f * scale;
+        else if (cpCount >= 3) glyphSize = std::max(10.0f, 28.0f / static_cast<float>(cpCount)) * scale;
+
+        Color fill = scaleAlpha(glyphCol, 1.0f);
+        Color outline = scaleAlpha(Color{16, 10, 14, 245}, 1.0f);
+        Color glow = scaleAlpha(glyphCol, 0.36f);
+        res.DrawDosulGlyphCentered(m_player.dosulHaloGlyph, Vector2{center.x, center.y - 0.5f},
+                                   glyphSize, fill, outline, glow);
+    }
+}
+
 void EntityManager::RenderPlayer() const {
     const auto& data = GameManager::Get().Data();
     const auto& spec = data.GetPlayerSpec();
@@ -964,6 +1112,7 @@ void EntityManager::RenderPlayer() const {
 
     int artId = spec.anim.idleArtId;
     if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
+    else if (m_player.animState == AnimState::DosulCast) artId = spec.anim.dosulArtId;
     else if (m_player.animState == AnimState::Walk) artId = spec.anim.walkArtId;
     else if (m_player.animState == AnimState::Attack) {
         if (m_player.attackComboStep == 1 && spec.anim.attackKiArtId > 0) {
@@ -996,6 +1145,11 @@ void EntityManager::RenderPlayer() const {
         Color outer{inner.r, inner.g, inner.b, 0};
         DrawCircleGradient(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 2.0f),
                            18.0f + pulse * 4.0f, inner, outer);
+    }
+
+    // Dynamic behind-character circular Dosul halo FX with JSON-specified Hanja/Hangul glyph
+    if (m_player.dosulHaloTimer > 0.0f) {
+        RenderPlayerDosulHalo();
     }
 
     // 2D Hand-Socket Weapon Attachment helper (8-dir anchor, Z-order behind/front, attack sweep & glow)
@@ -1060,7 +1214,8 @@ void EntityManager::RenderPlayer() const {
 
     bool showSocketWeapon = (eqWeapon != nullptr && weaponVis != nullptr &&
                              weaponVis->weaponArtId > 0 &&
-                             m_player.animState != AnimState::Roll);
+                             m_player.animState != AnimState::Roll &&
+                             m_player.animState != AnimState::DosulCast);
     WeaponSocketPose weaponPose = showSocketWeapon ? computeWeaponSocket() : WeaponSocketPose{};
 
     auto drawSocketWeapon = [&](Color bodyTint) {

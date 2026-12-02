@@ -1591,6 +1591,7 @@ class DesignerCore:
                 "cooldown": float(s.get("cooldown", 3.0)),
                 "unlock_level": int(s.get("unlock_level", 1)),
                 "icon_art_id": int(s.get("icon_art_id", 602)),
+                "cast_glyph": str(s.get("cast_glyph", "")),
                 "node_count": self.count_pipeline_nodes(efs),
                 "pipeline": self.summarize_effect_pipeline(efs),
             })
@@ -1619,6 +1620,10 @@ class DesignerCore:
         passive_trigger: str = "none",
         passive_threshold: float = 0.35,
         passive_bonus_stats: Optional[Dict[str, float]] = None,
+        cast_glyph: str = "",
+        cast_halo_color: Optional[List[int]] = None,
+        cast_glyph_color: Optional[List[int]] = None,
+        cast_halo_duration: Optional[float] = None,
     ) -> Dict[str, Any]:
         sid = skill_id.strip()
         if not re.match(r"^[a-zA-Z0-9_\-]+$", sid):
@@ -1654,6 +1659,14 @@ class DesignerCore:
             rec["passive_threshold"] = max(0.05, min(0.95, float(passive_threshold)))
         if passive_bonus_stats:
             rec["passive_bonus_stats"] = {str(k): float(v) for k, v in passive_bonus_stats.items()}
+        if cast_glyph and str(cast_glyph).strip():
+            rec["cast_glyph"] = str(cast_glyph).strip()
+        if cast_halo_color is not None:
+            rec["cast_halo_color"] = [max(0, min(255, int(c))) for c in cast_halo_color[:4]]
+        if cast_glyph_color is not None:
+            rec["cast_glyph_color"] = [max(0, min(255, int(c))) for c in cast_glyph_color[:4]]
+        if cast_halo_duration is not None:
+            rec["cast_halo_duration"] = max(0.15, min(4.0, float(cast_halo_duration)))
         skills.append(rec)
         self.save_skills_data(d)
         return rec
@@ -1713,6 +1726,18 @@ class DesignerCore:
             sk["cooldown"] = max(0.0, float(updates["cooldown"]))
         if "unlock_level" in updates and updates["unlock_level"] is not None:
             sk["unlock_level"] = max(1, int(updates["unlock_level"]))
+        if "cast_glyph" in updates and updates["cast_glyph"] is not None:
+            cg = str(updates["cast_glyph"]).strip()
+            if cg:
+                sk["cast_glyph"] = cg
+            else:
+                sk.pop("cast_glyph", None)
+        if "cast_halo_color" in updates and updates["cast_halo_color"] is not None:
+            sk["cast_halo_color"] = [max(0, min(255, int(c))) for c in updates["cast_halo_color"][:4]]
+        if "cast_glyph_color" in updates and updates["cast_glyph_color"] is not None:
+            sk["cast_glyph_color"] = [max(0, min(255, int(c))) for c in updates["cast_glyph_color"][:4]]
+        if "cast_halo_duration" in updates and updates["cast_halo_duration"] is not None:
+            sk["cast_halo_duration"] = max(0.15, min(4.0, float(updates["cast_halo_duration"])))
         self.save_skills_data(d)
         return sk
 

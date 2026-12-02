@@ -50,6 +50,7 @@
     "attack_ki_art_id": 105,
     "attack_draw_art_id": 106,
     "roll_art_id": 104,
+    "dosul_art_id": 107,
     "frame_width": 96,
     "frame_height": 96,
     "render_width": 48,
@@ -59,6 +60,8 @@
     "idle_fps": 4.5,
     "walk_fps": 10.0,
     "attack_fps": 15.0,
-    "roll_fps": 13.5
+    "roll_fps": 13.5,
+    "dosul_fps": 10.5,
+    "dosul_duration": 0.38
   }
 }

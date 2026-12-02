@@ -59,11 +59,11 @@ flowchart TD
 1. **100% 데이터 드리븐 로딩 & 자동 한글 폰트 글리프 수집**
    * [DataManager](src/managers/DataManager.cpp)가 `data/*.json`(플레이어·아이템·스킬·몬스터·보스·NPC·퀘스트·맵·타일·UI 레이아웃·문자열 테이블 290개)을 파싱하고, HUD(`hud.hp_label`/`hud.mp_label`/`hud.exp_label`/`hud.atk_def_fmt`/`hud.gold_fmt`/`hud.level_fmt`)·보스바·액션바·인벤토리·퀘스트 일지·NPC 머리 위 마커까지 C++ 소스 내 하드코딩 문자열 없이 `GetText(key)` / `FormatText(key, args)`로 동적 제공합니다.
    * [ResourceManager](src/managers/ResourceManager.cpp)는 오직 [data/art_mapping.txt](data/art_mapping.txt)(`ArtID ↔ RelativePath`)만 읽어 `std::unordered_map<int, Texture2D>`에 `TEXTURE_FILTER_POINT`로 캐싱합니다.
-   * `LoadUIFont()`는 `data/strings.json`의 고가시성 볼드 폰트 후보(`NotoSansKR-Bold.ttf` → `NanumGothicBold.ttf` → `malgunbd.ttf` → `malgun.ttf`, 36px)와 모든 로드된 JSON 파일에서 고유 UTF-8 코드포인트를 **자동 추출**해 `LoadFontEx` + 트릴리니어 필터 + 드롭 섀도우로 선명하게 렌더링하며, `DrawTextKRWrapped`(UTF-8 한글 자동 줄바꿈) 및 `DrawTextKRFit`(자동 축소·말줄임 `...`)으로 모든 UI 패널·버튼의 텍스트 범위 이탈을 방지합니다.
-2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션**
+   * `LoadUIFont()`는 `data/strings.json`의 UI 볼드 폰트 후보(`NotoSansKR-Bold.ttf` → `NanumGothicBold.ttf` → `malgunbd.ttf` → `malgun.ttf`, 36px)와 **도술 한자/한글 전용 명조·붓글씨 폰트 후보(`dosul_candidates`: `batang.ttc` → `malgunbd.ttf`, 48px)**에 모든 로드된 JSON 파일의 고유 UTF-8 코드포인트를 **자동 추출**해 `LoadFontEx` + 트릴리니어 필터 + 드롭 섀도우로 선명하게 렌더링하며, `DrawTextKRWrapped`(UTF-8 한글 자동 줄바꿈) 및 `DrawTextKRFit`(자동 축소·말줄임 `...`)으로 모든 UI 패널·버튼의 텍스트 범위 이탈을 방지합니다.
+2. **8방향 이동 · 충돌 슬라이딩 · 방향별 애니메이션 · 도술 시전 & 동적 원형 결계진**
    * [Types.h](src/core/Types.h)의 `Direction8`(`0:S, 1:SW, 2:W, 3:NW, 4:N, 5:NE, 6:E, 7:SE`)과 정규화 벡터($1/\sqrt{2}$)로 8방향 동일 속도를 구현했습니다.
    * [EntityManager](src/managers/EntityManager.cpp)의 `MoveEntityWithCollision()`은 X축과 Y축 충돌을 분리 검사해 벽면을 부드럽게 슬라이딩하며, Y좌표 기준 정렬(Y-Sorting)로 탑뷰 원근감을 유지합니다.
-   * **HD-2D 고해상도 스프라이트 분리 렌더링 · 3단 공격 모션 · 데이터 드리븐 무기 손 소켓**: `Types.h`/`DataManager`/`EntityManager`에서 텍스처 원본 셀 크기(`frame_width/height`, `frame_size`)와 월드 표시 크기(`render_width/height`, `render_size`)를 분리해 카메라 2배 줌(`zoom=2.0f`)에서 1:1 픽셀 밀도의 **96×96 플레이어(월드 48×48)**, **80×80 NPC·몬스터(월드 40×40)**, **160×160 보스(월드 80×80)** HD-2D 스프라이트를 지원합니다. 기본 공격은 **3단 콤보 시트(`103 순수 동작` → `105 검기 포함` → `106 발도 검기`)**를 연속 순환하며, [ResourceManager](src/managers/ResourceManager.cpp)의 GLSL 330 **HSV 색상대역 방어구 팔레트 스왑 셰이더**와 **`data/weapon_sockets.json` 기반 시트별 8방향×4프레임 수동 무기 손 소켓**(기획자 툴 탭 8에서 좌/우클릭으로 직접 편집 가능) 및 [CombatManager](src/managers/CombatManager.cpp)의 **무기별 검기 색상 연동**을 지원합니다.
+   * **HD-2D 고해상도 스프라이트 분리 렌더링 · 3단 공격 모션 · 도술 시전(107) & 캐릭터 뒤 동적 원형 도술 결계진**: `Types.h`/`DataManager`/`EntityManager`에서 텍스처 원본 셀 크기(`frame_width/height`, `frame_size`)와 월드 표시 크기(`render_width/height`, `render_size`)를 분리해 카메라 2배 줌(`zoom=2.0f`)에서 1:1 픽셀 밀도의 **96×96 플레이어(월드 48×48)**, **80×80 NPC·몬스터(월드 40×40)**, **160×160 보스(월드 80×80)** HD-2D 스프라이트를 지원합니다. 기본 공격은 **3단 콤보 시트(`103 순수 동작` → `105 검기 포함` → `106 발도 검기`)**를 연속 순환하며, 도술 계열(`school: dosul`) 시전 시 **`AnimState::DosulCast`(`107 player_dosul.png`, 무기 소켓 숨김)**과 함께 **`data/skills.json`의 `cast_glyph`(임의의 한자·한글)·`cast_halo_color`·`cast_glyph_color`·`cast_halo_duration`를 읽어 캐릭터 등 뒤에 회전 팔괘 수묵·금박 원형 결계진 + 동적 발광 글자(`火`/`護`/`縮`/`炎`/`雷`/`血`/`神` 등)를 실시간 렌더링**합니다. [ResourceManager](src/managers/ResourceManager.cpp)의 GLSL 330 **HSV 색상대역 방어구 팔레트 스왑 셰이더**와 **`data/weapon_sockets.json` 기반 시트별 8방향×4프레임 수동 무기 손 소켓**(기획자 툴 탭 8에서 좌/우클릭으로 직접 편집 가능) 및 [CombatManager](src/managers/CombatManager.cpp)의 **무기별 검기 색상 연동**도 함께 지원합니다.
 3. **오픈월드 대응 타일맵 엔진 · 경계 제한 8방향 A\* · 경량 `SpatialGrid` AOI · 워프 이름표 & 선택적 상호작용 출입**
    * [MapManager](src/managers/MapManager.cpp): 카메라 프러스텀 컬링 + **`16×16` 타일 청크 `RenderTexture2D` 지연 캐싱(LRU 36청크 상한)** + `LoadMap()` 시 1회 베이크되는 **단일 드로우콜 로컬 윈도우 미니맵 텍스처** + **`data/maps.json`의 심리스 `regions[]` 구역 볼륨**(실시간 구역 배너·안전지대·`ambientTint` 부드러운 색감 보간) + **근접 워프 이름표(`WarpSpec::label`, 인접 다중 타일 포탈 자동 병합) 및 선택적 `interact_only` 출입 분리**(던전 포탈은 밟기 자동 진입, 실내 가옥 문턱은 `[E]` 상호작용 진입 + 커스텀 키바인딩 연동 프롬프트)를 구현했습니다.
    * `MapManager::FindPath`: 정수 비용(직교 `10`, 대각선 `14`)과 Octile 휴리스틱 기반 8방향 A\*에 **세대 스탬프(Generation-Stamped) 무할당 버퍼 재사용 + 로컬 탐색 경계(`±24` 타일) 및 노드 상한(`600`)**을 적용해 대형 맵에서도 `<0.1ms`로 동작합니다.
@@ -143,16 +143,16 @@ flowchart TD
 * **비주얼 스타일**: 조선시대 산중 판타지 2D 픽셀아트 (한옥·기와·소나무·약초 꽃밭·장승 관문, 갓·도포·환도의 조선 검객, 산짐승·도깨비·대도깨비 왕 쇠뿔, 신비의 연못, 상평통보 화폐 아이콘).
 * **번호-경로 매핑 분리**: 모든 리소스는 고유 정수 ID와 상대 경로가 기록된 [data/art_mapping.txt](data/art_mapping.txt)로 관리되며, 게임 로직은 파일 경로를 직접 하드코딩하지 않고 Art ID만으로 텍스처를 조회합니다.
 
-### 3.2 현재 등록 리소스 대역 및 규격 요약 (총 59종 PNG)
+### 3.2 현재 등록 리소스 대역 및 규격 요약 (총 61종 PNG)
 | Art ID 대역 | 카테고리 | 수량 | 규격 / 프레임 구조 | 저장 경로 |
 | :---: | :--- | :---: | :--- | :--- |
 | `1 ~ 18` | 지형 타일 (초원·흙길·돌마당·동굴·융단·다리·소나무·한옥·기와·성벽·계곡·용암·약초꽃밭·우물·장승·결계문·**초가 지붕·초가 황토벽**) | 18 | `32×32` 단일 타일 | `assets/tiles/` |
-| `101 ~ 106` | 조선 산중 검객 HD-2D (`Idle`, `Walk`, **`Attack 순수동작 103`**, **`Roll 구르기 104`**, **`Attack 검기포함 105`**, **`Attack 발도검기 106`**) | 6 | **`384×768`** (`96×96` × 4프레임 × **8방향 행**, 월드 `48×48` 표시) | `assets/characters/` |
-| `201 ~ 209` | 필드 몬스터 HD-2D (`squirrel`, `fox`, `fire_dokkaebi`, `ember_wraith`, `pheasant`, `mountain_wolf`, `mountain_tiger`, `club_dokkaebi`, `fallen_ember_wraith`) | 9 | **`320×80`** (`80×80` × 4프레임, 월드 `40×40`; `fox` v2 검토중) | `assets/monsters/` |
+| `101 ~ 107` | 조선 산중 검객 HD-2D (`Idle`, `Walk`, `Attack 순수동작 103`, `Roll 구르기 104`, `Attack 검기포함 105`, `Attack 발도검기 106`, **`Dosul 도술 시전 107`**) | 7 | **`384×768`** (`96×96` × 4프레임 × **8방향 행**, 월드 `48×48` 표시) | `assets/characters/` |
+| `201 ~ 209` | 필드 몬스터 HD-2D (`squirrel`, `fox`, `fire_dokkaebi`, `ember_wraith`, `pheasant`, `mountain_wolf`, `mountain_tiger`, `club_dokkaebi`, `fallen_ember_wraith`) | 9 | **`320×80`** (`80×80` × 4프레임, 월드 `40×40`) | `assets/monsters/` |
 | `301` | 보스 '대도깨비 왕 쇠뿔' HD-2D (`ashen_lord.png`) | 1 | **`640×320`** (`160×160` × 4프레임 × 2행: 1페이즈/광폭화, 월드 `80×80`) | `assets/boss/` |
 | `401 ~ 408` | 마을 NPC 7명 + 신비의 연못(`npc_healer.png`) HD-2D | 8 | **`320×80`** (`80×80` × 4프레임, 월드 `40×40` 표시) | `assets/npcs/` |
 | `501 ~ 513` | 조선 아이템 아이콘 13종 (산삼 달임물·쑥떡·환도·태을 목검·사인참사검·도사복·두정갑·흑철 용린갑·옥패·칠지도 등) | 13 | `32×32` 아이콘 | `assets/items/` |
-| `601 ~ 604` | 전투 이펙트 & UI (참격·회오리·화염구·**상평통보**) | 4 | `128×32` (4프레임) / `32×32` | `assets/effects/` |
+| `601 ~ 605` | 전투 이펙트 & UI (참격·회오리·화염구·상평통보·**도술 화(火) 결계진 샘플 `605`**) | 5 | `128×32` / `32×32` / `384×96` (4프레임) | `assets/effects/` |
 
 ### 3.3 아트 에셋 생성 · 시안 검토(`art_staging/`) · `[아트 모드]` 전담 워크플로우
 * **2단계 시안 검토 & 승격 워크플로우 (`art-stage`)**: `[아트 모드]`에서는 신규 생성/교체 시 `assets/`에 바로 덮어쓰지 않고, 먼저 로컬 전용 [art_staging/](art_staging/README.md)에 **기본 3안(`v1_A` / `v1_B` / `v1_C`)**과 체커보드 1x/2x 비교 시트(`preview_sheet.png`)를 생성해 사용자 검토·피드백을 거친 뒤, 확정 지시 시 `art-stage approve`로 정식 승격(`assets/` 배치·`data/art_mapping.txt`·`docs/art/art_resources.md` 자동 동기화)합니다. 승인된 세션 폴더는 추후 참고/재활용을 위해 `approved` 상태로 유지되며 필요 시 `art-stage discard` / `clean`으로 정리할 수 있습니다.

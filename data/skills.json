@@ -50,6 +50,10 @@
       "cost_amount": 30,
       "cooldown": 7.5,
       "unlock_level": 1,
+      "cast_glyph": "護",
+      "cast_halo_color": [218, 176, 78, 255],
+      "cast_glyph_color": [105, 228, 245, 255],
+      "cast_halo_duration": 0.8,
       "effects": [
         {
           "type": "vfx",
@@ -84,6 +88,10 @@
       "cost_amount": 20,
       "cooldown": 3.0,
       "unlock_level": 1,
+      "cast_glyph": "火",
+      "cast_halo_color": [218, 176, 78, 255],
+      "cast_glyph_color": [238, 66, 44, 255],
+      "cast_halo_duration": 0.75,
       "effects": [
         {
           "type": "spawn_projectile",
@@ -156,6 +164,10 @@
       "cost_amount": 30,
       "cooldown": 6.0,
       "unlock_level": 1,
+      "cast_glyph": "縮",
+      "cast_halo_color": [214, 178, 86, 255],
+      "cast_glyph_color": [98, 232, 205, 255],
+      "cast_halo_duration": 0.68,
       "effects": [
         {
           "type": "dash_impulse",
@@ -191,6 +203,10 @@
       "cost_amount": 35,
       "cooldown": 5.5,
       "unlock_level": 2,
+      "cast_glyph": "炎",
+      "cast_halo_color": [226, 172, 68, 255],
+      "cast_glyph_color": [248, 86, 38, 255],
+      "cast_halo_duration": 0.85,
       "effects": [
         {
           "type": "spawn_projectile",
@@ -244,6 +260,10 @@
       "cost_amount": 40,
       "cooldown": 6.5,
       "unlock_level": 2,
+      "cast_glyph": "雷",
+      "cast_halo_color": [218, 182, 82, 255],
+      "cast_glyph_color": [122, 214, 255, 255],
+      "cast_halo_duration": 0.88,
       "effects": [
         {
           "type": "spawn_zone",
@@ -288,6 +308,10 @@
       "cost_amount": 20,
       "cooldown": 8.0,
       "unlock_level": 3,
+      "cast_glyph": "血",
+      "cast_halo_color": [208, 162, 74, 255],
+      "cast_glyph_color": [226, 46, 72, 255],
+      "cast_halo_duration": 0.8,
       "effects": [
         {
           "type": "restore_resource",
@@ -365,6 +389,10 @@
       "cost_amount": 25,
       "cooldown": 8.0,
       "unlock_level": 2,
+      "cast_glyph": "神",
+      "cast_halo_color": [222, 184, 84, 255],
+      "cast_glyph_color": [120, 238, 176, 255],
+      "cast_halo_duration": 0.85,
       "effects": [
         {
           "type": "shield",
@@ -514,6 +542,10 @@
       "cost_amount": 0,
       "cooldown": 18.0,
       "unlock_level": 2,
+      "cast_glyph": "護",
+      "cast_halo_color": [218, 176, 78, 255],
+      "cast_glyph_color": [112, 234, 255, 255],
+      "cast_halo_duration": 0.82,
       "effects": [
         {
           "type": "vfx",

@@ -47,6 +47,8 @@ public:
     const std::string& GetDirectionName(Direction8 dir) const;
     int GetFontSize() const { return m_fontSize; }
     const std::vector<std::string>& GetFontCandidates() const { return m_fontCandidates; }
+    int GetDosulFontSize() const { return m_dosulFontSize; }
+    const std::vector<std::string>& GetDosulFontCandidates() const { return m_dosulFontCandidates; }
     const std::string& GetFontExtraGlyphs() const { return m_fontExtraGlyphs; }
 
     // Data-driven Lobby & In-Play HUD UI layout (loaded from data/ui_layout.json)
@@ -93,6 +95,8 @@ private:
     std::unordered_map<std::string, std::string> m_strings;
     int m_fontSize = 28;
     std::vector<std::string> m_fontCandidates;
+    int m_dosulFontSize = 48;
+    std::vector<std::string> m_dosulFontCandidates;
     std::string m_fontExtraGlyphs;
     UILayoutSpec m_uiLayout;
     std::unordered_map<int, WeaponSocketSheet> m_weaponSocketSheets;

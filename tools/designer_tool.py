@@ -343,6 +343,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cost", type=int, default=20, dest="cost_amount")
     p.add_argument("--cooldown", type=float, default=4.0)
     p.add_argument("--unlock-level", type=int, default=1, dest="unlock_level")
+    p.add_argument("--cast-glyph", default="", dest="cast_glyph", help="Optional Hanja/Hangul glyph shown inside circular Dosul halo behind player")
+    p.add_argument("--cast-halo-color", default=None, dest="cast_halo_color", help="Optional RGBA color 'R,G,B,A' for circular halo rings")
+    p.add_argument("--cast-glyph-color", default=None, dest="cast_glyph_color", help="Optional RGBA color 'R,G,B,A' for central glyph")
+    p.add_argument("--cast-halo-duration", type=float, default=None, dest="cast_halo_duration", help="Optional halo FX duration in seconds")
     p.add_argument("--effects-json", default=None, dest="effects_json", help="Optional JSON array of effects")
     p.add_argument("--json", action="store_true", dest="as_json")
 
@@ -366,6 +370,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cost", type=int, default=None, dest="cost_amount")
     p.add_argument("--cooldown", type=float, default=None)
     p.add_argument("--unlock-level", type=int, default=None, dest="unlock_level")
+    p.add_argument("--cast-glyph", default=None, dest="cast_glyph", help="Hanja/Hangul glyph for circular Dosul halo (empty string clears)")
+    p.add_argument("--cast-halo-color", default=None, dest="cast_halo_color", help="RGBA color 'R,G,B,A' for circular halo rings")
+    p.add_argument("--cast-glyph-color", default=None, dest="cast_glyph_color", help="RGBA color 'R,G,B,A' for central glyph")
+    p.add_argument("--cast-halo-duration", type=float, default=None, dest="cast_halo_duration", help="Halo FX duration in seconds")
     p.add_argument("--json", action="store_true", dest="as_json")
 
     p = sk_sub.add_parser("delete", help="Delete a skill from data/skills.json")
@@ -856,11 +864,15 @@ def main(argv=None) -> int:
             elif sc == "create":
                 efs = json.loads(args.effects_json) if args.effects_json else []
                 pbonus = json.loads(args.passive_bonus_json) if args.passive_bonus_json else None
+                halo_col = [int(x.strip()) for x in args.cast_halo_color.split(",")] if args.cast_halo_color else None
+                glyph_col = [int(x.strip()) for x in args.cast_glyph_color.split(",")] if args.cast_glyph_color else None
                 res = core.create_skill(
                     args.skill_id, args.name, args.description, args.icon_art_id,
                     args.cost_type, args.cost_amount, args.cooldown, args.unlock_level, efs,
                     school=args.school, kind=args.kind, passive_trigger=args.passive_trigger,
-                    passive_threshold=args.passive_threshold, passive_bonus_stats=pbonus
+                    passive_threshold=args.passive_threshold, passive_bonus_stats=pbonus,
+                    cast_glyph=args.cast_glyph, cast_halo_color=halo_col,
+                    cast_glyph_color=glyph_col, cast_halo_duration=args.cast_halo_duration,
                 )
                 _emit(res, as_json)
             elif sc == "duplicate":
@@ -868,10 +880,14 @@ def main(argv=None) -> int:
                 _emit(res, as_json)
             elif sc == "set-meta":
                 updates = {}
-                for k in ("name", "school", "kind", "passive_trigger", "passive_threshold", "description", "icon_art_id", "cost_type", "cost_amount", "cooldown", "unlock_level"):
+                for k in ("name", "school", "kind", "passive_trigger", "passive_threshold", "description", "icon_art_id", "cost_type", "cost_amount", "cooldown", "unlock_level", "cast_glyph", "cast_halo_duration"):
                     v = getattr(args, k, None)
                     if v is not None:
                         updates[k] = v
+                if args.cast_halo_color is not None:
+                    updates["cast_halo_color"] = [int(x.strip()) for x in args.cast_halo_color.split(",")]
+                if args.cast_glyph_color is not None:
+                    updates["cast_glyph_color"] = [int(x.strip()) for x in args.cast_glyph_color.split(",")]
                 if args.passive_bonus_json is not None:
                     updates["passive_bonus_stats"] = json.loads(args.passive_bonus_json)
                 res = core.update_skill_meta(args.skill_id, updates)
