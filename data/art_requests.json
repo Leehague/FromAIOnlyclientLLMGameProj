@@ -262,11 +262,11 @@
       "suggested_art_id": 606,
       "target_path": "assets/effects/asset_606.png",
       "prompt": "팔괘 등불/봉화 점화·병사 경보 전파 파동·북청 사자놀음 벽사 파동 32x32 4프레임 HD-2D 이펙트",
-      "notes": "",
-      "status": "pending",
+      "notes": "프로시저럴 벡터 렌더링 유지로 기믹 이펙트 스프라이트 미사용 결정",
+      "status": "cancelled",
       "linked_art_id": null,
       "created_at": "2026-12-02 21:58:49",
-      "updated_at": "2026-12-02 21:58:49"
+      "updated_at": "2026-12-02 22:34:09"
     },
     {
       "request_id": "REQ-020",
