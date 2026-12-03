@@ -333,10 +333,12 @@ int GameManager::RunSmokeTestVerification() {
         return 2;
     }
 
-    // 3. Start game and test all 3 maps + 8-direction movement + quests + combat + shop
+    // 3. Start game and test initial start map (map_hanyang) + 8-direction movement + quests + combat + shop
     StartNewGame();
-    if (m_mapManager->GetCurrentMapId() != "town") {
-        std::cerr << "[SmokeTest] FAIL: Initial map is not town\n";
+    if (m_mapManager->GetCurrentMapId() != m_dataManager->GetPlayerSpec().startMap ||
+        m_mapManager->GetCurrentMapId() != "map_hanyang") {
+        std::cerr << "[SmokeTest] FAIL: Initial map is not start_map (map_hanyang), got "
+                  << m_mapManager->GetCurrentMapId() << "\n";
         return 3;
     }
 
@@ -455,7 +457,7 @@ int GameManager::RunSmokeTestVerification() {
         }
         // Reset state back to fresh new game
         StartNewGame("OtherName");
-        if (m_mapManager->GetCurrentMapId() != "town" || m_economyManager->GetGold() == expectedGold) {
+        if (m_mapManager->GetCurrentMapId() != m_dataManager->GetPlayerSpec().startMap || m_economyManager->GetGold() == expectedGold) {
             std::cerr << "[SmokeTest] FAIL: State reset before LoadGame check failed\n";
             m_saveManager->DeleteSave(kTestSlot);
             return 14;
@@ -867,6 +869,7 @@ int GameManager::RunSmokeTestVerification() {
     // Test Open-World Engine Systems (Frustum Culling, 16x16 Chunk Cache, Baked Minimap, Seamless Regions & SpatialGrid AOI)
     {
         StartNewGame("OpenWorldTester");
+        ChangeMap("town", 15, 14, false);
         SnapCameraToPlayer();
         UpdateFrame(1.0f / 60.0f);
         RenderFrame();
@@ -920,6 +923,7 @@ int GameManager::RunSmokeTestVerification() {
     // Test Warp Label Proximity Rendering & interact_only vs Auto-Step-In Warp Separation
     {
         StartNewGame("WarpTester");
+        ChangeMap("town", 15, 14, false);
         const WarpSpec* elderDoor = m_mapManager->FindWarpAtWorldPos(m_mapManager->TileToWorldCenter(15, 4));
         const WarpSpec* bossGate = m_mapManager->FindWarpAtWorldPos(m_mapManager->TileToWorldCenter(82, 4));
         if (!elderDoor || !elderDoor->interactOnly || elderDoor->label.empty() ||
@@ -1218,7 +1222,10 @@ int GameManager::RunSmokeTestVerification() {
     {
         // 1. Stealth Guard Alert Relay + Undetected vs Spotted-Captain Branching in map_hanyang
         StartNewGame("StealthTester");
-        ChangeMap("map_hanyang", 5, 10, false);
+        if (m_mapManager->GetCurrentMapId() != "map_hanyang") {
+            std::cerr << "[SmokeTest] FAIL: StartNewGame did not land on map_hanyang\n";
+            return 93;
+        }
         if (!m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth")) {
             std::cerr << "[SmokeTest] FAIL: Could not accept ms1_ch1_hanyang_stealth\n";
             return 93;
@@ -1232,7 +1239,6 @@ int GameManager::RunSmokeTestVerification() {
         }
         // Branch B: Spotted guard relays alert across chain -> Captain alerted -> must defeat Captain!
         StartNewGame("StealthAlertTester");
-        ChangeMap("map_hanyang", 5, 10, false);
         m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth");
         m_entityManager->InteractMapObjectById("hanyang_letter_clue");
         m_entityManager->PropagateGuardAlert(0);
@@ -1255,7 +1261,7 @@ int GameManager::RunSmokeTestVerification() {
         }
 
         // 2. Real Joseon Sijo (이항복 〈철령 높은 봉에〉) 4-lantern deduction puzzle in map_cheollyeong
-        ChangeMap("map_cheollyeong", 15, 10, false);
+        ChangeMap("map_cheollyeong", 33, 18, false);
         m_questManager->AcceptQuest("ms1_ch4_cheollyeong_doryeok");
         m_entityManager->InteractMapObjectById("cheollyeong_lantern_2"); // wrong first -> resets
         m_entityManager->InteractMapObjectById("cheollyeong_lantern_1");
@@ -1268,19 +1274,19 @@ int GameManager::RunSmokeTestVerification() {
             return 98;
         }
 
-        // 3. Hybrid Follow + Fixed-Point Defend Escort in map_cheorwon
-        ChangeMap("map_cheorwon", 8, 12, false);
+        // 3. Hybrid Follow + Fixed-Point Defend Escort in map_cheorwon (64x40)
+        ChangeMap("map_cheorwon", 14, 20, false);
         m_questManager->AcceptQuest("ms1_ch3_cheorwon_escort");
         m_entityManager->InteractMapObjectById("cheorwon_escort_start");
         if (!m_entityManager->GetEscortState().active || m_entityManager->GetEscortState().defendingPoint) {
             std::cerr << "[SmokeTest] FAIL: Hybrid escort did not enter Phase 1 (follow)\n";
             return 99;
         }
-        // Guide player step-by-step across Cheorwon river bridge (y=11) so ally follows smoothly into Phase 2 (defend point)
-        const int escortWaypoints[][2] = {{11, 11}, {14, 11}, {17, 11}, {21, 11}, {25, 11}};
+        // Guide player step-by-step along Hantangang north highway (y=20) so ally follows smoothly into Phase 2 (defend point)
+        const int escortWaypoints[][2] = {{19, 20}, {25, 20}, {32, 20}, {39, 20}, {45, 20}, {51, 20}};
         for (const auto& wp : escortWaypoints) {
             m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(wp[0], wp[1]);
-            for (int step = 0; step < 60 && !m_entityManager->GetEscortState().defendingPoint; ++step) {
+            for (int step = 0; step < 80 && !m_entityManager->GetEscortState().defendingPoint; ++step) {
                 m_entityManager->Update(0.05f);
             }
         }
@@ -1365,18 +1371,18 @@ int GameManager::RunSmokeTestVerification() {
 
     // Smoke Test: Unified Map Object / Prop system (non-square sprite, base collision, Y-sorting, kind=="prop")
     {
-        ChangeMap("map_pocheon", 12, 8, false);
+        ChangeMap("map_pocheon", 24, 15, false);
         const MapSpec* pSpec = m_dataManager->GetMapSpec("map_pocheon");
         const MapInteractableSpec* cairnObj = nullptr;
         const MapInteractableSpec* propObj = nullptr;
         if (pSpec) {
             for (const auto& obj : pSpec->interactables) {
                 if (obj.id == "pocheon_cairn_1") cairnObj = &obj;
-                if (obj.id == "pocheon_prop_cairn") propObj = &obj;
+                if (obj.id == "pocheon_prop_cairn_gate_n") propObj = &obj;
             }
         }
-        if (!cairnObj || cairnObj->artId <= 0 || cairnObj->collisionRadius <= 0.0f || !cairnObj->ySort ||
-            !propObj || propObj->kind != "prop" || propObj->collisionRadius <= 0.0f) {
+        if (!cairnObj || cairnObj->artId != 703 || cairnObj->litArtId != 704 || cairnObj->collisionRadius <= 0.0f || !cairnObj->ySort ||
+            !propObj || propObj->kind != "prop" || propObj->artId != 703 || propObj->collisionRadius <= 0.0f) {
             std::cerr << "[SmokeTest] FAIL: Map object / prop specs missing expected sprite or collision fields\n";
             return 109;
         }
@@ -1389,7 +1395,7 @@ int GameManager::RunSmokeTestVerification() {
             return 110;
         }
         // Pure decorative prop must not trigger interaction, while puzzle cairn must render & interact cleanly
-        if (m_entityManager->InteractMapObjectById("pocheon_prop_cairn")) {
+        if (m_entityManager->InteractMapObjectById("pocheon_prop_cairn_gate_n")) {
             std::cerr << "[SmokeTest] FAIL: Pure decorative prop wrongly allowed interaction\n";
             return 111;
         }

@@ -1,9 +1,9 @@
 {
   "name": "산중 검객 이도",
-  "start_map": "town",
+  "start_map": "map_hanyang",
   "start_tile": [
-    15,
-    14
+    8,
+    25
   ],
   "start_level": 1,
   "max_level": 10,

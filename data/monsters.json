@@ -173,7 +173,7 @@
       "ai_role": "guard",
       "vision_range": 135.0,
       "vision_angle_deg": 72.0,
-      "relay_range": 210.0,
+      "relay_range": 350.0,
       "alert_event_id": "hanyang_podu_spotted"
     },
     {
@@ -197,7 +197,7 @@
       "ai_role": "captain",
       "vision_range": 145.0,
       "vision_angle_deg": 80.0,
-      "relay_range": 230.0,
+      "relay_range": 360.0,
       "alert_event_id": "hanyang_podu_spotted"
     },
     {
@@ -373,7 +373,7 @@
       "ai_role": "guard",
       "vision_range": 155.0,
       "vision_angle_deg": 82.0,
-      "relay_range": 225.0,
+      "relay_range": 360.0,
       "alert_event_id": "hanyang_podu_spotted"
     },
     {
@@ -397,7 +397,7 @@
       "ai_role": "guard",
       "vision_range": 130.0,
       "vision_angle_deg": 70.0,
-      "relay_range": 210.0,
+      "relay_range": 350.0,
       "alert_event_id": "hanyang_podu_spotted"
     }
   ]
