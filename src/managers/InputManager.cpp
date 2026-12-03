@@ -1,8 +1,10 @@
 #include "managers/InputManager.h"
 #include "managers/DataManager.h"
 #include "core/GameManager.h"
+#include "core/Win32Ime.h"
 
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 
@@ -81,12 +83,69 @@ bool InputManager::LoadDefaultBindings() {
 bool InputManager::Init() {
     if (!LoadDefaultBindings()) return false;
     LoadUserBindings();
+    m_currActionDown.assign(static_cast<size_t>(InputAction::Count), false);
+    m_prevActionDown.assign(static_cast<size_t>(InputAction::Count), false);
+    m_imeInitialized = false;
+    m_textInputActive = false;
+    // Start with OS IME disassociated so gameplay keys (WASD/K/Q/etc.) work immediately even if Windows is in Korean mode
+    SyncImeForTextInput(false);
     return true;
+}
+
+void InputManager::Shutdown() {
+    if (m_imeInitialized) {
+        Win32Ime::SetImeEnabled(GetWindowHandle(), true);
+        m_imeInitialized = false;
+    }
+}
+
+void InputManager::SyncImeForTextInput(bool allowTextInput) {
+    if (m_imeInitialized && m_textInputActive == allowTextInput) {
+        return;
+    }
+    m_textInputActive = allowTextInput;
+    m_imeInitialized = true;
+    Win32Ime::SetImeEnabled(GetWindowHandle(), allowTextInput);
+
+    // Clear edge buffers when leaving text input so recently typed letters don't fire as gameplay hotkeys
+    if (!allowTextInput) {
+        std::fill(m_currActionDown.begin(), m_currActionDown.end(), false);
+        std::fill(m_prevActionDown.begin(), m_prevActionDown.end(), false);
+    }
+}
+
+void InputManager::Update(float /*dt*/) {
+    const size_t count = m_bindings.size();
+    if (m_currActionDown.size() != count) {
+        m_currActionDown.assign(count, false);
+        m_prevActionDown.assign(count, false);
+    }
+
+    const bool focused = IsWindowFocused();
+    const bool allowPhysicalFallback = focused && !m_textInputActive;
+
+    for (size_t i = 0; i < count; ++i) {
+        m_prevActionDown[i] = m_currActionDown[i];
+        const auto& b = m_bindings[i];
+        bool down = false;
+        if (b.primaryKey > 0) {
+            if (IsKeyDown(b.primaryKey) || (allowPhysicalFallback && Win32Ime::IsRaylibKeyDownPhysical(b.primaryKey))) {
+                down = true;
+            }
+        }
+        if (!down && b.secondaryKey > 0) {
+            if (IsKeyDown(b.secondaryKey) || (allowPhysicalFallback && Win32Ime::IsRaylibKeyDownPhysical(b.secondaryKey))) {
+                down = true;
+            }
+        }
+        m_currActionDown[i] = down;
+    }
 }
 
 bool InputManager::IsActionDown(InputAction action) const {
     size_t idx = static_cast<size_t>(action);
     if (idx >= m_bindings.size()) return false;
+    if (idx < m_currActionDown.size() && m_currActionDown[idx]) return true;
     const auto& b = m_bindings[idx];
     if (b.primaryKey > 0 && IsKeyDown(b.primaryKey)) return true;
     if (b.secondaryKey > 0 && IsKeyDown(b.secondaryKey)) return true;
@@ -96,6 +155,12 @@ bool InputManager::IsActionDown(InputAction action) const {
 bool InputManager::IsActionPressed(InputAction action) const {
     size_t idx = static_cast<size_t>(action);
     if (idx >= m_bindings.size()) return false;
+    if (idx < m_currActionDown.size() && idx < m_prevActionDown.size()) {
+        // Unified single-edge trigger (prevents double-firing between raylib & Win32 physical key fallback)
+        if (m_currActionDown[idx] && !m_prevActionDown[idx]) return true;
+        if (m_prevActionDown[idx]) return false;
+    }
+    // Sub-frame press+release fallback via raylib event queue
     const auto& b = m_bindings[idx];
     if (b.primaryKey > 0 && IsKeyPressed(b.primaryKey)) return true;
     if (b.secondaryKey > 0 && IsKeyPressed(b.secondaryKey)) return true;

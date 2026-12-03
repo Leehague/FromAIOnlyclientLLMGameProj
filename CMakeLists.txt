@@ -31,6 +31,7 @@ FetchContent_MakeAvailable(raylib nlohmann_json)
 add_executable(${PROJECT_NAME}
     src/main.cpp
     src/core/GameManager.cpp
+    src/core/Win32Ime.cpp
     src/managers/ResourceManager.cpp
     src/managers/DataManager.cpp
     src/managers/MapManager.cpp
@@ -52,6 +53,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     raylib
     nlohmann_json::nlohmann_json
 )
+
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE imm32)
+endif()
 
 if(MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /utf-8 /W3)

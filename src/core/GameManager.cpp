@@ -233,6 +233,14 @@ void GameManager::UpdateCamera(float dt) {
 }
 
 void GameManager::UpdateFrame(float dt) {
+    // Enable Windows IME strictly when typing in the Lobby character name box;
+    // keep IME disabled during gameplay/settings/menus so Korean IME never swallows WASD/K/Q via VK_PROCESSKEY.
+    bool allowTextIme = (m_screen == GameScreen::Title) &&
+                        m_uiManager->IsNameInputFocused() &&
+                        !m_uiManager->IsSettingsOpen() &&
+                        !m_uiManager->IsExitDialogOpen();
+    m_inputManager->SyncImeForTextInput(allowTextIme);
+
     // Pause all screen hotkeys and world simulation while Exit & Save modal is open
     if (m_uiManager->IsExitDialogOpen()) {
         m_uiManager->Update(dt);
@@ -514,7 +522,17 @@ int GameManager::RunSmokeTestVerification() {
         m_inputManager->ResetToDefaults(false);
         std::error_code ec;
         fs::remove(tmpKb, ec);
-        std::cout << "[SmokeTest] InputManager custom keybinding rebind/swap/save/load verified\n";
+
+        // Verify IME disassociation state during gameplay (prevents Korean IME VK_PROCESSKEY swallowing WASD/K/Q)
+        m_inputManager->SyncImeForTextInput(true);
+        bool imeOnOk = m_inputManager->IsTextInputModeActive();
+        UpdateFrame(1.0f / 60.0f); // Playing screen must auto-disable text IME
+        bool imeOffOk = !m_inputManager->IsTextInputModeActive();
+        if (!imeOnOk || !imeOffOk) {
+            std::cerr << "[SmokeTest] FAIL: InputManager IME auto-disassociation during gameplay failed\n";
+            return 20;
+        }
+        std::cout << "[SmokeTest] InputManager custom keybinding rebind/swap/save/load & Win32 IME guard verified\n";
     }
 
     // Test Composable Skill System, Resource Costs (MP/Energy/HP), Expandable Slots (3 -> 10), and Save round-trip

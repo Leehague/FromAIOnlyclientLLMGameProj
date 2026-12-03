@@ -127,6 +127,7 @@ void UIManager::CloseAllPanels() {
     m_worldMapOpen = false;
     m_settingsOpen = false;
     m_waitingRebind = false;
+    m_nameInputFocused = false;
     m_exitDialogOpen = false;
 }
 

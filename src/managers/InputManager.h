@@ -13,9 +13,14 @@ class InputManager : public IManager {
 public:
     const char* GetName() const override { return "InputManager"; }
     bool Init() override;
-    void Update(float dt) override {}
+    void Update(float dt) override;
     void Render() override {}
-    void Shutdown() override {}
+    void Shutdown() override;
+
+    // Enables OS IME only while typing in a text box (e.g., lobby character name).
+    // Disables IME during gameplay/rebinding so Windows Korean IME never drops WASD/K/Q via VK_PROCESSKEY.
+    void SyncImeForTextInput(bool allowTextInput);
+    bool IsTextInputModeActive() const { return m_textInputActive; }
 
     bool IsActionDown(InputAction action) const;
     bool IsActionPressed(InputAction action) const;
@@ -42,4 +47,8 @@ private:
 
     std::vector<KeyBindingEntry> m_defaultBindings;
     std::vector<KeyBindingEntry> m_bindings;
+    std::vector<bool> m_currActionDown;
+    std::vector<bool> m_prevActionDown;
+    bool m_imeInitialized = false;
+    bool m_textInputActive = false;
 };

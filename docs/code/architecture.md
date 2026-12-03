@@ -71,7 +71,7 @@ Shutdown (11 → 1):
 | `docs/{code,designer,art}/*.md` | 역할별 설계 문서 (`code`: 개발자, `designer`: 기획자, `art`: 아트 생산자) 및 `docs/designer/story/` 시나리오 검토·피드백 대본 | `designer_core.py`(`DOC_ROLE_DIRS`, `*_role_doc*`, `*_story*`), `designer_tool.py`(`docs --role <role>`, `story`) |
 | `data/player.json` / `monsters.json` / `bosses.json` | `Types.h`(`AnimState::DosulCast`, 특수 스탯 `baseDoryeok`/`totalDoryeok`/`dosulPowerMult`, **병사 시야/경보 전파 `aiRole`/`visionRange`/`relayRange`**, **보스 RL MDP `BossActionId`(0..7)·`BossObservation`[12]·`BossBTNode`**), `DataManager`, `EntityManager`(`PropagateGuardAlert`, `StepBossPolicyDecision`, `SetBossRLPolicy`, `ExecuteBossAtomicAction`), `CombatManager`, `UIManager::RenderStatsPanel` | `designer_core.py`(`boss-bt`, `validate_boss_bts`, `validate_all`), `designer_tool.py`(`boss-bt`) |
 | `data/weapon_sockets.json` | `Types.h`(`WeaponSocketFrame`/`WeaponSocketSheet`), `DataManager::LoadWeaponSockets`/`GetWeaponSocket`, `EntityManager::RenderPlayer`(시트별 8방향×4프레임 수동 소켓 매핑) | `designer_core.py`(`*_weapon_socket*`, `validate_weapon_sockets`), `designer_ui.py`(탭 8 `무기 손 소켓`), `designer_tool.py`(`socket`) |
-| `data/keybindings.json` | `InputManager`(27개 액션 매핑 + `saves/keybindings.json`, `world_map`=`M` 포함), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
+| `data/keybindings.json` | `InputManager`(27개 액션 매핑 + `saves/keybindings.json`, `world_map`=`M` 포함) + `Win32Ime`(`ImmAssociateContextEx` 자동 IME 전환·`GetAsyncKeyState` 물리 키 폴백), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
 
 ---
 
