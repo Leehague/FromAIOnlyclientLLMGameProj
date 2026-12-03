@@ -1363,6 +1363,40 @@ int GameManager::RunSmokeTestVerification() {
                   << " overworld pins, " << bakedThumbs << " baked field terrain previews)\n";
     }
 
+    // Smoke Test: Unified Map Object / Prop system (non-square sprite, base collision, Y-sorting, kind=="prop")
+    {
+        ChangeMap("map_pocheon", 12, 8, false);
+        const MapSpec* pSpec = m_dataManager->GetMapSpec("map_pocheon");
+        const MapInteractableSpec* cairnObj = nullptr;
+        const MapInteractableSpec* propObj = nullptr;
+        if (pSpec) {
+            for (const auto& obj : pSpec->interactables) {
+                if (obj.id == "pocheon_cairn_1") cairnObj = &obj;
+                if (obj.id == "pocheon_prop_cairn") propObj = &obj;
+            }
+        }
+        if (!cairnObj || cairnObj->artId <= 0 || cairnObj->collisionRadius <= 0.0f || !cairnObj->ySort ||
+            !propObj || propObj->kind != "prop" || propObj->collisionRadius <= 0.0f) {
+            std::cerr << "[SmokeTest] FAIL: Map object / prop specs missing expected sprite or collision fields\n";
+            return 109;
+        }
+        // Base collision check: standing directly on prop base must be blocked, while behind/above top is clear
+        Vector2 propBase = m_mapManager->TileToWorldCenter(propObj->tileX, propObj->tileY);
+        Vector2 behindTop{propBase.x, propBase.y - (propObj->collisionRadius + m_entityManager->GetPlayer().radius + 6.0f)};
+        if (!m_entityManager->IsBlockedByMapProps(propBase, m_entityManager->GetPlayer().radius) ||
+            m_entityManager->IsBlockedByMapProps(behindTop, m_entityManager->GetPlayer().radius)) {
+            std::cerr << "[SmokeTest] FAIL: Map prop base collision check failed\n";
+            return 110;
+        }
+        // Pure decorative prop must not trigger interaction, while puzzle cairn must render & interact cleanly
+        if (m_entityManager->InteractMapObjectById("pocheon_prop_cairn")) {
+            std::cerr << "[SmokeTest] FAIL: Pure decorative prop wrongly allowed interaction\n";
+            return 111;
+        }
+        RenderFrame();
+        std::cout << "[SmokeTest] Unified Map Object / Prop system (non-square sprite, base collision, Y-sort) verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

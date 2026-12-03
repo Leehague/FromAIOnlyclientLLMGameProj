@@ -2518,8 +2518,9 @@ void UIManager::RenderWorldMapPanel() {
             }
         }
 
-        // 3. Interactables (gold pins)
+        // 3. Interactables (gold pins; skip pure decorative props)
         for (const auto& obj : mSpec.interactables) {
+            if (obj.kind == "prop") continue;
             Vector2 p = tileToPx(static_cast<float>(obj.tileX) + 0.5f, static_cast<float>(obj.tileY) + 0.5f);
             DrawCircleV(p, drawLabels ? 4.8f : 3.2f, Color{226, 172, 44, 245});
             DrawCircleLinesV(p, drawLabels ? 4.8f : 3.2f, HanjiTheme::kInkDark);

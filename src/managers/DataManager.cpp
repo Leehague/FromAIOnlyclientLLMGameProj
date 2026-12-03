@@ -707,6 +707,15 @@ bool DataManager::LoadMaps() {
                     is.totalInGroup = std::max(1, itObj.value("total_in_group", 1));
                     is.questTargetId = itObj.value("quest_target_id", is.groupId);
                     is.accentColor = ParseColorRGBA(itObj, "accent_color", Color{235, 195, 95, 255});
+                    is.artId = itObj.value("art_id", 0);
+                    is.litArtId = itObj.value("lit_art_id", 0);
+                    is.frames = std::max(1, itObj.value("frames", 1));
+                    is.renderW = std::max(8.0f, itObj.value("render_w", 48.0f));
+                    is.renderH = std::max(8.0f, itObj.value("render_h", 48.0f));
+                    is.pivotYRatio = std::clamp(itObj.value("pivot_y_ratio", 0.85f), 0.1f, 1.0f);
+                    is.collisionRadius = std::max(0.0f, itObj.value("collision_radius", 0.0f));
+                    is.ySort = itObj.value("y_sort", true);
+                    is.showLabel = itObj.value("show_label", is.kind != "prop");
                     spec.interactables.push_back(std::move(is));
                 }
             }

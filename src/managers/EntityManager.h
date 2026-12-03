@@ -43,6 +43,7 @@ public:
     int GetAlertedGuardCount() const;
     bool WasCaptainAlerted() const { return m_captainAlerted; }
     const EscortMissionState& GetEscortState() const { return m_escort; }
+    bool IsBlockedByMapProps(Vector2 worldPos, float radius) const;
 
     // Atomic-Action Boss Behavior Tree & RL MDP Interface
     using BossRLPolicyFn = std::function<BossActionId(const BossObservation&)>;
@@ -103,6 +104,7 @@ private:
     void RenderBoss() const;
     void RenderGuardVisionAndRelays() const;
     void RenderMapInteractables() const;
+    void RenderMapObject(const MapInteractableSpec& obj) const;
     void RenderEscortAlly() const;
 
     PlayerEntity m_player;

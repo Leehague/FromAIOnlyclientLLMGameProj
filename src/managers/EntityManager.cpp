@@ -491,14 +491,48 @@ void EntityManager::QueryNpcsInRect(Rectangle rect, std::vector<size_t>& outIndi
     m_npcGrid.QueryRect(rect, outIndices);
 }
 
+bool EntityManager::IsBlockedByMapProps(Vector2 worldPos, float radius) const {
+    const auto& mapMgr = GameManager::Get().Map();
+    const MapSpec* ms = GameManager::Get().Data().GetMapSpec(mapMgr.GetCurrentMapId());
+    if (!ms || ms->interactables.empty()) return false;
+    for (const auto& obj : ms->interactables) {
+        if (obj.collisionRadius <= 0.0f) continue;
+        Vector2 p = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
+        float dx = worldPos.x - p.x;
+        float dy = worldPos.y - p.y;
+        float minD = radius + obj.collisionRadius;
+        if (dx * dx + dy * dy < minD * minD) return true;
+    }
+    return false;
+}
+
 void EntityManager::MoveEntityWithCollision(Vector2& pos, float radius, Vector2 delta) {
     auto& mapMgr = GameManager::Get().Map();
+    const MapSpec* ms = GameManager::Get().Data().GetMapSpec(mapMgr.GetCurrentMapId());
+    auto isPropBlocked = [&](Vector2 curPos, Vector2 tryPos) -> bool {
+        if (!ms || ms->interactables.empty()) return false;
+        for (const auto& obj : ms->interactables) {
+            if (obj.collisionRadius <= 0.0f) continue;
+            Vector2 op = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
+            float minD = radius + obj.collisionRadius;
+            float tdx = tryPos.x - op.x, tdy = tryPos.y - op.y;
+            float tryD2 = tdx * tdx + tdy * tdy;
+            if (tryD2 < minD * minD) {
+                // Allow escaping if already overlapping (never trap entity inside a prop)
+                float cdx = curPos.x - op.x, cdy = curPos.y - op.y;
+                float curD2 = cdx * cdx + cdy * cdy;
+                if (tryD2 <= curD2) return true;
+            }
+        }
+        return false;
+    };
+
     Vector2 tryX{pos.x + delta.x, pos.y};
-    if (mapMgr.IsCircleWalkable(tryX, radius)) {
+    if (mapMgr.IsCircleWalkable(tryX, radius) && !isPropBlocked(pos, tryX)) {
         pos.x = tryX.x;
     }
     Vector2 tryY{pos.x, pos.y + delta.y};
-    if (mapMgr.IsCircleWalkable(tryY, radius)) {
+    if (mapMgr.IsCircleWalkable(tryY, radius) && !isPropBlocked(pos, tryY)) {
         pos.y = tryY.y;
     }
 }
@@ -1101,13 +1135,15 @@ bool EntityManager::TryInteractMapObject() {
     if (!ms || ms->interactables.empty()) return false;
 
     const MapInteractableSpec* best = nullptr;
-    float bestDistSq = 56.0f * 56.0f;
+    float bestDistSq = 1e9f;
     for (const auto& obj : ms->interactables) {
+        if (obj.kind == "prop") continue; // Pure decorative/collidable prop is non-interactable
         Vector2 pos = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
         float dx = pos.x - m_player.pos.x;
         float dy = pos.y - m_player.pos.y;
+        float reach = 56.0f + obj.collisionRadius;
         float d2 = dx * dx + dy * dy;
-        if (d2 <= bestDistSq) {
+        if (d2 <= reach * reach && d2 < bestDistSq) {
             bestDistSq = d2;
             best = &obj;
         }
@@ -1128,7 +1164,7 @@ bool EntityManager::InteractMapObjectById(const std::string& objId) {
             break;
         }
     }
-    if (!obj) return false;
+    if (!obj || obj->kind == "prop") return false;
 
     auto& quests = GameManager::Get().Quests();
     if (obj->kind == "puzzle_node") {
@@ -2081,37 +2117,86 @@ void EntityManager::RenderGuardVisionAndRelays() const {
     }
 }
 
-void EntityManager::RenderMapInteractables() const {
+void EntityManager::RenderMapObject(const MapInteractableSpec& obj) const {
     const auto& mapMgr = GameManager::Get().Map();
     const auto& data = GameManager::Get().Data();
     const auto& res = GameManager::Get().Resources();
-    const MapSpec* ms = data.GetMapSpec(mapMgr.GetCurrentMapId());
-    if (!ms || ms->interactables.empty()) return;
 
+    Vector2 pos = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
+    bool isProp = (obj.kind == "prop");
+    bool lit = !isProp && (m_activatedObjects.count(obj.id) > 0);
+    Color col = lit ? Color{110, 245, 150, 235} : obj.accentColor;
     float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 4.0f);
-    for (const auto& obj : ms->interactables) {
-        Vector2 pos = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
-        bool lit = (m_activatedObjects.count(obj.id) > 0);
-        Color col = lit ? Color{110, 245, 150, 235} : obj.accentColor;
 
+    float topY = pos.y - 22.0f;
+    if (obj.artId > 0) {
+        int useArt = (lit && obj.litArtId > 0) ? obj.litArtId : obj.artId;
+        const Texture2D& tex = res.GetTexture(useArt);
+        int fCount = std::max(1, obj.frames);
+        int fi = (fCount > 1) ? (static_cast<int>(GetTime() * 5.0) % fCount) : 0;
+        float fw = static_cast<float>(tex.width) / static_cast<float>(fCount);
+        float fh = static_cast<float>(tex.height);
+        Rectangle src{fi * fw, 0.0f, fw, fh};
+        Rectangle dst{
+            pos.x - obj.renderW * 0.5f,
+            pos.y - obj.renderH * obj.pivotYRatio,
+            obj.renderW,
+            obj.renderH
+        };
+        topY = dst.y - 12.0f;
+
+        // Ground base shadow scaled to object width
+        DrawEllipse(static_cast<int>(pos.x), static_cast<int>(pos.y + 3.0f),
+                    obj.renderW * 0.36f, std::max(5.0f, obj.renderW * 0.14f), Color{0, 0, 0, 115});
+
+        // Interactive glow halo behind sprite (omitted for pure decorative props)
+        if (!isProp) {
+            float glowR = std::max(obj.renderW, obj.renderH) * 0.45f + pulse * 3.0f;
+            DrawCircleGradient(static_cast<int>(pos.x), static_cast<int>(pos.y - obj.renderH * 0.25f), glowR,
+                               Color{col.r, col.g, col.b, lit ? static_cast<unsigned char>(135) : static_cast<unsigned char>(62)},
+                               Color{col.r, col.g, col.b, 0});
+        }
+
+        Color tint = (lit && obj.litArtId <= 0) ? Color{255, 250, 215, 255} : WHITE;
+        DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, tint);
+    } else {
+        // Legacy vector diamond fallback when art_id == 0
         DrawCircleGradient(static_cast<int>(pos.x), static_cast<int>(pos.y), 14.0f + pulse * 3.0f,
                            Color{col.r, col.g, col.b, lit ? static_cast<unsigned char>(130) : static_cast<unsigned char>(78)},
                            Color{col.r, col.g, col.b, 0});
         DrawPoly(pos, 4, lit ? 8.0f : 6.5f, 45.0f, col);
         DrawPolyLinesEx(pos, 4, lit ? 9.5f : 8.0f, 45.0f, 1.4f, Color{24, 18, 14, 220});
+    }
 
+    if (obj.showLabel && !obj.label.empty()) {
         float lw = res.MeasureTextKR(obj.label, 9.5f);
-        res.DrawTextKR(obj.label, pos.x - lw * 0.5f, pos.y - 22.0f, 9.5f, col);
+        res.DrawTextKR(obj.label, pos.x - lw * 0.5f, topY, 9.5f, isProp ? Color{238, 228, 206, 220} : col);
+    }
 
+    if (!isProp) {
         float dx = pos.x - m_player.pos.x;
         float dy = pos.y - m_player.pos.y;
-        if (dx * dx + dy * dy <= 56.0f * 56.0f) {
+        float reach = 56.0f + obj.collisionRadius;
+        if (dx * dx + dy * dy <= reach * reach) {
             std::string hint = data.FormatText("world.interact_object_fmt", {obj.label});
             float hw = res.MeasureTextKR(hint, 9.5f);
             DrawRectangleRounded(Rectangle{pos.x - hw * 0.5f - 4.0f, pos.y + 10.0f, hw + 8.0f, 13.5f},
                                  0.3f, 4, Color{12, 16, 24, 215});
             res.DrawTextKR(hint, pos.x - hw * 0.5f, pos.y + 11.5f, 9.5f, GOLD);
         }
+    }
+}
+
+void EntityManager::RenderMapInteractables() const {
+    const auto& mapMgr = GameManager::Get().Map();
+    const auto& data = GameManager::Get().Data();
+    const MapSpec* ms = data.GetMapSpec(mapMgr.GetCurrentMapId());
+    if (!ms || ms->interactables.empty()) return;
+
+    // Ground-level pass: only draw flat/non-Y-sorted objects here; Y-sorted sprite objects draw in Render()
+    for (const auto& obj : ms->interactables) {
+        if (obj.ySort && obj.artId > 0) continue;
+        RenderMapObject(obj);
     }
 }
 
@@ -2152,12 +2237,25 @@ void EntityManager::Render() {
 
     struct DrawItem {
         float y;
-        int kind; // 0=player, 1=npc, 2=monster, 3=boss
+        int kind; // 0=player, 1=npc, 2=monster, 3=boss, 4=map_object/prop
         size_t idx;
     };
     std::vector<DrawItem> list;
-    list.reserve(32);
+    list.reserve(40);
     list.push_back({m_player.pos.y, 0, 0});
+
+    const auto& mapMgr = GameManager::Get().Map();
+    const MapSpec* curMapSpec = GameManager::Get().Data().GetMapSpec(mapMgr.GetCurrentMapId());
+    if (curMapSpec) {
+        for (size_t i = 0; i < curMapSpec->interactables.size(); ++i) {
+            const auto& obj = curMapSpec->interactables[i];
+            if (!obj.ySort || obj.artId <= 0) continue;
+            Vector2 p = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
+            if (inRect(p)) {
+                list.push_back({p.y, 4, i});
+            }
+        }
+    }
 
     m_npcGrid.QueryRect(vis, m_queryScratch);
     for (size_t idx : m_queryScratch) {
@@ -2188,6 +2286,11 @@ void EntityManager::Render() {
             case 1: RenderNpc(m_npcs[item.idx]); break;
             case 2: RenderMonster(m_monsters[item.idx]); break;
             case 3: RenderBoss(); break;
+            case 4:
+                if (curMapSpec && item.idx < curMapSpec->interactables.size()) {
+                    RenderMapObject(curMapSpec->interactables[item.idx]);
+                }
+                break;
         }
     }
 }

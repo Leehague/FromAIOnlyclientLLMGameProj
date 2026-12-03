@@ -531,7 +531,7 @@ struct MonsterSpawnSpec {
 
 struct MapInteractableSpec {
     std::string id;
-    std::string kind = "puzzle_node"; // "puzzle_node", "stealth_goal", "clue", "escort_start", "escort_goal"
+    std::string kind = "puzzle_node"; // "prop" (decorative/collidable), "puzzle_node", "stealth_goal", "clue", "escort_start", "escort_goal"
     std::string groupId;
     std::string label;
     std::string inspectText;
@@ -541,6 +541,17 @@ struct MapInteractableSpec {
     int totalInGroup = 1;
     std::string questTargetId;
     Color accentColor{235, 195, 95, 255};
+
+    // Map Object / Prop Sprite & Collision extensions (supports oversized non-square Y-sorted props!)
+    int artId = 0;              // 0 = vector marker fallback, >0 = PNG sprite from art_mapping.txt (e.g. props 701..799)
+    int litArtId = 0;           // Optional sprite swap after activation/ignition (0 = keep artId + glow)
+    int frames = 1;             // Horizontal frame count for animated props (1 = static PNG)
+    float renderW = 48.0f;      // World display width in px (non-square supported)
+    float renderH = 48.0f;      // World display height in px (non-square supported)
+    float pivotYRatio = 0.85f;  // Base/feet anchor ratio [0..1] used for Y-sorting & collision center
+    float collisionRadius = 0.0f; // >0 blocks entity movement around base while allowing walking behind tall tops
+    bool ySort = true;          // If true & artId > 0, sorted by base Y with player/NPCs/monsters
+    bool showLabel = true;      // Defaults false for kind=="prop", true for interactive objects
 };
 
 struct BossSpawnSpec {

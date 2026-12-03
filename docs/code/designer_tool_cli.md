@@ -59,7 +59,7 @@ python tools/designer_tool.py map validate --json
 ## 2. 아트 리소스 업로드 및 매핑 관리 (`art`)
 
 ### 카테고리 및 자동 Art ID 대역
-`tiles`(1~99), `characters`(101~199), `monsters`(201~299), `boss`(301~399), `npcs`(401~499), `items`(501~599), `effects`(601~699)
+`tiles`(1~99), `characters`(101~199), `monsters`(201~299), `boss`(301~399), `npcs`(401~499), `items`(501~599), `effects`(601~699), `props`(701~799, 대형 맵 오브젝트·돌탑·석등·봉화대 등)
 
 ### 구현된 기능 목록 (UI 탭 2 + CLI)
 | 기능 | UI 동작 | CLI 명령어 |

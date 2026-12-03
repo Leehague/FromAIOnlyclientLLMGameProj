@@ -31,6 +31,7 @@ ART_CATEGORIES: Dict[str, Tuple[int, int, str, str]] = {
     "npcs":       (401, 499, "assets/npcs",       "320x80"),
     "items":      (501, 599, "assets/items",      "32x32"),
     "effects":    (601, 699, "assets/effects",    "128x32"),
+    "props":      (701, 799, "assets/props",      "64x80"),
 }
 
 # Supported Design JSON documents: doc_key -> metadata
@@ -632,6 +633,7 @@ class DesignerCore:
             "npcs":       "# --- NPCs (401..499) ---",
             "items":      "# --- Item Icons (501..599) ---",
             "effects":    "# --- Effects & UI Icons (601..699) ---",
+            "props":      "# --- Map Objects & Props (701..799) ---",
             "custom":     "# --- Custom Art Resources ---",
         }
         grouped: Dict[str, List[Dict[str, Any]]] = {}
@@ -1173,6 +1175,10 @@ class DesignerCore:
                     interactable_targets.add(itb["group_id"])
                 if itb.get("id"):
                     interactable_targets.add(itb["id"])
+                if itb.get("art_id", 0) > 0 and itb["art_id"] not in art_ids:
+                    issues.append(f"[maps.json] Map '{mp['id']}' object '{itb.get('id')}' references missing art_id {itb['art_id']}")
+                if itb.get("lit_art_id", 0) > 0 and itb["lit_art_id"] not in art_ids:
+                    issues.append(f"[maps.json] Map '{mp['id']}' object '{itb.get('id')}' references missing lit_art_id {itb['lit_art_id']}")
         for q in quests:
             if q.get("giver_npc_id") not in npcs:
                 issues.append(f"[quests.json] Quest '{q['id']}' unknown giver_npc_id '{q.get('giver_npc_id')}'")
