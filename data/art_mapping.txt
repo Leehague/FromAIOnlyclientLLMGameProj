@@ -70,6 +70,13 @@
 411 assets/npcs/npc_pocheon_monk.png
 412 assets/npcs/npc_pocheon_woodcutter.png
 413 assets/npcs/npc_cheorwon_merchant.png
+414 assets/npcs/npc_cheorwon_ferryman.png
+415 assets/npcs/npc_cheollyeong_sage.png
+416 assets/npcs/npc_cheollyeong_herbalist.png
+417 assets/npcs/npc_hamheung_leader.png
+418 assets/npcs/npc_hamheung_envoy.png
+419 assets/npcs/npc_gapsan_exile.png
+420 assets/npcs/npc_gapsan_hunter.png
 
 # --- Item Icons (501..599) ---
 501 assets/items/item_potion_hp.png
@@ -92,3 +99,23 @@
 603 assets/effects/fx_fireball.png
 604 assets/effects/fx_coin.png
 605 assets/effects/fx_dosul_fire.png
+
+# --- Map Objects & Props (701..799) ---
+701 assets/props/prop_hanyang_brazier_clue.png
+702 assets/props/prop_hanyang_gate_arch.png
+703 assets/props/prop_pocheon_cairn.png
+704 assets/props/prop_pocheon_cairn_lit.png
+705 assets/props/prop_cheorwon_kkeokji_rock.png
+706 assets/props/prop_cheorwon_merchant_cart.png
+707 assets/props/prop_cheorwon_ferry_post.png
+708 assets/props/prop_cheollyeong_lantern.png
+709 assets/props/prop_cheollyeong_lantern_lit.png
+710 assets/props/prop_hamheung_drum.png
+711 assets/props/prop_hamheung_drum_lit.png
+712 assets/props/prop_gapsan_brazier.png
+713 assets/props/prop_gapsan_brazier_lit.png
+714 assets/props/prop_hyesan_beacon.png
+715 assets/props/prop_hyesan_beacon_lit.png
+716 assets/props/prop_town_jangseung.png
+717 assets/props/prop_cheollyeong_lantern_v1_B.png
+718 assets/props/prop_cheollyeong_lantern_lit_v1_B.png

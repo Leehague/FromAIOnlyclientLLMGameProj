@@ -1213,12 +1213,19 @@ class DesignerCore:
             "# Game logic (ResourceManager) reads ONLY this file to load all textures.",
             "",
         ]
-        order = ["tiles", "characters", "monsters", "boss", "npcs", "items", "effects", "custom"]
+        order = list(ART_CATEGORIES.keys()) + ["custom"]
         for cat in order:
             if cat not in grouped:
                 continue
-            lines.append(section_titles[cat])
+            lines.append(section_titles.get(cat, f"# --- {cat} ---"))
             for e in grouped[cat]:
+                lines.append(f"{int(e['art_id'])} {e['path']}")
+            lines.append("")
+        for cat, items in grouped.items():
+            if cat in order:
+                continue
+            lines.append(section_titles.get(cat, f"# --- {cat} ---"))
+            for e in items:
                 lines.append(f"{int(e['art_id'])} {e['path']}")
             lines.append("")
 

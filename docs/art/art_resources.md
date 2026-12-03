@@ -173,3 +173,28 @@
 | `413` | `assets/npcs/npc_cheorwon_merchant.png` | 320x80 | 철원 김화 보부상 단주 (80x80 4프레임 HD-2D) |
 | `212` | `assets/monsters/hanyang_guard_lantern.png` | 320x80 | 한양 병조 야간 순찰 초롱 포졸 (v1_B 확정, 80x80 4프레임 HD-2D) |
 | `213` | `assets/monsters/hanyang_guard_spear.png` | 320x80 | 한양 병조 누비 군복 단창 포졸 (v1_C 확정, 80x80 4프레임 HD-2D) |
+| `416` | `assets/npcs/npc_cheollyeong_herbalist.png` | 320x80 | 회양 산약초꾼 의녀 (80x80 4프레임 HD-2D) |
+| `415` | `assets/npcs/npc_cheollyeong_sage.png` | 320x80 | 철령 은둔 선비 (80x80 4프레임 HD-2D) |
+| `414` | `assets/npcs/npc_cheorwon_ferryman.png` | 320x80 | 철원 한탄강 사공 최영감 (80x80 4프레임 HD-2D) |
+| `419` | `assets/npcs/npc_gapsan_exile.png` | 320x80 | 갑산 유배 선비 정약명 (80x80 4프레임 HD-2D) |
+| `420` | `assets/npcs/npc_gapsan_hunter.png` | 320x80 | 삼수 설산 곰사냥꾼 (80x80 4프레임 HD-2D) |
+| `418` | `assets/npcs/npc_hamheung_envoy.png` | 320x80 | 함흥 감영 늙은 아전 (80x80 4프레임 HD-2D) |
+| `417` | `assets/npcs/npc_hamheung_leader.png` | 320x80 | 북청 사자놀음 우두머리 (80x80 4프레임 HD-2D) |
+| `708` | `assets/props/prop_cheollyeong_lantern.png` | 64x88 | 철령 이항복 시비·팔괘 석등 - 소등 (64x88 HD-2D) (v1_A) |
+| `701` | `assets/props/prop_hanyang_brazier_clue.png` | 64x80 | 한양 옛 서찰 청동 화로·촛대 (64x80 HD-2D) |
+| `709` | `assets/props/prop_cheollyeong_lantern_lit.png` | 64x88 | 철령 이항복 시비·팔괘 석등 - 금빛 점화 (64x88 HD-2D) (v1_A) |
+| `707` | `assets/props/prop_cheorwon_ferry_post.png` | 64x80 | 철원 한탄강 나루터 계류 말뚝·한지 초롱 (64x80 HD-2D) |
+| `705` | `assets/props/prop_cheorwon_kkeokji_rock.png` | 80x64 | 철원 고석정 현무암 꺽지 바위 표식 (80x64 HD-2D) |
+| `706` | `assets/props/prop_cheorwon_merchant_cart.png` | 80x64 | 철원 김화 보부상 짐수레·행상 깃발 (80x64 HD-2D) |
+| `712` | `assets/props/prop_gapsan_brazier.png` | 64x72 | 갑산 설원 눈 쌓인 무쇠 화로 - 소등 (64x72 HD-2D) |
+| `713` | `assets/props/prop_gapsan_brazier_lit.png` | 64x72 | 갑산 설원 활활 타오르는 화로 - 점화 (64x72 HD-2D) |
+| `710` | `assets/props/prop_hamheung_drum.png` | 64x80 | 함흥 북청 벽사 큰북 - 평상시 (64x80 HD-2D) |
+| `711` | `assets/props/prop_hamheung_drum_lit.png` | 64x80 | 함흥 북청 벽사 큰북 - 공명 파동 활성 (64x80 HD-2D) |
+| `702` | `assets/props/prop_hanyang_gate_arch.png` | 96x96 | 한양 흥인지문 야간 샛길 돌문·기와 아치 (96x96 HD-2D) |
+| `714` | `assets/props/prop_hyesan_beacon.png` | 64x96 | 혜산진 압록강 석조 봉화대 - 소등 (64x96 HD-2D) |
+| `715` | `assets/props/prop_hyesan_beacon_lit.png` | 64x96 | 혜산진 압록강 석조 봉화대 - 불기둥 점화 (64x96 HD-2D) |
+| `703` | `assets/props/prop_pocheon_cairn.png` | 64x80 | 포천 축석령 이끼 낀 서낭 돌탑 - 평상시 (64x80 HD-2D) |
+| `704` | `assets/props/prop_pocheon_cairn_lit.png` | 64x80 | 포천 축석령 돌탑 - 부적·도깨비불 점화 (64x80 HD-2D) |
+| `716` | `assets/props/prop_town_jangseung.png` | 64x96 | 운흥촌 어귀 천하대장군 나무 장승 (64x96 HD-2D) |
+| `717` | `assets/props/prop_cheollyeong_lantern_v1_B.png` | 64x88 | 철령 이항복 시비·팔괘 석등 - 소등 (64x88 HD-2D) (v1_B) |
+| `718` | `assets/props/prop_cheollyeong_lantern_lit_v1_B.png` | 64x88 | 철령 이항복 시비·팔괘 석등 - 금빛 점화 (64x88 HD-2D) (v1_B) |
