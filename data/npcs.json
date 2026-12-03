@@ -2,7 +2,7 @@
   "npcs": [
     {
       "id": "npc_elder",
-      "name": "청운골 이장 최노인",
+      "name": "운흥촌 이장 최노인",
       "role": "quest",
       "map_id": "town",
       "tile": [
@@ -13,7 +13,7 @@
       "frame_size": 80,
       "render_size": 40,
       "frames": 4,
-      "greeting": "검객 나리, 태백산 산짐승과 도깨비들의 난동으로부터 청운골을 지켜주시오."
+      "greeting": "검객 나리, 장백산 산짐승과 도깨비들의 난동으로부터 운흥촌을 지켜주시오."
     },
     {
       "id": "npc_merchant",

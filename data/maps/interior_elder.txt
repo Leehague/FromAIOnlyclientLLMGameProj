@@ -1,4 +1,4 @@
-# Map: interior_elder (청운골 이장 집 사랑방) | Size: 16 x 12
+# Map: interior_elder (운흥촌 이장 집 사랑방) | Size: 16 x 12
 # Generated/Edited by Designer Tool
 07 07 07 07 07 07 07 07 07 07 07 07 07 07 07 07
 07 08 08 08 08 08 08 08 08 08 08 08 08 08 08 07

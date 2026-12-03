@@ -2,7 +2,7 @@
   "maps": [
     {
       "id": "town",
-      "name": "청운골과 태백산 대지",
+      "name": "운흥촌과 장백산 대지",
       "type": "town",
       "txt_path": "data/maps/town.txt",
       "safe_zone": true,
@@ -14,7 +14,7 @@
       "regions": [
         {
           "id": "town_village",
-          "name": "청운골 산중 마을",
+          "name": "운흥촌 산중 마을",
           "type": "town",
           "safe_zone": true,
           "ambient_tint": [
@@ -31,7 +31,7 @@
         },
         {
           "id": "town_backhill",
-          "name": "청운골 동쪽 뒷산",
+          "name": "운흥촌 동쪽 뒷산",
           "type": "field",
           "safe_zone": false,
           "ambient_tint": [
@@ -65,7 +65,7 @@
         },
         {
           "id": "ow_southern_valley",
-          "name": "청운 남쪽 계곡",
+          "name": "운흥 남쪽 계곡",
           "type": "field",
           "safe_zone": false,
           "ambient_tint": [
@@ -598,7 +598,7 @@
             10,
             54
           ],
-          "label": "청운 남쪽 계곡으로"
+          "label": "운흥 남쪽 계곡으로"
         },
         {
           "tile": [
@@ -610,7 +610,7 @@
             11,
             54
           ],
-          "label": "청운 남쪽 계곡으로"
+          "label": "운흥 남쪽 계곡으로"
         },
         {
           "tile": [
@@ -932,7 +932,7 @@
             20,
             19
           ],
-          "label": "청운골 마을로",
+          "label": "운흥촌 마을로",
           "interact_only": true
         },
         {
@@ -945,7 +945,7 @@
             20,
             19
           ],
-          "label": "청운골 마을로",
+          "label": "운흥촌 마을로",
           "interact_only": true
         }
       ],
@@ -963,7 +963,7 @@
     },
     {
       "id": "interior_elder",
-      "name": "청운골 이장 집 사랑방",
+      "name": "운흥촌 이장 집 사랑방",
       "type": "town",
       "txt_path": "data/maps/interior_elder.txt",
       "safe_zone": true,
@@ -984,7 +984,7 @@
             14,
             5
           ],
-          "label": "청운골 마을로",
+          "label": "운흥촌 마을로",
           "interact_only": true
         },
         {
@@ -997,7 +997,7 @@
             14,
             5
           ],
-          "label": "청운골 마을로",
+          "label": "운흥촌 마을로",
           "interact_only": true
         }
       ],

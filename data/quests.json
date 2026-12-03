@@ -3,7 +3,7 @@
     {
       "id": "q1_slime_hunt",
       "title": "마을 뒷산 다람쥐 소동",
-      "description": "청운골 뒷산이나 태백 산길에서 사나워진 산다람쥐 4마리를 진압하고 이장 최노인에게 보고하세요.",
+      "description": "운흥촌 뒷산이나 태백 산길에서 사나워진 산다람쥐 4마리를 진압하고 이장 최노인에게 보고하세요.",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_elder",
       "objectives": [
@@ -79,7 +79,7 @@
         "crit_damage": 20.0,
         "lifesteal": 5.0
       },
-      "dialogue_offer": "모든 요기의 근원은 북쪽 도깨비굴의 대도깨비 왕 쇠뿔이오. 청운골을 위해 토벌해 주시오!",
+      "dialogue_offer": "모든 요기의 근원은 북쪽 도깨비굴의 대도깨비 왕 쇠뿔이오. 운흥촌을 위해 토벌해 주시오!",
       "dialogue_progress": "대도깨비 왕은 생명력이 절반 이하가 되면 광폭화한다오. 약초와 도술을 든든히 챙기시오.",
       "dialogue_complete": "믿을 수 없소! 대도깨비 왕을 무찌르다니! 산신령의 옥패와 영구 치피·흡혈 축복을 받으시오!"
     },
@@ -113,7 +113,7 @@
     {
       "id": "q5_town_pheasant",
       "title": "약초밭의 산꿩 쫓기 (마을 의뢰)",
-      "description": "청운골 마을 동쪽 다리 너머 약초밭에서 날뛰는 산꿩 3마리를 쫓아내고 주모 월향에게 보고하세요.",
+      "description": "운흥촌 마을 동쪽 다리 너머 약초밭에서 날뛰는 산꿩 3마리를 쫓아내고 주모 월향에게 보고하세요.",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_innkeeper",
       "objectives": [
@@ -137,8 +137,8 @@
     },
     {
       "id": "q6_town_orchard",
-      "title": "청운골 뒷산 짐승 순찰 (마을 의뢰)",
-      "description": "청운골 마을 안 동쪽 뒷산에서 산꿩 2마리와 산다람쥐 3마리를 소탕하고 산포수 김덕수에게 보고하세요.",
+      "title": "운흥촌 뒷산 짐승 순찰 (마을 의뢰)",
+      "description": "운흥촌 마을 안 동쪽 뒷산에서 산꿩 2마리와 산다람쥐 3마리를 소탕하고 산포수 김덕수에게 보고하세요.",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_hunter",
       "objectives": [
@@ -221,12 +221,12 @@
       },
       "dialogue_offer": "쇠방망이를 든 도깨비들이 마을 근처까지 내려오고 있네. 방망이 도깨비 3마리를 물리쳐 주게.",
       "dialogue_progress": "방망이 도깨비는 태백 산길 북쪽과 화귀 용암동굴에 나타나네.",
-      "dialogue_complete": "청운골의 큰 시름을 덜었네! 청운 도사복과 영구 운·치명타 축복을 받게나."
+      "dialogue_complete": "운흥촌의 큰 시름을 덜었네! 청운 도사복과 영구 운·치명타 축복을 받게나."
     },
     {
       "id": "q9_village_tour",
-      "title": "청운골 마을 순례 (비전투 의뢰)",
-      "description": "청운골 마을의 대장장이 쇠돌이, 주모 월향, 청운 도사를 차례로 찾아 인사(E)하고 이장 최노인에게 보고하세요.",
+      "title": "운흥촌 마을 순례 (비전투 의뢰)",
+      "description": "운흥촌 마을의 대장장이 쇠돌이, 주모 월향, 청운 도사를 차례로 찾아 인사(E)하고 이장 최노인에게 보고하세요.",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_elder",
       "objectives": [
@@ -257,14 +257,14 @@
       "reward_bonus_stats": {
         "move_speed_pct": 5.0
       },
-      "dialogue_offer": "산으로 떠나기 전에 청운골 대장장이·주모·도사님께 인사부터 나누고 오시게. 전투 없이 마을 시설을 익힐 수 있소!",
+      "dialogue_offer": "산으로 떠나기 전에 운흥촌 대장장이·주모·도사님께 인사부터 나누고 오시게. 전투 없이 마을 시설을 익힐 수 있소!",
       "dialogue_progress": "서남쪽 대장간(쇠돌이), 동남쪽 주막(월향), 서북쪽 도당(청운 도사)을 방문해 E키로 말을 걸어보시오.",
       "dialogue_complete": "마을 분들과 잘 통성명하셨구려! 도깨비 쑥떡 2개와 영구 이동속도 +5% 축복을 드리겠소."
     },
     {
       "id": "q10_herb_gathering",
       "title": "신비의 연못 공양 — 산약초와 쑥떡 (비전투 의뢰)",
-      "description": "청운골 약초 꽃밭에서 E키로 산약초 4포기를 채집하고, 도깨비 쑥떡 1개를 준비해 신비의 연못에 바쳐보세요.",
+      "description": "운흥촌 약초 꽃밭에서 E키로 산약초 4포기를 채집하고, 도깨비 쑥떡 1개를 준비해 신비의 연못에 바쳐보세요.",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_healer",
       "objectives": [

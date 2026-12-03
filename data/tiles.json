@@ -121,7 +121,7 @@
     {
       "id": 13,
       "key": "fountain",
-      "name": "청운 약수 우물",
+      "name": "운흥 약수 우물",
       "art_id": 14,
       "walkable": false,
       "special": "heal",

@@ -10,7 +10,7 @@
       "def_bonus": 0,
       "hp_bonus": 0,
       "art_id": 501,
-      "description": "청운골 약초를 달인 영약. 즉시 생명력을 55 회복합니다. (단축키 R)"
+      "description": "운흥촌 약초를 달인 영약. 즉시 생명력을 55 회복합니다. (단축키 R)"
     },
     {
       "id": "potion_hi",
@@ -41,7 +41,12 @@
       "visual": {
         "weapon_art_id": 503,
         "weapon_scale": 0.62,
-        "slash_tint": [225, 236, 248, 235]
+        "slash_tint": [
+          225,
+          236,
+          248,
+          235
+        ]
       }
     },
     {
@@ -62,7 +67,12 @@
       "visual": {
         "weapon_art_id": 504,
         "weapon_scale": 0.72,
-        "slash_tint": [175, 230, 255, 240]
+        "slash_tint": [
+          175,
+          230,
+          255,
+          240
+        ]
       }
     },
     {
@@ -84,8 +94,18 @@
       "visual": {
         "weapon_art_id": 505,
         "weapon_scale": 0.78,
-        "slash_tint": [125, 224, 255, 248],
-        "weapon_glow_color": [120, 215, 255, 165]
+        "slash_tint": [
+          125,
+          224,
+          255,
+          248
+        ],
+        "weapon_glow_color": [
+          120,
+          215,
+          255,
+          165
+        ]
       }
     },
     {
@@ -104,10 +124,30 @@
       "art_id": 506,
       "description": "움직임이 가벼운 튼튼한 무명 도포. 방어 +5, 생명력 +25, 민첩 +2, 회피 +4%",
       "visual": {
-        "robe_color": [194, 176, 142, 255],
-        "robe_hi_color": [224, 210, 180, 255],
-        "robe_dark_color": [142, 124, 94, 255],
-        "sash_color": [132, 80, 48, 255]
+        "robe_color": [
+          194,
+          176,
+          142,
+          255
+        ],
+        "robe_hi_color": [
+          224,
+          210,
+          180,
+          255
+        ],
+        "robe_dark_color": [
+          142,
+          124,
+          94,
+          255
+        ],
+        "sash_color": [
+          132,
+          80,
+          48,
+          255
+        ]
       }
     },
     {
@@ -126,10 +166,30 @@
       "art_id": 507,
       "description": "구리 못을 박아 보강한 조선 갑주. 방어 +11, 생명력 +60, 힘 +2, 민첩 +1",
       "visual": {
-        "robe_color": [132, 50, 50, 255],
-        "robe_hi_color": [174, 80, 74, 255],
-        "robe_dark_color": [86, 28, 30, 255],
-        "sash_color": [222, 180, 74, 255]
+        "robe_color": [
+          132,
+          50,
+          50,
+          255
+        ],
+        "robe_hi_color": [
+          174,
+          80,
+          74,
+          255
+        ],
+        "robe_dark_color": [
+          86,
+          28,
+          30,
+          255
+        ],
+        "sash_color": [
+          222,
+          180,
+          74,
+          255
+        ]
       }
     },
     {
@@ -150,11 +210,36 @@
       "art_id": 508,
       "description": "도깨비불을 막아내는 특수 흑철 갑주. 방어 +18, 생명력 +110, 힘/지능 +3, 회피 +6%, 흡혈 +3%",
       "visual": {
-        "robe_color": [48, 50, 62, 255],
-        "robe_hi_color": [86, 90, 112, 255],
-        "robe_dark_color": [26, 28, 36, 255],
-        "sash_color": [232, 74, 46, 255],
-        "aura_color": [255, 96, 48, 115]
+        "robe_color": [
+          48,
+          50,
+          62,
+          255
+        ],
+        "robe_hi_color": [
+          86,
+          90,
+          112,
+          255
+        ],
+        "robe_dark_color": [
+          26,
+          28,
+          36,
+          255
+        ],
+        "sash_color": [
+          232,
+          74,
+          46,
+          255
+        ],
+        "aura_color": [
+          255,
+          96,
+          48,
+          115
+        ]
       }
     },
     {
@@ -197,9 +282,19 @@
       "description": "화귀의 불꽃이 서린 신검. 공격 +34, 힘 +5, 운 +3, 치피 +25%, 흡혈 +6%, 관통 +4",
       "visual": {
         "weapon_art_id": 510,
-        "weapon_scale": 0.80,
-        "slash_tint": [255, 112, 48, 248],
-        "weapon_glow_color": [255, 96, 38, 180]
+        "weapon_scale": 0.8,
+        "slash_tint": [
+          255,
+          112,
+          48,
+          248
+        ],
+        "weapon_glow_color": [
+          255,
+          96,
+          38,
+          180
+        ]
       }
     },
     {
@@ -232,8 +327,18 @@
       "visual": {
         "weapon_art_id": 512,
         "weapon_scale": 0.74,
-        "slash_tint": [120, 245, 200, 242],
-        "weapon_glow_color": [108, 238, 192, 140]
+        "slash_tint": [
+          120,
+          245,
+          200,
+          242
+        ],
+        "weapon_glow_color": [
+          108,
+          238,
+          192,
+          140
+        ]
       }
     },
     {
@@ -254,11 +359,36 @@
       "art_id": 513,
       "description": "청운 도사의 법력이 깃든 도포. 방어 +9, 생명력 +45, 지능 +4, 운 +3, 회피 +5%, 도술위력 +10%",
       "visual": {
-        "robe_color": [42, 138, 132, 255],
-        "robe_hi_color": [86, 188, 178, 255],
-        "robe_dark_color": [24, 92, 90, 255],
-        "sash_color": [232, 194, 78, 255],
-        "aura_color": [96, 224, 205, 95]
+        "robe_color": [
+          42,
+          138,
+          132,
+          255
+        ],
+        "robe_hi_color": [
+          86,
+          188,
+          178,
+          255
+        ],
+        "robe_dark_color": [
+          24,
+          92,
+          90,
+          255
+        ],
+        "sash_color": [
+          232,
+          194,
+          78,
+          255
+        ],
+        "aura_color": [
+          96,
+          224,
+          205,
+          95
+        ]
       }
     }
   ]
