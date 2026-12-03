@@ -978,7 +978,7 @@
           ]
         },
         {
-          "monster_id": "hanyang_guard",
+          "monster_id": "hanyang_guard_lantern",
           "tile": [
             17,
             10
@@ -999,7 +999,7 @@
           ]
         },
         {
-          "monster_id": "hanyang_guard",
+          "monster_id": "hanyang_guard_spear",
           "tile": [
             22,
             10
@@ -1016,6 +1016,27 @@
             [
               22,
               14
+            ]
+          ]
+        },
+        {
+          "monster_id": "hanyang_guard_lantern",
+          "tile": [
+            20,
+            15
+          ],
+          "facing": [
+            1,
+            0
+          ],
+          "patrol_tiles": [
+            [
+              20,
+              15
+            ],
+            [
+              24,
+              15
             ]
           ]
         },
