@@ -1226,9 +1226,18 @@ int GameManager::RunSmokeTestVerification() {
             std::cerr << "[SmokeTest] FAIL: StartNewGame did not land on map_hanyang\n";
             return 93;
         }
+        // Verify Quest Log hides all unaccepted / future-region quests on fresh start
+        if (m_uiManager->GetVisibleQuestLogCount(false) != 0 || m_uiManager->GetVisibleQuestLogCount(true) != 0) {
+            std::cerr << "[SmokeTest] FAIL: Quest Log exposed unaccepted quests on fresh start\n";
+            return 112;
+        }
         if (!m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth")) {
             std::cerr << "[SmokeTest] FAIL: Could not accept ms1_ch1_hanyang_stealth\n";
             return 93;
+        }
+        if (m_uiManager->GetVisibleQuestLogCount(false) != 1 || m_uiManager->GetVisibleQuestLogCount(true) != 0) {
+            std::cerr << "[SmokeTest] FAIL: Quest Log should show exactly 1 accepted quest\n";
+            return 113;
         }
         // Branch A: Undetected clear
         m_entityManager->InteractMapObjectById("hanyang_letter_clue");

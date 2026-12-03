@@ -1469,6 +1469,20 @@ void UIManager::RenderInventoryPanel() {
     }
 }
 
+size_t UIManager::GetVisibleQuestLogCount(bool completedTab) const {
+    const auto& quests = GameManager::Get().Quests();
+    size_t count = 0;
+    for (const auto& qp : quests.GetAllProgress()) {
+        if (qp.status == QuestStatus::NotStarted) continue;
+        if (!completedTab && (qp.status == QuestStatus::Active || qp.status == QuestStatus::ReadyToTurnIn)) {
+            ++count;
+        } else if (completedTab && qp.status == QuestStatus::Completed) {
+            ++count;
+        }
+    }
+    return count;
+}
+
 void UIManager::RenderQuestLogPanel() {
     if (!m_questLogOpen) return;
     auto& gm = GameManager::Get();
@@ -1484,12 +1498,47 @@ void UIManager::RenderQuestLogPanel() {
 
     DrawHanjiPanel(panel, bg, border, true);
 
-    res.DrawTextKRFit(data.GetText("ui.quest_log_title"), panel.x + 22, panel.y + 15, panel.width - 44, 19.5f, accent, 13.0f, 0);
+    res.DrawTextKRFit(data.GetText("ui.quest_log_title"), panel.x + 22, panel.y + 14, 240.0f, 19.5f, accent, 13.0f, 0);
+
+    // Filter strictly to accepted quests (Never expose QuestStatus::NotStarted / unvisited-region quests!)
+    std::vector<const QuestProgress*> activeList;
+    std::vector<const QuestProgress*> completedList;
+    for (const auto& qp : quests.GetAllProgress()) {
+        if (qp.status == QuestStatus::ReadyToTurnIn) {
+            activeList.push_back(&qp);
+        }
+    }
+    for (const auto& qp : quests.GetAllProgress()) {
+        if (qp.status == QuestStatus::Active) {
+            activeList.push_back(&qp);
+        } else if (qp.status == QuestStatus::Completed) {
+            completedList.push_back(&qp);
+        }
+    }
+
+    // Two-tab filter in header: Accepted (Active/Ready) vs Completed
+    std::string tabActiveLbl = data.FormatText("ui.quest_tab_active", {std::to_string(activeList.size())});
+    std::string tabDoneLbl = data.FormatText("ui.quest_tab_completed", {std::to_string(completedList.size())});
+    Rectangle tabActiveBtn{panel.x + panel.width - 266.0f, panel.y + 11.0f, 118.0f, 28.0f};
+    Rectangle tabDoneBtn{panel.x + panel.width - 140.0f, panel.y + 11.0f, 118.0f, 28.0f};
+    if (DrawButton(tabActiveBtn, tabActiveLbl,
+                   m_questLogTab == 0 ? HanjiTheme::kSealRed : HanjiTheme::kWood,
+                   m_questLogTab == 0 ? HanjiTheme::kSealHover : HanjiTheme::kWoodHover)) {
+        m_questLogTab = 0;
+        m_questLogScroll = 0;
+    }
+    if (DrawButton(tabDoneBtn, tabDoneLbl,
+                   m_questLogTab == 1 ? HanjiTheme::kBronze : HanjiTheme::kWood,
+                   m_questLogTab == 1 ? HanjiTheme::kBronzeHover : HanjiTheme::kWoodHover)) {
+        m_questLogTab = 1;
+        m_questLogScroll = 0;
+    }
+
     DrawLineEx(Vector2{panel.x + 20, panel.y + 44}, Vector2{panel.x + panel.width - 20, panel.y + 44}, 1.0f, HanjiTheme::kCardBorder);
 
-    const auto& allProgress = quests.GetAllProgress();
+    const auto& visibleList = (m_questLogTab == 0) ? activeList : completedList;
     const int kPerPage = 3;
-    int maxScroll = std::max(0, static_cast<int>(allProgress.size()) - kPerPage);
+    int maxScroll = std::max(0, static_cast<int>(visibleList.size()) - kPerPage);
     float wheel = GetMouseWheelMove();
     if (!m_exitDialogOpen && wheel != 0.0f) {
         m_questLogScroll -= (wheel > 0.0f) ? 1 : -1;
@@ -1497,50 +1546,61 @@ void UIManager::RenderQuestLogPanel() {
     m_questLogScroll = std::clamp(m_questLogScroll, 0, maxScroll);
 
     float y = panel.y + 56.0f;
-    for (int idx = m_questLogScroll; idx < static_cast<int>(allProgress.size()) && idx < m_questLogScroll + kPerPage; ++idx) {
-        const auto& qp = allProgress[static_cast<size_t>(idx)];
-        const QuestSpec* qs = data.GetQuestSpec(qp.questId);
-        if (!qs) continue;
-
-        bool activeOrReady = (qp.status == QuestStatus::Active || qp.status == QuestStatus::ReadyToTurnIn);
-        Rectangle card{panel.x + 20, y, panel.width - 40, 88};
-        DrawHanjiCard(card, activeOrReady, qp.status == QuestStatus::ReadyToTurnIn ? HanjiTheme::kJade : HanjiTheme::kCardBorder);
-
-        std::string stKey = "ui.quest_st_not_started";
-        Color stColor = HanjiTheme::kInkMuted;
-        if (qp.status == QuestStatus::Active) { stKey = "ui.quest_st_active"; stColor = HanjiTheme::kIndigo; }
-        else if (qp.status == QuestStatus::ReadyToTurnIn) { stKey = "ui.quest_st_ready"; stColor = HanjiTheme::kJade; }
-        else if (qp.status == QuestStatus::Completed) { stKey = "ui.quest_st_completed"; stColor = HanjiTheme::kBronze; }
-
-        float cardTextW = std::max(100.0f, card.width - 28.0f);
-        res.DrawTextKRFit(qs->title + "  " + data.GetText(stKey), card.x + 14, card.y + 6, cardTextW, 15.5f, stColor, 11.5f, 0);
-        res.DrawTextKRFit(qs->description, card.x + 14, card.y + 27, cardTextW, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
-
-        std::string objLine = data.GetText("ui.quest_progress_prefix");
-        for (size_t i = 0; i < qs->objectives.size(); ++i) {
-            if (i > 0) objLine += "  |  ";
-            objLine += qs->objectives[i].targetName + " " +
-                       std::to_string(qp.counts[i]) + "/" + std::to_string(qs->objectives[i].requiredCount);
+    if (visibleList.empty()) {
+        Rectangle emptyCard{panel.x + 20.0f, y + 18.0f, panel.width - 40.0f, 116.0f};
+        DrawHanjiCard(emptyCard, false, HanjiTheme::kCardBorder);
+        std::string emptyTitle = data.GetText(m_questLogTab == 0 ? "ui.quest_log_empty_active" : "ui.quest_log_empty_completed");
+        res.DrawTextKRFit(emptyTitle, emptyCard.x + 18.0f, emptyCard.y + 28.0f, emptyCard.width - 36.0f, 16.5f,
+                          HanjiTheme::kInkSub, 12.0f, 1);
+        if (m_questLogTab == 0) {
+            res.DrawTextKRFit(data.GetText("hud.quest_none_hint"), emptyCard.x + 18.0f, emptyCard.y + 62.0f,
+                              emptyCard.width - 36.0f, 13.5f, HanjiTheme::kIndigo, 10.5f, 1);
         }
-        res.DrawTextKRFit(objLine, card.x + 14, card.y + 47, cardTextW, 13.0f, HanjiTheme::kInkDark, 10.0f, 0);
-        std::string rewardLine = data.FormatText("ui.quest_reward_fmt", {
-            std::to_string(qs->rewardGold), std::to_string(qs->rewardExp)
-        });
-        if (qs->rewardStatPoints > 0 || !qs->rewardBonusStats.empty()) {
-            rewardLine += "   |   " + data.FormatText("ui.quest_stat_reward_fmt", {
-                std::to_string(qs->rewardStatPoints),
-                gm.Entities().FormatBonusStatsSummary(qs->rewardBonusStats)
+    } else {
+        for (int idx = m_questLogScroll; idx < static_cast<int>(visibleList.size()) && idx < m_questLogScroll + kPerPage; ++idx) {
+            const auto& qp = *visibleList[static_cast<size_t>(idx)];
+            const QuestSpec* qs = data.GetQuestSpec(qp.questId);
+            if (!qs) continue;
+
+            bool activeOrReady = (qp.status == QuestStatus::Active || qp.status == QuestStatus::ReadyToTurnIn);
+            Rectangle card{panel.x + 20, y, panel.width - 40, 88};
+            DrawHanjiCard(card, activeOrReady, qp.status == QuestStatus::ReadyToTurnIn ? HanjiTheme::kJade : HanjiTheme::kCardBorder);
+
+            std::string stKey = "ui.quest_st_active";
+            Color stColor = HanjiTheme::kIndigo;
+            if (qp.status == QuestStatus::ReadyToTurnIn) { stKey = "ui.quest_st_ready"; stColor = HanjiTheme::kJade; }
+            else if (qp.status == QuestStatus::Completed) { stKey = "ui.quest_st_completed"; stColor = HanjiTheme::kBronze; }
+
+            float cardTextW = std::max(100.0f, card.width - 28.0f);
+            res.DrawTextKRFit(qs->title + "  " + data.GetText(stKey), card.x + 14, card.y + 6, cardTextW, 15.5f, stColor, 11.5f, 0);
+            res.DrawTextKRFit(qs->description, card.x + 14, card.y + 27, cardTextW, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
+
+            std::string objLine = data.GetText("ui.quest_progress_prefix");
+            for (size_t i = 0; i < qs->objectives.size(); ++i) {
+                if (i > 0) objLine += "  |  ";
+                objLine += qs->objectives[i].targetName + " " +
+                           std::to_string(qp.counts[i]) + "/" + std::to_string(qs->objectives[i].requiredCount);
+            }
+            res.DrawTextKRFit(objLine, card.x + 14, card.y + 47, cardTextW, 13.0f, HanjiTheme::kInkDark, 10.0f, 0);
+            std::string rewardLine = data.FormatText("ui.quest_reward_fmt", {
+                std::to_string(qs->rewardGold), std::to_string(qs->rewardExp)
             });
+            if (qs->rewardStatPoints > 0 || !qs->rewardBonusStats.empty()) {
+                rewardLine += "   |   " + data.FormatText("ui.quest_stat_reward_fmt", {
+                    std::to_string(qs->rewardStatPoints),
+                    gm.Entities().FormatBonusStatsSummary(qs->rewardBonusStats)
+                });
+            }
+            res.DrawTextKRFit(rewardLine, card.x + 14, card.y + 66, cardTextW, 12.0f, HanjiTheme::kBronze, 9.5f, 0);
+            y += 96.0f;
         }
-        res.DrawTextKRFit(rewardLine, card.x + 14, card.y + 66, cardTextW, 12.0f, HanjiTheme::kBronze, 9.5f, 0);
-        y += 96.0f;
     }
 
     if (maxScroll > 0) {
         std::string pageInfo = data.FormatText("ui.page_range_fmt", {
             std::to_string(m_questLogScroll + 1),
-            std::to_string(std::min(static_cast<int>(allProgress.size()), m_questLogScroll + kPerPage)),
-            std::to_string(allProgress.size())
+            std::to_string(std::min(static_cast<int>(visibleList.size()), m_questLogScroll + kPerPage)),
+            std::to_string(visibleList.size())
         });
         res.DrawTextKR(pageInfo, panel.x + 178, panel.y + panel.height - 36, 14.0f, HanjiTheme::kInkSub);
         if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 70, 32},
@@ -2447,9 +2507,10 @@ void UIManager::RenderWorldMapPanel() {
     DrawLineEx(Vector2{panel.x + 16.0f, panel.y + 56.0f}, Vector2{panel.x + panel.width - 16.0f, panel.y + 56.0f},
                1.5f, HanjiTheme::kCardBorder);
 
-    // Helper: check if a map has any active/ready/available quest via NPCs on that map
+    // Helper: check if a map has any ACCEPTED (active/ready) quest via NPCs on that map
+    // (Never leak unaccepted quests from unvisited/future regions onto the World Map!)
     auto getMapQuestBadge = [&](const std::string& mid) -> int {
-        // 0=none, 1=available(!), 2=active, 3=ready(?)
+        // 0=none, 2=active, 3=ready(?)
         int best = 0;
         for (const auto& npc : data.GetAllNpcs()) {
             if (npc.mapId != mid) continue;
@@ -2458,7 +2519,6 @@ void UIManager::RenderWorldMapPanel() {
             QuestStatus st = quests.GetQuestStatus(qid);
             if (st == QuestStatus::ReadyToTurnIn) best = std::max(best, 3);
             else if (st == QuestStatus::Active) best = std::max(best, 2);
-            else if (st == QuestStatus::NotStarted) best = std::max(best, 1);
         }
         return best;
     };
@@ -2959,7 +3019,7 @@ void UIManager::RenderWorldMapPanel() {
             iy += 28.0f;
         }
 
-        // Quests in this Region
+        // Accepted / Completed Quests in this Region (Never expose NotStarted quests!)
         if (iy + 36.0f <= infoPanel.y + infoPanel.height - 8.0f) {
             res.DrawTextKRFit(data.GetText("worldmap.quests_title"), ix, iy, iw, 13.0f, HanjiTheme::kJade, 10.5f, 0);
             iy += 18.0f;
@@ -2967,11 +3027,11 @@ void UIManager::RenderWorldMapPanel() {
             for (const auto& q : data.GetAllQuests()) {
                 const NpcSpec* giver = data.GetNpcSpec(q.giverNpcId);
                 if (!giver || giver->mapId != sel->id) continue;
-                if (iy + 16.0f > infoPanel.y + infoPanel.height - 8.0f) break;
                 QuestStatus st = quests.GetQuestStatus(q.id);
+                if (st == QuestStatus::NotStarted) continue;
+                if (iy + 16.0f > infoPanel.y + infoPanel.height - 8.0f) break;
                 Color qCol = (st == QuestStatus::Completed) ? HanjiTheme::kInkMuted
-                           : ((st == QuestStatus::ReadyToTurnIn) ? HanjiTheme::kJade
-                           : ((st == QuestStatus::Active) ? HanjiTheme::kSealRed : HanjiTheme::kInkDark));
+                           : ((st == QuestStatus::ReadyToTurnIn) ? HanjiTheme::kJade : HanjiTheme::kSealRed);
                 res.DrawTextKRFit("• " + q.title, ix + 4.0f, iy, iw - 8.0f, 11.5f, qCol, 9.0f, 0);
                 iy += 16.0f;
                 ++shownQ;
