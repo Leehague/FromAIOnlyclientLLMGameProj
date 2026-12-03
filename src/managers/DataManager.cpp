@@ -80,6 +80,7 @@ void DataManager::Shutdown() {
     m_quests.clear();
     m_questMap.clear();
     m_mapMap.clear();
+    m_mapOrder.clear();
     m_skillConfig = SkillSystemConfig{};
     m_skills.clear();
     m_skillMap.clear();
@@ -709,12 +710,23 @@ bool DataManager::LoadMaps() {
                     spec.interactables.push_back(std::move(is));
                 }
             }
+            if (m.contains("world_map") && m.at("world_map").is_object()) {
+                const auto& wm = m.at("world_map");
+                spec.worldMap.show = wm.value("show", true);
+                spec.worldMap.x = std::clamp(wm.value("x", 0.5f), 0.0f, 1.0f);
+                spec.worldMap.y = std::clamp(wm.value("y", 0.5f), 0.0f, 1.0f);
+                spec.worldMap.order = wm.value("order", 0);
+                spec.worldMap.province = wm.value("province", "");
+                spec.worldMap.subtitle = wm.value("subtitle", "");
+                spec.worldMap.parentMapId = wm.value("parent_map", "");
+            }
             if (m.contains("boss_spawn") && !m["boss_spawn"].is_null()) {
                 spec.bossSpawn.hasBoss = true;
                 spec.bossSpawn.bossId = m["boss_spawn"].at("boss_id").get<std::string>();
                 spec.bossSpawn.tileX = m["boss_spawn"].at("tile")[0].get<int>();
                 spec.bossSpawn.tileY = m["boss_spawn"].at("tile")[1].get<int>();
             }
+            m_mapOrder.push_back(spec.id);
             m_mapMap[spec.id] = spec;
         }
         return true;

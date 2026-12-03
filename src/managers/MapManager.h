@@ -56,6 +56,7 @@ public:
     bool HasMinimapTexture() const { return m_minimapValid; }
     const Texture2D& GetMinimapTexture() const { return m_minimapTex; }
     static Color GetMinimapTileColor(int tileId);
+    static bool BuildTerrainPreviewTexture(const std::string& txtRelPath, Texture2D& outTex, int& outW, int& outH);
 
     // Bounded Local 8-direction A* pathfinding with corner-cut prevention, clearance & reusable scratch buffers
     std::vector<Vector2> FindPath(Vector2 startWorld, Vector2 goalWorld, float entityRadius = 13.0f,

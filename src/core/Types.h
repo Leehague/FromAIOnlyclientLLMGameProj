@@ -72,6 +72,7 @@ enum class InputAction : int {
     Potion2,
     Inventory,
     QuestLog,
+    WorldMap,
     QuickSave,
     Settings,
     Count
@@ -565,6 +566,16 @@ struct MapRegionSpec {
     }
 };
 
+struct WorldMapPinSpec {
+    bool show = false;
+    float x = 0.5f;             // Normalized [0..1] longitude on Korean Peninsula canvas
+    float y = 0.5f;             // Normalized [0..1] latitude on Korean Peninsula canvas
+    int order = 0;              // Main journey order (1..8, 0 for side/dungeon maps)
+    std::string province;       // e.g. "한성부", "강원도", "함경도 갑산부"
+    std::string subtitle;       // Short regional flavor note
+    std::string parentMapId;    // For interior maps, resolves player pin to parent overworld map
+};
+
 struct MapSpec {
     std::string id;
     std::string name;
@@ -572,6 +583,7 @@ struct MapSpec {
     std::string txtPath;
     bool safeZone = false;
     Color ambientTint = WHITE;
+    WorldMapPinSpec worldMap;
     std::vector<MapRegionSpec> regions;
     std::vector<WarpSpec> warps;
     std::vector<MonsterSpawnSpec> monsterSpawns;

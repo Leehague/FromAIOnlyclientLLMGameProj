@@ -34,6 +34,7 @@ bool InputManager::ParseActionId(const std::string& id, InputAction& outAction) 
     if (id == "potion_2")   { outAction = InputAction::Potion2;   return true; }
     if (id == "inventory")  { outAction = InputAction::Inventory; return true; }
     if (id == "quest_log")  { outAction = InputAction::QuestLog;  return true; }
+    if (id == "world_map")  { outAction = InputAction::WorldMap;  return true; }
     if (id == "quick_save") { outAction = InputAction::QuickSave; return true; }
     if (id == "settings")   { outAction = InputAction::Settings;  return true; }
     return false;

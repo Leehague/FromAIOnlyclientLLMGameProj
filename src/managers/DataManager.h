@@ -30,6 +30,8 @@ public:
     const std::vector<QuestSpec>& GetAllQuests() const { return m_quests; }
     const std::vector<ItemSpec>& GetAllItems() const { return m_items; }
     const std::vector<SkillSpec>& GetAllSkills() const { return m_skills; }
+    const std::unordered_map<std::string, MapSpec>& GetAllMaps() const { return m_mapMap; }
+    const std::vector<std::string>& GetMapOrder() const { return m_mapOrder; }
 
     size_t GetTileCount() const { return m_tileMap.size(); }
     size_t GetItemCount() const { return m_itemMap.size(); }
@@ -89,6 +91,7 @@ private:
     std::vector<QuestSpec> m_quests;
     std::unordered_map<std::string, size_t> m_questMap;
     std::unordered_map<std::string, MapSpec> m_mapMap;
+    std::vector<std::string> m_mapOrder;
     SkillSystemConfig m_skillConfig;
     std::vector<SkillSpec> m_skills;
     std::unordered_map<std::string, size_t> m_skillMap;

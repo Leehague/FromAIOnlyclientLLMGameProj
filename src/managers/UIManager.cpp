@@ -64,6 +64,58 @@ size_t UIManager::CountUtf8Chars(const std::string& s) {
     return count;
 }
 
+void UIManager::Shutdown() {
+    CloseAllPanels();
+    UnloadWorldMapThumbnails();
+    m_toasts.clear();
+}
+
+void UIManager::UnloadWorldMapThumbnails() {
+    for (auto& kv : m_worldMapThumbs) {
+        if (kv.second.valid && kv.second.tex.id != 0) {
+            UnloadTexture(kv.second.tex);
+        }
+    }
+    m_worldMapThumbs.clear();
+    m_worldMapThumbsLoaded = false;
+}
+
+void UIManager::EnsureWorldMapThumbnails() {
+    if (m_worldMapThumbsLoaded) return;
+    const auto& data = GameManager::Get().Data();
+    for (const auto& mid : data.GetMapOrder()) {
+        const MapSpec* ms = data.GetMapSpec(mid);
+        if (!ms) continue;
+        WorldMapThumb thumb{};
+        if (MapManager::BuildTerrainPreviewTexture(ms->txtPath, thumb.tex, thumb.width, thumb.height)) {
+            thumb.valid = true;
+            m_worldMapThumbs[mid] = thumb;
+        }
+    }
+    m_worldMapThumbsLoaded = true;
+}
+
+std::string UIManager::ResolveOverworldMapId(const std::string& mapId) const {
+    const auto& data = GameManager::Get().Data();
+    const MapSpec* ms = data.GetMapSpec(mapId);
+    if (ms && !ms->worldMap.show && !ms->worldMap.parentMapId.empty()) {
+        return ms->worldMap.parentMapId;
+    }
+    return mapId;
+}
+
+void UIManager::OpenWorldMap(bool fullFieldMode) {
+    CloseAllPanels();
+    EnsureWorldMapThumbnails();
+    m_worldMapOpen = true;
+    m_worldMapFullFieldMode = fullFieldMode;
+    m_selectedWorldMapId = ResolveOverworldMapId(GameManager::Get().Map().GetCurrentMapId());
+}
+
+void UIManager::CloseWorldMap() {
+    m_worldMapOpen = false;
+}
+
 void UIManager::CloseAllPanels() {
     m_dialogueOpen = false;
     m_shopOpen = false;
@@ -72,6 +124,7 @@ void UIManager::CloseAllPanels() {
     m_questLogOpen = false;
     m_skillBookOpen = false;
     m_statsOpen = false;
+    m_worldMapOpen = false;
     m_settingsOpen = false;
     m_waitingRebind = false;
     m_exitDialogOpen = false;
@@ -88,7 +141,7 @@ void UIManager::CloseExitDialog() {
 }
 
 bool UIManager::IsBlockingGameplayInput() const {
-    return m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_settingsOpen || m_exitDialogOpen;
+    return m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_worldMapOpen || m_settingsOpen || m_exitDialogOpen;
 }
 
 void UIManager::PushToast(const std::string& text, Color color, float duration) {
@@ -255,7 +308,7 @@ void UIManager::Update(float dt) {
     if (gm.GetScreen() != GameScreen::Playing) return;
 
     if (IsKeyPressed(KEY_ESCAPE)) {
-        if (m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_settingsOpen) {
+        if (m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_worldMapOpen || m_settingsOpen) {
             CloseAllPanels();
         } else {
             OpenExitDialog();
@@ -266,23 +319,27 @@ void UIManager::Update(float dt) {
     if (!m_dialogueOpen && !m_shopOpen && !m_serviceOpen) {
         if (input.IsActionPressed(InputAction::Inventory)) {
             m_inventoryOpen = !m_inventoryOpen;
-            if (m_inventoryOpen) { m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_settingsOpen = false; }
+            if (m_inventoryOpen) { m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
         }
         if (input.IsActionPressed(InputAction::QuestLog)) {
             m_questLogOpen = !m_questLogOpen;
-            if (m_questLogOpen) { m_inventoryOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_settingsOpen = false; }
+            if (m_questLogOpen) { m_inventoryOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
         }
         if (input.IsActionPressed(InputAction::SkillBook)) {
             m_skillBookOpen = !m_skillBookOpen;
-            if (m_skillBookOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_statsOpen = false; m_settingsOpen = false; }
+            if (m_skillBookOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
         }
         if (input.IsActionPressed(InputAction::CharacterStats)) {
             m_statsOpen = !m_statsOpen;
-            if (m_statsOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_skillBookOpen = false; m_settingsOpen = false; }
+            if (m_statsOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_skillBookOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
+        }
+        if (input.IsActionPressed(InputAction::WorldMap)) {
+            if (m_worldMapOpen) CloseWorldMap();
+            else OpenWorldMap(false);
         }
         if (input.IsActionPressed(InputAction::Settings)) {
             m_settingsOpen = !m_settingsOpen;
-            if (m_settingsOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; }
+            if (m_settingsOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; }
         }
     }
 
@@ -774,7 +831,7 @@ void UIManager::RenderQuestTracker() const {
     }
 }
 
-void UIManager::RenderMinimap() const {
+void UIManager::RenderMinimap() {
     auto& gm = GameManager::Get();
     const auto& data = gm.Data();
     const HudWidgetSpec* spec = data.GetHudWidget("minimap");
@@ -884,6 +941,19 @@ void UIManager::RenderMinimap() const {
         DrawCircle(px, py, 3.8f, HanjiTheme::kInkDark);
         DrawCircle(px, py, 2.2f, Color{252, 248, 236, 255});
     }
+
+    // Subtle clickable World Map prompt pill on minimap bottom-right
+    const auto& res = gm.Resources();
+    std::string mapKey = InputManager::GetKeyDisplayName(gm.Input().GetPrimaryKey(InputAction::WorldMap));
+    std::string hintTxt = data.FormatText("hud.minimap_hint_fmt", {mapKey});
+    Rectangle hintR{box.x + 6.0f, box.y + box.height - 20.0f, box.width - 12.0f, 16.0f};
+    bool hoverMini = !IsBlockingGameplayInput() && CheckCollisionPointRec(GetMousePosition(), box);
+    DrawRectangleRounded(hintR, 0.25f, 4, hoverMini ? Color{174, 46, 38, 220} : Color{42, 34, 26, 178});
+    res.DrawTextKRFit(hintTxt, hintR.x + 4.0f, hintR.y + 1.5f, hintR.width - 8.0f, 11.5f,
+                      Color{252, 246, 232, 255}, 9.0f, 1);
+    if (hoverMini && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        OpenWorldMap(false);
+    }
 }
 
 void UIManager::RenderActionBar() {
@@ -979,6 +1049,7 @@ void UIManager::RenderActionBar() {
     slots.push_back({kName(InputAction::SkillBook),      data.GetText("action.name_skillbook"), "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 5});
     slots.push_back({kName(InputAction::Inventory),      data.GetText("action.name_inv"),       "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 1});
     slots.push_back({kName(InputAction::QuestLog),       data.GetText("action.name_quest"),     "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 2});
+    slots.push_back({kName(InputAction::WorldMap),       data.GetText("action.name_map"),       "", HanjiTheme::kJade,    0.0f, 1.0f, -1, true, 8});
     slots.push_back({kName(InputAction::QuickSave),      data.GetText("action.name_save"),      "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 3});
     slots.push_back({kName(InputAction::Settings),       data.GetText("action.name_settings"),  "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 4});
 
@@ -1039,6 +1110,7 @@ void UIManager::RenderActionBar() {
             else if (s.clickAction == 5) { CloseAllPanels(); m_skillBookOpen = true; }
             else if (s.clickAction == 6) { CloseAllPanels(); m_statsOpen = true; }
             else if (s.clickAction == 7) { skills.TryCastGyeonggong(); }
+            else if (s.clickAction == 8) { OpenWorldMap(false); }
             else if (s.clickAction >= 100) { skills.TryCastSlot(s.clickAction - 100); }
         }
         sx += slotW + gap;
@@ -2234,6 +2306,686 @@ void UIManager::RenderExitDialog() {
                       std::max(80.0f, panel.width - 40.0f), 12.5f, HanjiTheme::kInkSub, 9.5f, 1);
 }
 
+namespace {
+
+static float Cross2D(Vector2 a, Vector2 b, Vector2 c) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+static bool PointInTri2D(Vector2 p, Vector2 a, Vector2 b, Vector2 c) {
+    float c1 = Cross2D(a, b, p);
+    float c2 = Cross2D(b, c, p);
+    float c3 = Cross2D(c, a, p);
+    bool hasNeg = (c1 < 0.0f) || (c2 < 0.0f) || (c3 < 0.0f);
+    bool hasPos = (c1 > 0.0f) || (c2 > 0.0f) || (c3 > 0.0f);
+    return !(hasNeg && hasPos);
+}
+
+// Ear-clipping fill for concave simple polygons (guaranteed raylib CCW screen-space winding)
+static void FillSimplePolygon(const std::vector<Vector2>& inputPts, Color col) {
+    if (inputPts.size() < 3) return;
+    std::vector<Vector2> pts = inputPts;
+    double signedArea = 0.0;
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const Vector2& a = pts[i];
+        const Vector2& b = pts[(i + 1) % pts.size()];
+        signedArea += static_cast<double>(a.x) * b.y - static_cast<double>(b.x) * a.y;
+    }
+    // In screen space (+Y down), CCW polygon has negative signedArea
+    if (signedArea > 0.0) {
+        std::reverse(pts.begin(), pts.end());
+    }
+
+    int guard = static_cast<int>(pts.size()) * 4;
+    while (pts.size() > 3 && guard-- > 0) {
+        bool clipped = false;
+        size_t n = pts.size();
+        for (size_t i = 0; i < n; ++i) {
+            Vector2 prev = pts[(i + n - 1) % n];
+            Vector2 curr = pts[i];
+            Vector2 next = pts[(i + 1) % n];
+            // Convex ear in CCW screen-space has negative cross product
+            if (Cross2D(prev, curr, next) >= -1e-4f) continue;
+            bool anyInside = false;
+            for (size_t j = 0; j < n; ++j) {
+                if (j == i || j == (i + n - 1) % n || j == (i + 1) % n) continue;
+                if (PointInTri2D(pts[j], prev, curr, next)) {
+                    anyInside = true;
+                    break;
+                }
+            }
+            if (anyInside) continue;
+            DrawTriangle(prev, curr, next, col);
+            pts.erase(pts.begin() + static_cast<ptrdiff_t>(i));
+            clipped = true;
+            break;
+        }
+        if (!clipped) break;
+    }
+    if (pts.size() == 3) {
+        if (Cross2D(pts[0], pts[1], pts[2]) < 0.0f) DrawTriangle(pts[0], pts[1], pts[2], col);
+        else DrawTriangle(pts[0], pts[2], pts[1], col);
+    }
+}
+
+static void StrokeClosedPolygon(const std::vector<Vector2>& pts, float thick, Color col) {
+    if (pts.size() < 2) return;
+    for (size_t i = 0; i < pts.size(); ++i) {
+        DrawLineEx(pts[i], pts[(i + 1) % pts.size()], thick, col);
+    }
+}
+
+} // namespace
+
+void UIManager::RenderWorldMapPanel() {
+    if (!m_worldMapOpen) return;
+
+    EnsureWorldMapThumbnails();
+
+    auto& gm = GameManager::Get();
+    const auto& data = gm.Data();
+    const auto& res = gm.Resources();
+    const auto& mapMgr = gm.Map();
+    const auto& ent = gm.Entities();
+    const auto& quests = gm.Quests();
+
+    int sw = gm.GetScreenWidthPx();
+    int sh = gm.GetScreenHeightPx();
+    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 165});
+
+    const HudWidgetSpec* spec = data.GetHudWidget("world_map_panel");
+    Rectangle panel = WidgetRect(spec, Rectangle{70.0f, 42.0f, 1140.0f, 636.0f});
+    Color panelBg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
+    Color panelBorder = spec ? spec->borderColor : HanjiTheme::kBorder;
+    Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
+
+    DrawHanjiPanel(panel, panelBg, panelBorder, true);
+
+    std::string curMapId = mapMgr.GetCurrentMapId();
+    std::string curOverworldId = ResolveOverworldMapId(curMapId);
+    if (m_selectedWorldMapId.empty() || !data.GetMapSpec(m_selectedWorldMapId)) {
+        m_selectedWorldMapId = curOverworldId;
+    }
+
+    // Header bar
+    DrawSealBadge(Rectangle{panel.x + 18.0f, panel.y + 14.0f, 54.0f, 26.0f}, data.GetText("action.name_map"), accent, 14.0f);
+    res.DrawTextKRFit(data.GetText("worldmap.title"), panel.x + 82.0f, panel.y + 12.0f, 430.0f, 22.0f, HanjiTheme::kInkDark, 14.0f, 0);
+    res.DrawTextKRFit(data.GetText("worldmap.subtitle"), panel.x + 82.0f, panel.y + 38.0f, 500.0f, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
+
+    // Top-right mode tabs & Close button
+    Rectangle closeBtn{panel.x + panel.width - 96.0f, panel.y + 14.0f, 78.0f, 32.0f};
+    if (DrawButton(closeBtn, data.GetText("ui.close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+        CloseWorldMap();
+        return;
+    }
+
+    Rectangle tabFull{closeBtn.x - 146.0f, panel.y + 14.0f, 138.0f, 32.0f};
+    Rectangle tabPeninsula{tabFull.x - 138.0f, panel.y + 14.0f, 130.0f, 32.0f};
+    if (DrawButton(tabPeninsula, data.GetText("worldmap.tab_peninsula"),
+                   !m_worldMapFullFieldMode ? HanjiTheme::kSealRed : HanjiTheme::kWood,
+                   !m_worldMapFullFieldMode ? HanjiTheme::kSealHover : HanjiTheme::kWoodHover)) {
+        m_worldMapFullFieldMode = false;
+    }
+    if (DrawButton(tabFull, data.GetText("worldmap.tab_full_field"),
+                   m_worldMapFullFieldMode ? HanjiTheme::kIndigo : HanjiTheme::kWood,
+                   m_worldMapFullFieldMode ? HanjiTheme::kIndigoHover : HanjiTheme::kWoodHover)) {
+        m_worldMapFullFieldMode = true;
+    }
+
+    if (!m_worldMapFullFieldMode) {
+        Rectangle togTerrain{tabPeninsula.x - 156.0f, panel.y + 14.0f, 148.0f, 32.0f};
+        std::string togLbl = m_worldMapShowTerrainPins
+            ? data.GetText("worldmap.toggle_terrain_on")
+            : data.GetText("worldmap.toggle_terrain_off");
+        if (DrawButton(togTerrain, togLbl,
+                       m_worldMapShowTerrainPins ? HanjiTheme::kJade : HanjiTheme::kWood,
+                       m_worldMapShowTerrainPins ? HanjiTheme::kJadeHover : HanjiTheme::kWoodHover)) {
+            m_worldMapShowTerrainPins = !m_worldMapShowTerrainPins;
+        }
+    }
+
+    DrawLineEx(Vector2{panel.x + 16.0f, panel.y + 56.0f}, Vector2{panel.x + panel.width - 16.0f, panel.y + 56.0f},
+               1.5f, HanjiTheme::kCardBorder);
+
+    // Helper: check if a map has any active/ready/available quest via NPCs on that map
+    auto getMapQuestBadge = [&](const std::string& mid) -> int {
+        // 0=none, 1=available(!), 2=active, 3=ready(?)
+        int best = 0;
+        for (const auto& npc : data.GetAllNpcs()) {
+            if (npc.mapId != mid) continue;
+            std::string qid = quests.FindRelevantQuestForNpc(npc.id);
+            if (qid.empty()) continue;
+            QuestStatus st = quests.GetQuestStatus(qid);
+            if (st == QuestStatus::ReadyToTurnIn) best = std::max(best, 3);
+            else if (st == QuestStatus::Active) best = std::max(best, 2);
+            else if (st == QuestStatus::NotStarted) best = std::max(best, 1);
+        }
+        return best;
+    };
+
+    // Helper: draw full detailed terrain + entities/regions/warps for any MapSpec inside target rectangle
+    auto drawDetailedFieldTerrain = [&](const MapSpec& mSpec, Rectangle box, bool drawLabels) {
+        DrawRectangleRounded(box, 0.03f, 4, Color{226, 214, 186, 255});
+        DrawRectangleRoundedLinesEx(box, 0.03f, 4, 1.5f, HanjiTheme::kBorder);
+
+        auto itThumb = m_worldMapThumbs.find(mSpec.id);
+        int mw = (itThumb != m_worldMapThumbs.end() && itThumb->second.valid) ? itThumb->second.width : 32;
+        int mh = (itThumb != m_worldMapThumbs.end() && itThumb->second.valid) ? itThumb->second.height : 22;
+        float pad = 10.0f;
+        float availW = std::max(20.0f, box.width - pad * 2.0f);
+        float availH = std::max(20.0f, box.height - pad * 2.0f);
+        float scale = std::min(availW / static_cast<float>(std::max(1, mw)),
+                               availH / static_cast<float>(std::max(1, mh)));
+        float drawW = static_cast<float>(mw) * scale;
+        float drawH = static_cast<float>(mh) * scale;
+        float ox = box.x + (box.width - drawW) * 0.5f;
+        float oy = box.y + (box.height - drawH) * 0.5f;
+
+        if (itThumb != m_worldMapThumbs.end() && itThumb->second.valid) {
+            DrawTexturePro(itThumb->second.tex,
+                           Rectangle{0.0f, 0.0f, static_cast<float>(mw), static_cast<float>(mh)},
+                           Rectangle{ox, oy, drawW, drawH}, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+        }
+        DrawRectangleLinesEx(Rectangle{ox, oy, drawW, drawH}, 1.5f, HanjiTheme::kInkDark);
+
+        auto tileToPx = [&](float tx, float ty) -> Vector2 {
+            return Vector2{ox + tx * scale, oy + ty * scale};
+        };
+
+        // 1. Seamless Regions overlay (especially rich for 96x64 open-world town!)
+        for (const auto& reg : mSpec.regions) {
+            Rectangle rr{ox + reg.x * scale, oy + reg.y * scale, reg.width * scale, reg.height * scale};
+            DrawRectangleLinesEx(rr, 1.2f, Color{48, 36, 24, 155});
+            if (drawLabels && rr.width >= 56.0f && rr.height >= 28.0f) {
+                Rectangle pill{rr.x + 4.0f, rr.y + 4.0f, std::min(rr.width - 8.0f, 150.0f), 18.0f};
+                DrawRectangleRounded(pill, 0.25f, 4, Color{244, 235, 214, 215});
+                DrawRectangleRoundedLinesEx(pill, 0.25f, 4, 1.0f, HanjiTheme::kCardBorder);
+                res.DrawTextKRFit(reg.name, pill.x + 4.0f, pill.y + 2.0f, pill.width - 8.0f, 12.0f,
+                                  HanjiTheme::kInkDark, 9.0f, 0);
+            }
+        }
+
+        // 2. Warps (sky-blue diamonds)
+        for (const auto& w : mSpec.warps) {
+            Vector2 p = tileToPx(static_cast<float>(w.tileX) + 0.5f, static_cast<float>(w.tileY) + 0.5f);
+            DrawPoly(p, 4, drawLabels ? 6.0f : 4.0f, 45.0f, Color{42, 118, 178, 240});
+            DrawPolyLinesEx(p, 4, drawLabels ? 6.0f : 4.0f, 45.0f, 1.2f, WHITE);
+            if (drawLabels && !w.label.empty()) {
+                float lx = std::clamp(p.x - 52.0f, ox + 2.0f, ox + drawW - 108.0f);
+                float ly = std::clamp(p.y - 20.0f, oy + 2.0f, oy + drawH - 18.0f);
+                DrawRectangleRounded(Rectangle{lx, ly, 106.0f, 16.0f}, 0.25f, 4, Color{34, 72, 108, 215});
+                res.DrawTextKRFit(w.label, lx + 3.0f, ly + 1.5f, 100.0f, 10.5f, WHITE, 8.5f, 1);
+            }
+        }
+
+        // 3. Interactables (gold pins)
+        for (const auto& obj : mSpec.interactables) {
+            Vector2 p = tileToPx(static_cast<float>(obj.tileX) + 0.5f, static_cast<float>(obj.tileY) + 0.5f);
+            DrawCircleV(p, drawLabels ? 4.8f : 3.2f, Color{226, 172, 44, 245});
+            DrawCircleLinesV(p, drawLabels ? 4.8f : 3.2f, HanjiTheme::kInkDark);
+        }
+
+        // 4. Monster / Guard spawns (red dots)
+        for (const auto& ms : mSpec.monsterSpawns) {
+            Vector2 p = tileToPx(static_cast<float>(ms.tileX) + 0.5f, static_cast<float>(ms.tileY) + 0.5f);
+            DrawCircleV(p, drawLabels ? 4.2f : 2.8f, HanjiTheme::kSealRed);
+        }
+
+        // 5. Boss spawn (large dark crimson ring)
+        if (mSpec.bossSpawn.hasBoss) {
+            Vector2 p = tileToPx(static_cast<float>(mSpec.bossSpawn.tileX) + 0.5f, static_cast<float>(mSpec.bossSpawn.tileY) + 0.5f);
+            DrawCircleV(p, drawLabels ? 7.5f : 5.0f, Color{154, 24, 30, 255});
+            DrawCircleLinesV(p, drawLabels ? 9.0f : 6.0f, GOLD);
+        }
+
+        // 6. NPCs on this map (indigo dots + labels in zoom mode)
+        for (const auto& npc : data.GetAllNpcs()) {
+            if (npc.mapId != mSpec.id) continue;
+            Vector2 p = tileToPx(static_cast<float>(npc.tileX) + 0.5f, static_cast<float>(npc.tileY) + 0.5f);
+            DrawCircleV(p, drawLabels ? 5.2f : 3.4f, HanjiTheme::kIndigo);
+            DrawCircleLinesV(p, drawLabels ? 5.2f : 3.4f, WHITE);
+            if (drawLabels) {
+                float lx = std::clamp(p.x - 42.0f, ox + 2.0f, ox + drawW - 88.0f);
+                float ly = std::clamp(p.y + 7.0f, oy + 2.0f, oy + drawH - 16.0f);
+                DrawRectangleRounded(Rectangle{lx, ly, 86.0f, 15.0f}, 0.25f, 4, Color{244, 236, 218, 222});
+                res.DrawTextKRFit(npc.name, lx + 2.0f, ly + 1.5f, 82.0f, 10.0f, HanjiTheme::kIndigo, 8.0f, 1);
+            }
+        }
+
+        // 7. Live Player Position (if viewing current map)
+        if (mSpec.id == curMapId || (mSpec.id == curOverworldId && curMapId != curOverworldId)) {
+            float ts = static_cast<float>(std::max(1, mapMgr.GetTileSize()));
+            Vector2 pTile = (mSpec.id == curMapId)
+                ? Vector2{ent.GetPlayer().pos.x / ts, ent.GetPlayer().pos.y / ts}
+                : Vector2{static_cast<float>(mw) * 0.5f, static_cast<float>(mh) * 0.5f};
+            Vector2 pp = tileToPx(pTile.x, pTile.y);
+            float pulse = 2.0f * std::sin(static_cast<float>(GetTime()) * 5.0f);
+            DrawCircleLinesV(pp, (drawLabels ? 11.0f : 7.5f) + pulse, HanjiTheme::kSealRed);
+            DrawCircleV(pp, drawLabels ? 6.0f : 4.5f, HanjiTheme::kInkDark);
+            DrawCircleV(pp, drawLabels ? 3.5f : 2.6f, Color{255, 250, 234, 255});
+        }
+    };
+
+    // ==================== MODE B: FULL SELECTED FIELD ZOOM ====================
+    if (m_worldMapFullFieldMode) {
+        const MapSpec* sel = data.GetMapSpec(m_selectedWorldMapId);
+        if (!sel) sel = data.GetMapSpec(curOverworldId);
+        if (sel) {
+            // Sub-header with map title & return button
+            res.DrawTextKRFit(sel->name + (sel->worldMap.province.empty() ? "" : ("  [" + sel->worldMap.province + "]")),
+                              panel.x + 22.0f, panel.y + 66.0f, 680.0f, 18.0f, HanjiTheme::kInkDark, 12.5f, 0);
+            Rectangle backBtn{panel.x + panel.width - 238.0f, panel.y + 62.0f, 220.0f, 28.0f};
+            if (DrawButton(backBtn, data.GetText("worldmap.back_peninsula"), HanjiTheme::kBronze, HanjiTheme::kBronzeHover)) {
+                m_worldMapFullFieldMode = false;
+            }
+
+            Rectangle bigBox{panel.x + 18.0f, panel.y + 96.0f, panel.width - 36.0f, panel.height - 134.0f};
+            drawDetailedFieldTerrain(*sel, bigBox, true);
+
+            res.DrawTextKRFit(data.GetText("worldmap.full_legend"),
+                              panel.x + 22.0f, panel.y + panel.height - 28.0f, panel.width - 44.0f, 13.0f,
+                              HanjiTheme::kInkSub, 10.0f, 1);
+        }
+        return;
+    }
+
+    // ==================== MODE A: KOREAN PENINSULA WORLD MAP + RIGHT INSPECTOR ====================
+    Rectangle mapCanvas{panel.x + 18.0f, panel.y + 66.0f, 676.0f, panel.height - 102.0f};
+    Rectangle infoPanel{mapCanvas.x + mapCanvas.width + 14.0f, mapCanvas.y, panel.width - mapCanvas.width - 50.0f, mapCanvas.height};
+
+    // 1. Aged Joseon Sea Wash (Celadon-Indigo Sumi-e)
+    DrawRectangleGradientV(static_cast<int>(mapCanvas.x), static_cast<int>(mapCanvas.y),
+                           static_cast<int>(mapCanvas.width), static_cast<int>(mapCanvas.height),
+                           Color{188, 208, 214, 255}, Color{162, 188, 198, 255});
+    // Traditional Joseon sea wave ripples (파도 문양)
+    Color waveCol{122, 152, 166, 95};
+    for (int wy = 0; wy < 14; ++wy) {
+        float y = mapCanvas.y + 26.0f + wy * 38.0f;
+        for (int wx = 0; wx < 11; ++wx) {
+            float x = mapCanvas.x + 24.0f + wx * 60.0f + ((wy % 2) ? 28.0f : 0.0f);
+            DrawLineEx(Vector2{x - 14.0f, y}, Vector2{x, y - 4.0f}, 1.2f, waveCol);
+            DrawLineEx(Vector2{x, y - 4.0f}, Vector2{x + 14.0f, y}, 1.2f, waveCol);
+        }
+    }
+
+    // Helper: normalized Korean Peninsula coordinate -> screen pixel
+    // Keep clean aspect box centered in mapCanvas so peninsula looks natural (tall & graceful)
+    float penH = mapCanvas.height - 34.0f;
+    float penW = std::min(mapCanvas.width - 36.0f, penH * 0.96f);
+    float penOx = mapCanvas.x + (mapCanvas.width - penW) * 0.5f;
+    float penOy = mapCanvas.y + 12.0f;
+    auto toPen = [&](float nx, float ny) -> Vector2 {
+        return Vector2{penOx + nx * penW, penOy + ny * penH};
+    };
+
+    // 2. Korean Peninsula Coastline Silhouette (한반도 실루엣)
+    static const std::array<std::pair<float, float>, 26> kPeninsulaNorm = {{
+        {0.22f, 0.24f}, {0.34f, 0.20f}, {0.48f, 0.16f}, {0.62f, 0.10f}, {0.74f, 0.06f}, {0.84f, 0.09f},
+        {0.79f, 0.17f}, {0.72f, 0.24f}, {0.64f, 0.30f}, {0.58f, 0.37f}, {0.64f, 0.44f}, {0.69f, 0.52f},
+        {0.73f, 0.62f}, {0.73f, 0.72f}, {0.71f, 0.79f}, {0.63f, 0.82f}, {0.55f, 0.84f}, {0.46f, 0.86f},
+        {0.39f, 0.85f}, {0.37f, 0.79f}, {0.39f, 0.71f}, {0.34f, 0.63f}, {0.39f, 0.57f}, {0.32f, 0.51f},
+        {0.28f, 0.44f}, {0.32f, 0.36f}
+    }};
+    std::vector<Vector2> penPoly;
+    penPoly.reserve(kPeninsulaNorm.size());
+    std::vector<Vector2> penShadow;
+    penShadow.reserve(kPeninsulaNorm.size());
+    for (const auto& pt : kPeninsulaNorm) {
+        Vector2 p = toPen(pt.first, pt.second);
+        penPoly.push_back(p);
+        penShadow.push_back(Vector2{p.x + 4.0f, p.y + 5.0f});
+    }
+    FillSimplePolygon(penShadow, Color{72, 92, 104, 95});
+    FillSimplePolygon(penPoly, Color{234, 221, 188, 255});
+    StrokeClosedPolygon(penPoly, 2.2f, Color{64, 50, 36, 235});
+
+    // Jeju Island (제주도)
+    Vector2 jejuC = toPen(0.44f, 0.935f);
+    DrawEllipse(static_cast<int>(jejuC.x + 2.0f), static_cast<int>(jejuC.y + 2.0f), 26.0f, 11.0f, Color{72, 92, 104, 85});
+    DrawEllipse(static_cast<int>(jejuC.x), static_cast<int>(jejuC.y), 26.0f, 11.0f, Color{234, 221, 188, 255});
+    DrawEllipseLines(static_cast<int>(jejuC.x), static_cast<int>(jejuC.y), 26.0f, 11.0f, Color{64, 50, 36, 220});
+    res.DrawTextKRFit(data.GetText("worldmap.island_jeju"), jejuC.x - 18.0f, jejuC.y - 6.0f, 36.0f, 10.5f, HanjiTheme::kInkSub, 8.5f, 1);
+
+    // Ulleungdo & Dokdo (울릉도 · 독도)
+    Vector2 ulleung = toPen(0.84f, 0.55f);
+    Vector2 dokdo = toPen(0.90f, 0.56f);
+    DrawCircleV(ulleung, 5.5f, Color{234, 221, 188, 255});
+    DrawCircleLinesV(ulleung, 5.5f, Color{64, 50, 36, 220});
+    DrawCircleV(dokdo, 3.0f, Color{234, 221, 188, 255});
+    DrawCircleLinesV(dokdo, 3.0f, Color{64, 50, 36, 220});
+    res.DrawTextKRFit(data.GetText("worldmap.island_ulleung"), ulleung.x - 18.0f, ulleung.y + 8.0f, 76.0f, 10.0f, Color{48, 66, 78, 220}, 8.5f, 0);
+
+    // 3. Major Rivers (압록강 · 두만강 · 대동강 · 한강 · 낙동강)
+    Color riverCol{108, 152, 170, 190};
+    auto drawRiver = [&](std::initializer_list<std::pair<float, float>> pts) {
+        Vector2 prev{};
+        bool first = true;
+        for (const auto& pt : pts) {
+            Vector2 cur = toPen(pt.first, pt.second);
+            if (!first) DrawLineEx(prev, cur, 2.0f, riverCol);
+            prev = cur;
+            first = false;
+        }
+    };
+    drawRiver({{0.62f, 0.11f}, {0.50f, 0.17f}, {0.35f, 0.21f}, {0.23f, 0.24f}}); // 압록강
+    drawRiver({{0.64f, 0.10f}, {0.74f, 0.07f}, {0.83f, 0.10f}});                 // 두만강
+    drawRiver({{0.47f, 0.32f}, {0.39f, 0.37f}, {0.33f, 0.38f}});                 // 대동강
+    drawRiver({{0.58f, 0.56f}, {0.49f, 0.55f}, {0.40f, 0.56f}});                 // 한강
+    drawRiver({{0.65f, 0.62f}, {0.63f, 0.72f}, {0.66f, 0.79f}});                 // 낙동강
+
+    // 4. Baekdudaegan Mountain Ridge sumi-e brushstrokes (백두대간 산맥)
+    static const std::array<std::pair<float, float>, 10> kPeaks = {{
+        {0.64f, 0.11f}, {0.61f, 0.19f}, {0.59f, 0.26f}, {0.54f, 0.36f}, {0.59f, 0.45f},
+        {0.65f, 0.53f}, {0.67f, 0.61f}, {0.61f, 0.68f}, {0.55f, 0.74f}, {0.50f, 0.79f}
+    }};
+    Color mtnInk{138, 122, 96, 170};
+    for (size_t i = 0; i < kPeaks.size(); ++i) {
+        Vector2 pk = toPen(kPeaks[i].first, kPeaks[i].second);
+        float s = (i == 0) ? 10.0f : 6.5f;
+        DrawLineEx(Vector2{pk.x - s, pk.y + s * 0.65f}, Vector2{pk.x, pk.y - s * 0.55f}, 1.8f, mtnInk);
+        DrawLineEx(Vector2{pk.x, pk.y - s * 0.55f}, Vector2{pk.x + s, pk.y + s * 0.65f}, 1.8f, mtnInk);
+    }
+    Vector2 baekduPt = toPen(0.64f, 0.10f);
+    res.DrawTextKRFit(data.GetText("worldmap.peak_baekdu"), baekduPt.x - 84.0f, baekduPt.y - 22.0f, 92.0f, 11.0f, HanjiTheme::kSealRed, 9.0f, 2);
+
+    // Sea names (동해 · 서해 · 남해)
+    res.DrawTextKRFit(data.GetText("worldmap.sea_east"), mapCanvas.x + mapCanvas.width - 118.0f, mapCanvas.y + mapCanvas.height * 0.40f, 108.0f, 14.0f, Color{48, 76, 92, 185}, 10.0f, 1);
+    res.DrawTextKRFit(data.GetText("worldmap.sea_west"), mapCanvas.x + 16.0f, mapCanvas.y + mapCanvas.height * 0.60f, 108.0f, 14.0f, Color{48, 76, 92, 185}, 10.0f, 1);
+    res.DrawTextKRFit(data.GetText("worldmap.sea_south"), mapCanvas.x + mapCanvas.width * 0.55f, mapCanvas.y + mapCanvas.height - 56.0f, 118.0f, 14.0f, Color{48, 76, 92, 185}, 10.0f, 1);
+
+    // 5. Collect visible overworld maps & draw Warp Route Network (경흥대로 + 지선)
+    std::vector<const MapSpec*> overworldMaps;
+    for (const auto& mid : data.GetMapOrder()) {
+        const MapSpec* ms = data.GetMapSpec(mid);
+        if (ms && ms->worldMap.show) overworldMaps.push_back(ms);
+    }
+
+    // Draw edges between connected maps
+    for (const MapSpec* a : overworldMaps) {
+        Vector2 pa = toPen(a->worldMap.x, a->worldMap.y);
+        for (const auto& w : a->warps) {
+            std::string targetOw = ResolveOverworldMapId(w.targetMap);
+            if (targetOw == a->id) continue;
+            const MapSpec* b = data.GetMapSpec(targetOw);
+            if (!b || !b->worldMap.show) continue;
+            if (a->id > b->id) continue; // Draw undirected pair once
+
+            Vector2 pb = toPen(b->worldMap.x, b->worldMap.y);
+            bool isMainRoad = (a->worldMap.order > 0 && b->worldMap.order > 0 &&
+                               std::abs(a->worldMap.order - b->worldMap.order) == 1);
+            if (isMainRoad) {
+                DrawLineEx(pa, pb, 4.2f, Color{112, 46, 32, 145});
+                DrawLineEx(pa, pb, 2.0f, Color{208, 92, 54, 230});
+            } else {
+                DrawLineEx(pa, pb, 2.0f, Color{96, 82, 62, 165});
+            }
+        }
+    }
+
+    // 6. Overlay ALL Field Maps directly on top of the Korean Peninsula!
+    Vector2 mousePos = GetMousePosition();
+    bool leftClicked = !m_exitDialogOpen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    float pulse = 2.2f * std::sin(static_cast<float>(GetTime()) * 5.0f);
+
+    // Sort so selected & current map render on top of overlapping pins
+    std::sort(overworldMaps.begin(), overworldMaps.end(), [&](const MapSpec* a, const MapSpec* b) {
+        int pa = (a->id == m_selectedWorldMapId ? 2 : 0) + (a->id == curOverworldId ? 1 : 0);
+        int pb = (b->id == m_selectedWorldMapId ? 2 : 0) + (b->id == curOverworldId ? 1 : 0);
+        return pa < pb;
+    });
+
+    for (const MapSpec* ms : overworldMaps) {
+        Vector2 center = toPen(ms->worldMap.x, ms->worldMap.y);
+        bool isCurrent = (ms->id == curOverworldId);
+        bool isSelected = (ms->id == m_selectedWorldMapId);
+        bool isBoss = (ms->type == "boss");
+        int qBadge = getMapQuestBadge(ms->id);
+
+        Rectangle hitRect{};
+        if (m_worldMapShowTerrainPins) {
+            float tw = (ms->id == "town") ? 50.0f : 38.0f;
+            float th = (ms->id == "town") ? 34.0f : 26.0f;
+            hitRect = Rectangle{center.x - tw * 0.5f, center.y - th * 0.5f, tw, th};
+            bool hover = CheckCollisionPointRec(mousePos, hitRect);
+
+            // Drop shadow + miniature baked field terrain right on the peninsula!
+            DrawRectangleRounded(Rectangle{hitRect.x + 2.0f, hitRect.y + 2.5f, hitRect.width, hitRect.height},
+                                 0.14f, 4, Color{28, 20, 14, 115});
+            auto itT = m_worldMapThumbs.find(ms->id);
+            if (itT != m_worldMapThumbs.end() && itT->second.valid) {
+                DrawTexturePro(itT->second.tex,
+                               Rectangle{0.0f, 0.0f, static_cast<float>(itT->second.width), static_cast<float>(itT->second.height)},
+                               hitRect, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+            } else {
+                DrawRectangleRec(hitRect, Color{186, 184, 148, 255});
+            }
+
+            Color frameCol = isCurrent ? HanjiTheme::kSealRed
+                           : (isSelected ? Color{216, 152, 34, 255}
+                           : (isBoss ? Color{154, 28, 34, 255} : HanjiTheme::kBorder));
+            float thick = (isSelected || isCurrent || hover) ? 2.5f : 1.5f;
+            DrawRectangleLinesEx(hitRect, thick, frameCol);
+
+            if (isCurrent) {
+                DrawRectangleLinesEx(Rectangle{hitRect.x - 3.0f - pulse * 0.4f, hitRect.y - 3.0f - pulse * 0.4f,
+                                               hitRect.width + 6.0f + pulse * 0.8f, hitRect.height + 6.0f + pulse * 0.8f},
+                                     1.8f, HanjiTheme::kSealRed);
+                // Live player dot inside miniature map!
+                float ts = static_cast<float>(std::max(1, mapMgr.GetTileSize()));
+                int mw = std::max(1, mapMgr.GetWidth());
+                int mh = std::max(1, mapMgr.GetHeight());
+                float rx = (ms->id == curMapId) ? std::clamp((ent.GetPlayer().pos.x / ts) / mw, 0.05f, 0.95f) : 0.5f;
+                float ry = (ms->id == curMapId) ? std::clamp((ent.GetPlayer().pos.y / ts) / mh, 0.05f, 0.95f) : 0.5f;
+                Vector2 dot{hitRect.x + rx * hitRect.width, hitRect.y + ry * hitRect.height};
+                DrawCircleV(dot, 3.6f, HanjiTheme::kInkDark);
+                DrawCircleV(dot, 2.2f, WHITE);
+            }
+        } else {
+            float rad = isCurrent ? 9.5f : (isSelected ? 8.5f : 7.0f);
+            hitRect = Rectangle{center.x - 14.0f, center.y - 14.0f, 28.0f, 28.0f};
+            Color pinCol = isCurrent ? HanjiTheme::kSealRed
+                         : (isBoss ? Color{148, 24, 30, 255}
+                         : (ms->type == "town" ? HanjiTheme::kJade : HanjiTheme::kIndigo));
+            if (isCurrent) {
+                DrawCircleLinesV(center, rad + 4.0f + pulse * 0.5f, HanjiTheme::kSealRed);
+            }
+            DrawCircleV(center, rad, pinCol);
+            DrawCircleLinesV(center, rad, isSelected ? GOLD : Color{252, 246, 232, 255});
+        }
+
+        // Order seal badge (1..8) on top-left corner
+        if (ms->worldMap.order > 0 && ms->worldMap.order <= 8) {
+            Vector2 bp{hitRect.x, hitRect.y};
+            DrawCircleV(bp, 8.0f, isCurrent ? HanjiTheme::kSealRed : HanjiTheme::kInkDark);
+            DrawCircleLinesV(bp, 8.0f, Color{248, 236, 206, 235});
+            res.DrawTextKRFit(std::to_string(ms->worldMap.order), bp.x - 6.0f, bp.y - 6.0f, 12.0f, 10.5f,
+                              Color{254, 248, 234, 255}, 8.5f, 1);
+        }
+
+        // Quest indicator dot on top-right corner
+        if (qBadge > 0) {
+            Vector2 qp{hitRect.x + hitRect.width, hitRect.y};
+            Color qCol = (qBadge == 3) ? Color{56, 178, 108, 255}
+                       : ((qBadge == 2) ? Color{234, 176, 44, 255} : Color{220, 86, 56, 255});
+            DrawCircleV(qp, 6.5f, qCol);
+            DrawCircleLinesV(qp, 6.5f, HanjiTheme::kInkDark);
+            res.DrawTextKRFit(qBadge == 3 ? "?" : "!", qp.x - 4.0f, qp.y - 5.5f, 8.0f, 10.0f, WHITE, 8.0f, 1);
+        }
+
+        // Compact readable nameplate tucked cleanly beside or below the node
+        float lblW = 92.0f;
+        float lblX = center.x - lblW * 0.5f;
+        float lblY = hitRect.y + hitRect.height + 2.0f;
+        // Avoid overlapping right neighbors for tightly clustered northern maps
+        if (ms->id == "map_hyesan") { lblX = hitRect.x - lblW - 4.0f; lblY = center.y - 8.0f; }
+        else if (ms->id == "map_gapsan") { lblX = hitRect.x - lblW - 4.0f; lblY = center.y - 8.0f; }
+        else if (ms->id == "map_hamheung") { lblX = hitRect.x - lblW - 4.0f; lblY = center.y - 8.0f; }
+        else if (ms->id == "boss_room") { lblX = hitRect.x + hitRect.width + 4.0f; lblY = center.y - 8.0f; }
+        else if (ms->id == "lava_crypt") { lblX = hitRect.x + hitRect.width + 4.0f; lblY = center.y - 8.0f; }
+        else if (ms->id == "field") { lblX = hitRect.x + hitRect.width + 4.0f; lblY = center.y - 8.0f; }
+        else if (ms->id == "map_hanyang" || ms->id == "map_pocheon" || ms->id == "map_cheorwon" || ms->id == "map_cheollyeong") {
+            lblX = hitRect.x - lblW - 4.0f;
+            lblY = center.y - 8.0f;
+        }
+        lblX = std::clamp(lblX, mapCanvas.x + 4.0f, mapCanvas.x + mapCanvas.width - lblW - 4.0f);
+        lblY = std::clamp(lblY, mapCanvas.y + 4.0f, mapCanvas.y + mapCanvas.height - 38.0f);
+
+        Rectangle lblR{lblX, lblY, lblW, 16.0f};
+        DrawRectangleRounded(lblR, 0.25f, 4,
+                             isSelected ? Color{68, 48, 30, 235} : Color{244, 236, 216, 224});
+        DrawRectangleRoundedLinesEx(lblR, 0.25f, 4, 1.0f,
+                                    isCurrent ? HanjiTheme::kSealRed : HanjiTheme::kCardBorder);
+        res.DrawTextKRFit(ms->name, lblR.x + 3.0f, lblR.y + 2.0f, lblR.width - 6.0f, 10.5f,
+                          isSelected ? Color{254, 246, 226, 255} : HanjiTheme::kInkDark, 8.0f, 1);
+
+        // Click on thumbnail OR label to select (click already-selected thumbnail to open Full Zoom!)
+        if (leftClicked && (CheckCollisionPointRec(mousePos, hitRect) || CheckCollisionPointRec(mousePos, lblR))) {
+            if (m_selectedWorldMapId == ms->id && CheckCollisionPointRec(mousePos, hitRect)) {
+                m_worldMapFullFieldMode = true;
+            } else {
+                m_selectedWorldMapId = ms->id;
+            }
+        }
+    }
+
+    // Bottom legend bar inside Korean Peninsula canvas
+    Rectangle legR{mapCanvas.x + 8.0f, mapCanvas.y + mapCanvas.height - 26.0f, mapCanvas.width - 16.0f, 20.0f};
+    DrawRectangleRounded(legR, 0.25f, 4, Color{244, 236, 216, 225});
+    DrawRectangleRoundedLinesEx(legR, 0.25f, 4, 1.0f, HanjiTheme::kCardBorder);
+    float lx = legR.x + 12.0f;
+    float ly = legR.y + 10.0f;
+    DrawCircle(static_cast<int>(lx), static_cast<int>(ly), 4.5f, HanjiTheme::kSealRed);
+    res.DrawTextKRFit(data.GetText("worldmap.legend_current"), lx + 9.0f, legR.y + 3.0f, 90.0f, 11.5f, HanjiTheme::kInkDark, 9.0f, 0);
+    lx += 110.0f;
+    DrawLineEx(Vector2{lx, ly}, Vector2{lx + 18.0f, ly}, 3.0f, Color{208, 92, 54, 235});
+    res.DrawTextKRFit(data.GetText("worldmap.legend_route"), lx + 24.0f, legR.y + 3.0f, 110.0f, 11.5f, HanjiTheme::kInkDark, 9.0f, 0);
+    lx += 148.0f;
+    DrawCircle(static_cast<int>(lx), static_cast<int>(ly), 4.5f, Color{234, 176, 44, 255});
+    res.DrawTextKRFit(data.GetText("worldmap.legend_quest"), lx + 9.0f, legR.y + 3.0f, 115.0f, 11.5f, HanjiTheme::kInkDark, 9.0f, 0);
+    lx += 132.0f;
+    DrawCircle(static_cast<int>(lx), static_cast<int>(ly), 4.5f, Color{148, 24, 30, 255});
+    res.DrawTextKRFit(data.GetText("worldmap.legend_boss"), lx + 9.0f, legR.y + 3.0f, 95.0f, 11.5f, HanjiTheme::kInkDark, 9.0f, 0);
+
+    DrawRectangleLinesEx(mapCanvas, 2.0f, HanjiTheme::kBorder);
+
+    // ==================== RIGHT SIDE: SELECTED REGION INSPECTOR ====================
+    DrawHanjiCard(infoPanel, false, HanjiTheme::kBorder);
+    const MapSpec* sel = data.GetMapSpec(m_selectedWorldMapId);
+    if (!sel) sel = data.GetMapSpec(curOverworldId);
+    if (sel) {
+        float ix = infoPanel.x + 14.0f;
+        float iw = infoPanel.width - 28.0f;
+        float iy = infoPanel.y + 12.0f;
+
+        // Title + Current-Location seal
+        bool selIsCurrent = (sel->id == curOverworldId);
+        if (selIsCurrent) {
+            DrawSealBadge(Rectangle{infoPanel.x + infoPanel.width - 84.0f, iy, 70.0f, 22.0f},
+                          data.GetText("worldmap.here_badge"), HanjiTheme::kSealRed, 11.0f);
+        }
+        res.DrawTextKRFit(sel->name, ix, iy, selIsCurrent ? (iw - 78.0f) : iw, 18.5f, HanjiTheme::kInkDark, 12.5f, 0);
+        iy += 24.0f;
+
+        std::string typeStr = (sel->type == "town") ? data.GetText("worldmap.type_town")
+                            : ((sel->type == "boss") ? data.GetText("worldmap.type_boss") : data.GetText("worldmap.type_field"));
+        std::string metaLine = sel->worldMap.province.empty() ? typeStr : (sel->worldMap.province + " · " + typeStr);
+        res.DrawTextKRFit(metaLine, ix, iy, iw, 12.5f, HanjiTheme::kIndigo, 10.0f, 0);
+        iy += 18.0f;
+
+        if (!sel->worldMap.subtitle.empty()) {
+            res.DrawTextKRFit(sel->worldMap.subtitle, ix, iy, iw, 12.0f, HanjiTheme::kInkSub, 9.5f, 0);
+            iy += 18.0f;
+        }
+
+        // Large Full-Field Terrain Preview Box (clickable to zoom!)
+        Rectangle previewBox{ix, iy, iw, 198.0f};
+        drawDetailedFieldTerrain(*sel, previewBox, false);
+        if (leftClicked && CheckCollisionPointRec(mousePos, previewBox)) {
+            m_worldMapFullFieldMode = true;
+        }
+        iy += previewBox.height + 8.0f;
+
+        // Zoom button
+        if (DrawButton(Rectangle{ix, iy, iw, 28.0f}, data.GetText("worldmap.zoom_selected"),
+                       HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
+            m_worldMapFullFieldMode = true;
+        }
+        iy += 35.0f;
+
+        // Map Stats (Dimensions, NPC / Monster / Warp counts)
+        int tw = 32, th = 22;
+        auto itT = m_worldMapThumbs.find(sel->id);
+        if (itT != m_worldMapThumbs.end() && itT->second.valid) { tw = itT->second.width; th = itT->second.height; }
+        int npcCnt = 0;
+        for (const auto& npc : data.GetAllNpcs()) {
+            if (npc.mapId == sel->id) ++npcCnt;
+        }
+        int enemyCnt = static_cast<int>(sel->monsterSpawns.size()) + (sel->bossSpawn.hasBoss ? 1 : 0);
+        res.DrawTextKRFit(data.FormatText("worldmap.size_fmt", {std::to_string(tw), std::to_string(th)}),
+                          ix, iy, iw, 12.5f, HanjiTheme::kInkDark, 10.0f, 0);
+        iy += 17.0f;
+        res.DrawTextKRFit(data.FormatText("worldmap.counts_fmt", {std::to_string(npcCnt), std::to_string(enemyCnt), std::to_string(sel->warps.size())}),
+                          ix, iy, iw, 12.0f, HanjiTheme::kInkSub, 9.5f, 0);
+        iy += 22.0f;
+
+        // Connected Neighbor Maps (clickable chips!)
+        res.DrawTextKRFit(data.GetText("worldmap.warps_title"), ix, iy, iw, 13.0f, HanjiTheme::kSealRed, 10.5f, 0);
+        iy += 18.0f;
+        std::vector<std::string> uniqueNeighbors;
+        for (const auto& w : sel->warps) {
+            std::string ow = ResolveOverworldMapId(w.targetMap);
+            if (ow == sel->id) continue;
+            if (std::find(uniqueNeighbors.begin(), uniqueNeighbors.end(), ow) == uniqueNeighbors.end()) {
+                uniqueNeighbors.push_back(ow);
+            }
+        }
+        if (uniqueNeighbors.empty()) {
+            res.DrawTextKRFit(data.GetText("worldmap.warps_none"), ix + 4.0f, iy, iw - 8.0f, 12.0f, HanjiTheme::kInkMuted, 9.5f, 0);
+            iy += 22.0f;
+        } else {
+            float cx = ix;
+            for (const auto& nid : uniqueNeighbors) {
+                const MapSpec* nSpec = data.GetMapSpec(nid);
+                if (!nSpec) continue;
+                float chipW = std::min(iw * 0.48f, 178.0f);
+                if (cx + chipW > ix + iw + 2.0f) { cx = ix; iy += 26.0f; }
+                if (iy + 24.0f > infoPanel.y + infoPanel.height - 70.0f) break;
+                if (DrawButton(Rectangle{cx, iy, chipW, 22.0f}, nSpec->name, HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+                    m_selectedWorldMapId = nid;
+                }
+                cx += chipW + 6.0f;
+            }
+            iy += 28.0f;
+        }
+
+        // Quests in this Region
+        if (iy + 36.0f <= infoPanel.y + infoPanel.height - 8.0f) {
+            res.DrawTextKRFit(data.GetText("worldmap.quests_title"), ix, iy, iw, 13.0f, HanjiTheme::kJade, 10.5f, 0);
+            iy += 18.0f;
+            int shownQ = 0;
+            for (const auto& q : data.GetAllQuests()) {
+                const NpcSpec* giver = data.GetNpcSpec(q.giverNpcId);
+                if (!giver || giver->mapId != sel->id) continue;
+                if (iy + 16.0f > infoPanel.y + infoPanel.height - 8.0f) break;
+                QuestStatus st = quests.GetQuestStatus(q.id);
+                Color qCol = (st == QuestStatus::Completed) ? HanjiTheme::kInkMuted
+                           : ((st == QuestStatus::ReadyToTurnIn) ? HanjiTheme::kJade
+                           : ((st == QuestStatus::Active) ? HanjiTheme::kSealRed : HanjiTheme::kInkDark));
+                res.DrawTextKRFit("• " + q.title, ix + 4.0f, iy, iw - 8.0f, 11.5f, qCol, 9.0f, 0);
+                iy += 16.0f;
+                ++shownQ;
+            }
+            if (shownQ == 0) {
+                res.DrawTextKRFit(data.GetText("worldmap.quests_none"), ix + 4.0f, iy, iw - 8.0f, 11.5f, HanjiTheme::kInkMuted, 9.0f, 0);
+            }
+        }
+    }
+
+    // Bottom hint line
+    res.DrawTextKRFit(data.GetText("worldmap.click_hint"), panel.x + 20.0f, panel.y + panel.height - 26.0f,
+                      panel.width - 40.0f, 12.5f, HanjiTheme::kInkSub, 10.0f, 1);
+}
+
 void UIManager::RenderGameOverOverlay() const {
     auto& gm = GameManager::Get();
     const auto& data = gm.Data();
@@ -2308,6 +3060,7 @@ void UIManager::Render() {
     RenderQuestLogPanel();
     RenderSkillPanel();
     RenderStatsPanel();
+    RenderWorldMapPanel();
     RenderSettingsPanel();
 
     if (screen == GameScreen::GameOver) RenderGameOverOverlay();

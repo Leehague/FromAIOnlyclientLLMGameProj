@@ -2,8 +2,18 @@
   "reference_width": 1280,
   "reference_height": 720,
   "lobby": {
-    "bg_top_color": [238, 228, 206, 255],
-    "bg_bottom_color": [202, 186, 156, 255],
+    "bg_top_color": [
+      238,
+      228,
+      206,
+      255
+    ],
+    "bg_bottom_color": [
+      202,
+      186,
+      156,
+      255
+    ],
     "elements": [
       {
         "id": "hero_art",
@@ -17,7 +27,12 @@
         "art_id": 301,
         "frame_w": 80,
         "frame_h": 80,
-        "color": [255, 255, 255, 255]
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
       },
       {
         "id": "title_text",
@@ -32,7 +47,12 @@
         "text": "",
         "font_size": 42,
         "align": "center",
-        "color": [34, 26, 20, 255]
+        "color": [
+          34,
+          26,
+          20,
+          255
+        ]
       },
       {
         "id": "subtitle_text",
@@ -47,7 +67,12 @@
         "text": "",
         "font_size": 17,
         "align": "center",
-        "color": [146, 42, 36, 255]
+        "color": [
+          146,
+          42,
+          36,
+          255
+        ]
       },
       {
         "id": "guide_card",
@@ -59,9 +84,24 @@
         "width": 650,
         "height": 166,
         "font_size": 15,
-        "bg_color": [244, 235, 214, 240],
-        "border_color": [74, 56, 38, 245],
-        "color": [42, 34, 26, 255],
+        "bg_color": [
+          244,
+          235,
+          214,
+          240
+        ],
+        "border_color": [
+          74,
+          56,
+          38,
+          245
+        ],
+        "color": [
+          42,
+          34,
+          26,
+          255
+        ],
         "text_keys": [
           "title.guide_1",
           "title.guide_2",
@@ -82,9 +122,24 @@
         "text_key": "title.name_label",
         "text": "",
         "font_size": 18,
-        "bg_color": [250, 244, 228, 248],
-        "border_color": [108, 84, 56, 240],
-        "color": [32, 26, 20, 255]
+        "bg_color": [
+          250,
+          244,
+          228,
+          248
+        ],
+        "border_color": [
+          108,
+          84,
+          56,
+          240
+        ],
+        "color": [
+          32,
+          26,
+          20,
+          255
+        ]
       },
       {
         "id": "start_button",
@@ -99,10 +154,30 @@
         "text_key": "title.start_btn",
         "text": "",
         "font_size": 16,
-        "bg_color": [174, 48, 40, 255],
-        "hover_color": [204, 64, 52, 255],
-        "border_color": [78, 30, 24, 255],
-        "color": [252, 246, 232, 255]
+        "bg_color": [
+          174,
+          48,
+          40,
+          255
+        ],
+        "hover_color": [
+          204,
+          64,
+          52,
+          255
+        ],
+        "border_color": [
+          78,
+          30,
+          24,
+          255
+        ],
+        "color": [
+          252,
+          246,
+          232,
+          255
+        ]
       },
       {
         "id": "continue_button",
@@ -117,10 +192,30 @@
         "text_key": "title.continue_btn",
         "text": "",
         "font_size": 16,
-        "bg_color": [46, 86, 118, 255],
-        "hover_color": [62, 112, 150, 255],
-        "border_color": [34, 56, 78, 255],
-        "color": [252, 246, 232, 255]
+        "bg_color": [
+          46,
+          86,
+          118,
+          255
+        ],
+        "hover_color": [
+          62,
+          112,
+          150,
+          255
+        ],
+        "border_color": [
+          34,
+          56,
+          78,
+          255
+        ],
+        "color": [
+          252,
+          246,
+          232,
+          255
+        ]
       },
       {
         "id": "settings_button",
@@ -135,10 +230,30 @@
         "text_key": "title.settings_btn",
         "text": "",
         "font_size": 16,
-        "bg_color": [78, 64, 48, 255],
-        "hover_color": [104, 86, 64, 255],
-        "border_color": [48, 38, 28, 255],
-        "color": [252, 246, 232, 255]
+        "bg_color": [
+          78,
+          64,
+          48,
+          255
+        ],
+        "hover_color": [
+          104,
+          86,
+          64,
+          255
+        ],
+        "border_color": [
+          48,
+          38,
+          28,
+          255
+        ],
+        "color": [
+          252,
+          246,
+          232,
+          255
+        ]
       }
     ]
   },
@@ -153,9 +268,24 @@
         "y": 14,
         "width": 298,
         "height": 178,
-        "bg_color": [240, 231, 208, 236],
-        "border_color": [68, 52, 36, 245],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          240,
+          231,
+          208,
+          236
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          245
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "map_banner",
@@ -166,9 +296,24 @@
         "y": 14,
         "width": 260,
         "height": 34,
-        "bg_color": [240, 231, 208, 236],
-        "border_color": [68, 52, 36, 245],
-        "accent_color": [34, 26, 20, 255]
+        "bg_color": [
+          240,
+          231,
+          208,
+          236
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          245
+        ],
+        "accent_color": [
+          34,
+          26,
+          20,
+          255
+        ]
       },
       {
         "id": "boss_bar",
@@ -179,9 +324,24 @@
         "y": 54,
         "width": 560,
         "height": 48,
-        "bg_color": [242, 232, 210, 242],
-        "border_color": [168, 42, 36, 255],
-        "accent_color": [182, 42, 38, 255]
+        "bg_color": [
+          242,
+          232,
+          210,
+          242
+        ],
+        "border_color": [
+          168,
+          42,
+          36,
+          255
+        ],
+        "accent_color": [
+          182,
+          42,
+          38,
+          255
+        ]
       },
       {
         "id": "quest_tracker",
@@ -192,9 +352,24 @@
         "y": 14,
         "width": 270,
         "height": 136,
-        "bg_color": [240, 231, 208, 232],
-        "border_color": [68, 52, 36, 240],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          240,
+          231,
+          208,
+          232
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          240
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "minimap",
@@ -205,9 +380,24 @@
         "y": 158,
         "width": 170,
         "height": 128,
-        "bg_color": [232, 220, 192, 238],
-        "border_color": [68, 52, 36, 240],
-        "accent_color": [174, 48, 40, 255],
+        "bg_color": [
+          232,
+          220,
+          192,
+          238
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          240
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ],
         "cell_size": 5
       },
       {
@@ -219,9 +409,24 @@
         "y": 646,
         "width": 1140,
         "height": 62,
-        "bg_color": [240, 231, 208, 238],
-        "border_color": [68, 52, 36, 245],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          240,
+          231,
+          208,
+          238
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          245
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "toast_area",
@@ -232,9 +437,24 @@
         "y": 114,
         "width": 500,
         "height": 34,
-        "bg_color": [42, 34, 26, 230],
-        "border_color": [186, 148, 86, 235],
-        "accent_color": [248, 222, 138, 255]
+        "bg_color": [
+          42,
+          34,
+          26,
+          230
+        ],
+        "border_color": [
+          186,
+          148,
+          86,
+          235
+        ],
+        "accent_color": [
+          248,
+          222,
+          138,
+          255
+        ]
       },
       {
         "id": "dialogue_panel",
@@ -245,9 +465,24 @@
         "y": 476,
         "width": 708,
         "height": 166,
-        "bg_color": [244, 235, 214, 248],
-        "border_color": [68, 52, 36, 255],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          248
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "shop_panel",
@@ -258,9 +493,24 @@
         "y": 108,
         "width": 668,
         "height": 502,
-        "bg_color": [244, 235, 214, 248],
-        "border_color": [68, 52, 36, 255],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          248
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "inventory_panel",
@@ -271,9 +521,24 @@
         "y": 128,
         "width": 608,
         "height": 462,
-        "bg_color": [244, 235, 214, 248],
-        "border_color": [68, 52, 36, 255],
-        "accent_color": [43, 108, 92, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          248
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          43,
+          108,
+          92,
+          255
+        ]
       },
       {
         "id": "quest_log_panel",
@@ -284,9 +549,24 @@
         "y": 138,
         "width": 628,
         "height": 442,
-        "bg_color": [244, 235, 214, 248],
-        "border_color": [68, 52, 36, 255],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          248
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "settings_panel",
@@ -297,9 +577,24 @@
         "y": 64,
         "width": 888,
         "height": 590,
-        "bg_color": [244, 235, 214, 250],
-        "border_color": [68, 52, 36, 255],
-        "accent_color": [46, 86, 118, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          250
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          46,
+          86,
+          118,
+          255
+        ]
       },
       {
         "id": "skill_panel",
@@ -310,9 +605,24 @@
         "y": 70,
         "width": 868,
         "height": 578,
-        "bg_color": [244, 235, 214, 250],
-        "border_color": [68, 52, 36, 255],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          250
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "stats_panel",
@@ -323,9 +633,24 @@
         "y": 82,
         "width": 848,
         "height": 554,
-        "bg_color": [244, 235, 214, 250],
-        "border_color": [68, 52, 36, 255],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          250
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
       },
       {
         "id": "exit_panel",
@@ -336,9 +661,52 @@
         "y": 172,
         "width": 528,
         "height": 374,
-        "bg_color": [244, 235, 214, 252],
-        "border_color": [146, 46, 38, 255],
-        "accent_color": [174, 48, 40, 255]
+        "bg_color": [
+          244,
+          235,
+          214,
+          252
+        ],
+        "border_color": [
+          146,
+          46,
+          38,
+          255
+        ],
+        "accent_color": [
+          174,
+          48,
+          40,
+          255
+        ]
+      },
+      {
+        "id": "world_map_panel",
+        "label": "한반도 전체 지도 두루마리",
+        "group": "popup",
+        "visible": true,
+        "x": 70,
+        "y": 42,
+        "width": 1140,
+        "height": 636,
+        "bg_color": [
+          244,
+          235,
+          214,
+          250
+        ],
+        "border_color": [
+          68,
+          52,
+          36,
+          255
+        ],
+        "accent_color": [
+          174,
+          46,
+          38,
+          255
+        ]
       }
     ]
   }

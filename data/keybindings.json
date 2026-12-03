@@ -24,6 +24,7 @@
     { "action": "potion_2",   "label_key": "key.action.potion_2",   "primary": 84,  "secondary": 0   },
     { "action": "inventory",  "label_key": "key.action.inventory",  "primary": 73,  "secondary": 0   },
     { "action": "quest_log",  "label_key": "key.action.quest_log",  "primary": 81,  "secondary": 0   },
+    { "action": "world_map",  "label_key": "key.action.world_map",  "primary": 77,  "secondary": 0   },
     { "action": "quick_save", "label_key": "key.action.quick_save", "primary": 294, "secondary": 0   },
     { "action": "settings",   "label_key": "key.action.settings",   "primary": 79,  "secondary": 0   }
   ]

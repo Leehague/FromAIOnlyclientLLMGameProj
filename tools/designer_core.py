@@ -1264,6 +1264,7 @@ class DesignerCore:
                     {"id": "settings_panel", "label": "조작키 설정 팝업창", "group": "popup", "visible": True, "x": 200, "y": 66, "width": 880, "height": 588, "bg_color": [14, 16, 26, 246], "border_color": [130, 195, 255, 255], "accent_color": [255, 203, 0, 255]},
                     {"id": "skill_panel", "label": "스킬북 및 슬롯 장착 팝업창", "group": "popup", "visible": True, "x": 210, "y": 72, "width": 860, "height": 576, "bg_color": [14, 16, 26, 246], "border_color": [130, 205, 255, 255], "accent_color": [255, 203, 0, 255]},
                     {"id": "stats_panel", "label": "캐릭터 스탯 및 성장 팝업창", "group": "popup", "visible": True, "x": 220, "y": 84, "width": 840, "height": 552, "bg_color": [14, 16, 26, 246], "border_color": [255, 203, 0, 255], "accent_color": [255, 203, 0, 255]},
+                    {"id": "world_map_panel", "label": "한반도 전체 지도 두루마리", "group": "popup", "visible": True, "x": 70, "y": 42, "width": 1140, "height": 636, "bg_color": [244, 235, 214, 250], "border_color": [68, 52, 36, 255], "accent_color": [174, 46, 38, 255]},
                     {"id": "exit_panel", "label": "게임 종료 및 저장 팝업창", "group": "popup", "visible": True, "x": 380, "y": 175, "width": 520, "height": 370, "bg_color": [14, 16, 26, 248], "border_color": [215, 165, 90, 255], "accent_color": [255, 203, 0, 255]},
                 ],
             },

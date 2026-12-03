@@ -496,7 +496,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.7,
+        "y": 0.15,
+        "order": 8,
+        "province": "장백산 갑산부 운흥촌",
+        "subtitle": "고향 마을 · 6대 심리스 대지 (96×64)"
+      }
     },
     {
       "id": "field",
@@ -705,7 +713,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.68,
+        "y": 0.21,
+        "order": 0,
+        "province": "장백산 남록",
+        "subtitle": "고대 태백 협곡 · 산짐승·도깨비 소굴"
+      }
     },
     {
       "id": "boss_room",
@@ -751,6 +767,14 @@
           11,
           5
         ]
+      },
+      "world_map": {
+        "show": true,
+        "x": 0.72,
+        "y": 0.08,
+        "order": 9,
+        "province": "장백산 천지 결계",
+        "subtitle": "도깨비굴 알현실 · 대도깨비 왕 쇠뿔"
       }
     },
     {
@@ -841,7 +865,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.74,
+        "y": 0.15,
+        "order": 0,
+        "province": "장백산 화산맥",
+        "subtitle": "화귀 용암동굴 · 심화 화염 던전"
+      }
     },
     {
       "id": "interior_inn",
@@ -884,7 +916,16 @@
         }
       ],
       "monster_spawns": [],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": false,
+        "x": 0.7,
+        "y": 0.15,
+        "order": 0,
+        "province": "운흥촌 내부",
+        "subtitle": "산중 주막",
+        "parent_map": "town"
+      }
     },
     {
       "id": "interior_elder",
@@ -927,7 +968,16 @@
         }
       ],
       "monster_spawns": [],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": false,
+        "x": 0.7,
+        "y": 0.15,
+        "order": 0,
+        "province": "운흥촌 내부",
+        "subtitle": "이장 집 사랑방",
+        "parent_map": "town"
+      }
     },
     {
       "id": "map_hanyang",
@@ -1097,7 +1147,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.38,
+        "y": 0.56,
+        "order": 1,
+        "province": "한성부 (도성)",
+        "subtitle": "흥인지문 야간 잠입 · 병조 순찰 & 붉은 묵적"
+      }
     },
     {
       "id": "map_pocheon",
@@ -1223,7 +1281,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.42,
+        "y": 0.5,
+        "order": 2,
+        "province": "경기도 포천",
+        "subtitle": "축석령 돌탑 · 도깨비불 부적 첫 해금"
+      }
     },
     {
       "id": "map_cheorwon",
@@ -1343,7 +1409,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.46,
+        "y": 0.44,
+        "order": 3,
+        "province": "강원도 철원·김화",
+        "subtitle": "한탄강 고석정 · 보부상 하이브리드 호위"
+      }
     },
     {
       "id": "map_cheollyeong",
@@ -1489,7 +1563,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.51,
+        "y": 0.37,
+        "order": 4,
+        "province": "관동·관북 철령",
+        "subtitle": "이항복 시조 4등불 추리 · 도력 본격 개안"
+      }
     },
     {
       "id": "map_hamheung",
@@ -1615,7 +1697,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.56,
+        "y": 0.29,
+        "order": 5,
+        "province": "함경도 함흥·북청",
+        "subtitle": "함흥차사 추리 · 북청 사자놀음 & 불가사리"
+      }
     },
     {
       "id": "map_gapsan",
@@ -1741,7 +1831,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.56,
+        "y": 0.2,
+        "order": 6,
+        "province": "함경도 갑산·삼수",
+        "subtitle": "개마고원 혹한 화로 · 설산 장산범"
+      }
     },
     {
       "id": "map_hyesan",
@@ -1867,7 +1965,15 @@
           ]
         }
       ],
-      "boss_spawn": null
+      "boss_spawn": null,
+      "world_map": {
+        "show": true,
+        "x": 0.62,
+        "y": 0.14,
+        "order": 7,
+        "province": "압록강 혜산진",
+        "subtitle": "압록강 봉화대 3연속 점화 & 두억시니"
+      }
     }
   ]
 }

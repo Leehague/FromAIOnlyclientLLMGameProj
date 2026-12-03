@@ -73,7 +73,56 @@ Color MapManager::GetMinimapTileColor(int tid) {
     if (tid == 13) return Color{72, 168, 182, 255};                          // healing well
     if (tid == 14) return Color{54, 118, 168, 255};                          // jangseung portal
     if (tid == 15) return Color{198, 42, 38, 255};                           // boss barrier
+    if (tid == 18) return Color{216, 200, 164, 255};                         // Hanyang stone lantern road
+    if (tid == 19) return Color{138, 128, 102, 255};                         // Pocheon stone cairn
+    if (tid == 20) return Color{66, 68, 76, 255};                            // Cheorwon basalt cliff
+    if (tid == 21) return Color{162, 158, 146, 255};                         // Cheollyeong stele & lantern
+    if (tid == 22) return Color{218, 198, 152, 255};                         // Hamheung plaza
+    if (tid == 23) return Color{226, 232, 240, 255};                         // Gapsan snow & brazier
+    if (tid == 24) return Color{178, 112, 62, 255};                          // Hyesan timber beacon
     return Color{178, 184, 144, 255};                                        // sage parchment grass
+}
+
+bool MapManager::BuildTerrainPreviewTexture(const std::string& txtRelPath, Texture2D& outTex, int& outW, int& outH) {
+    outTex = Texture2D{};
+    outW = 0;
+    outH = 0;
+    if (!IsWindowReady()) return false;
+
+    std::string fullPath = GameManager::Get().ResolvePath(txtRelPath);
+    std::ifstream file(fullPath);
+    if (!file.is_open()) return false;
+
+    std::vector<std::vector<int>> grid;
+    std::string line;
+    while (std::getline(file, line)) {
+        size_t first = line.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos || line[first] == '#') continue;
+        std::istringstream iss(line.substr(first));
+        std::vector<int> row;
+        int tileId = 0;
+        while (iss >> tileId) row.push_back(tileId);
+        if (!row.empty()) grid.push_back(std::move(row));
+    }
+    if (grid.empty() || grid[0].empty()) return false;
+
+    int h = static_cast<int>(grid.size());
+    int w = static_cast<int>(grid[0].size());
+    Image img = GenImageColor(w, h, Color{178, 184, 144, 255});
+    for (int ty = 0; ty < h; ++ty) {
+        int rowW = static_cast<int>(grid[ty].size());
+        for (int tx = 0; tx < w && tx < rowW; ++tx) {
+            ImageDrawPixel(&img, tx, ty, GetMinimapTileColor(grid[ty][tx]));
+        }
+    }
+    Texture2D tex = LoadTextureFromImage(img);
+    UnloadImage(img);
+    if (tex.id == 0) return false;
+    SetTextureFilter(tex, TEXTURE_FILTER_POINT);
+    outTex = tex;
+    outW = w;
+    outH = h;
+    return true;
 }
 
 void MapManager::RebuildMinimapTexture() {

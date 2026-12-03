@@ -1333,6 +1333,36 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Guard Vision/Alert Relay, Branching Stealth, Poem Puzzle, Hybrid Escort & RL-Ready Boss BT verified\n";
     }
 
+    // Smoke Test: Korean Peninsula World Map Overlay (all field maps on peninsula + full-field zoom)
+    {
+        if (m_inputManager->GetPrimaryKey(InputAction::WorldMap) != KEY_M) {
+            std::cerr << "[SmokeTest] FAIL: InputAction::WorldMap not bound to KEY_M\n";
+            return 106;
+        }
+        int visibleWorldMaps = 0;
+        for (const auto& mid : m_dataManager->GetMapOrder()) {
+            const MapSpec* ms = m_dataManager->GetMapSpec(mid);
+            if (ms && ms->worldMap.show) ++visibleWorldMaps;
+        }
+        if (visibleWorldMaps < 11) {
+            std::cerr << "[SmokeTest] FAIL: Expected >= 11 overworld maps on Korean Peninsula, got " << visibleWorldMaps << "\n";
+            return 107;
+        }
+        ChangeMap("town", 15, 10, false);
+        m_uiManager->OpenWorldMap(false);
+        RenderFrame(); // Peninsula overview with all field maps overlaid
+        size_t bakedThumbs = m_uiManager->GetCachedWorldMapThumbCount();
+        m_uiManager->OpenWorldMap(true);
+        RenderFrame(); // Full-field terrain zoom mode
+        m_uiManager->CloseWorldMap();
+        if (bakedThumbs < 11) {
+            std::cerr << "[SmokeTest] FAIL: World Map baked terrain thumbnail count too low: " << bakedThumbs << "\n";
+            return 108;
+        }
+        std::cout << "[SmokeTest] Korean Peninsula World Map Overlay verified (" << visibleWorldMaps
+                  << " overworld pins, " << bakedThumbs << " baked field terrain previews)\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

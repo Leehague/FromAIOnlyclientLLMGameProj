@@ -3,6 +3,7 @@
 #include "core/IManager.h"
 #include "core/Types.h"
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 struct ToastMessage {
@@ -20,12 +21,17 @@ public:
     bool Init() override;
     void Update(float dt) override;
     void Render() override;
-    void Shutdown() override { CloseAllPanels(); m_toasts.clear(); }
+    void Shutdown() override;
 
     void InteractWithNpc(const NpcSpec& npc);
     void CloseAllPanels();
     bool IsBlockingGameplayInput() const;
     void PushToast(const std::string& text, Color color = GOLD, float duration = 2.5f);
+
+    void OpenWorldMap(bool fullFieldMode = false);
+    void CloseWorldMap();
+    bool IsWorldMapOpen() const { return m_worldMapOpen; }
+    size_t GetCachedWorldMapThumbCount() const { return m_worldMapThumbs.size(); }
 
     const std::string& GetLobbyPlayerName() const { return m_lobbyPlayerName; }
     bool IsNameInputFocused() const { return m_nameInputFocused; }
@@ -40,7 +46,7 @@ private:
     void RenderHUD() const;
     void RenderBossBar() const;
     void RenderQuestTracker() const;
-    void RenderMinimap() const;
+    void RenderMinimap();
     void RenderActionBar();
     void RenderToasts() const;
 
@@ -51,8 +57,13 @@ private:
     void RenderQuestLogPanel();
     void RenderSkillPanel();
     void RenderStatsPanel();
+    void RenderWorldMapPanel();
     void RenderSettingsPanel();
     void RenderExitDialog();
+
+    void EnsureWorldMapThumbnails();
+    void UnloadWorldMapThumbnails();
+    std::string ResolveOverworldMapId(const std::string& mapId) const;
     void RenderGameOverOverlay() const;
     void RenderVictoryOverlay() const;
 
@@ -74,8 +85,21 @@ private:
     bool m_questLogOpen = false;
     bool m_skillBookOpen = false;
     bool m_statsOpen = false;
+    bool m_worldMapOpen = false;
     bool m_settingsOpen = false;
     bool m_exitDialogOpen = false;
+
+    struct WorldMapThumb {
+        Texture2D tex{};
+        int width = 0;
+        int height = 0;
+        bool valid = false;
+    };
+    std::unordered_map<std::string, WorldMapThumb> m_worldMapThumbs;
+    bool m_worldMapThumbsLoaded = false;
+    std::string m_selectedWorldMapId;
+    bool m_worldMapFullFieldMode = false;
+    bool m_worldMapShowTerrainPins = true;
 
     int m_selectedSkillSlot = 0;
     int m_skillFilterTab = 0; // 0=All (2-col Martial|Dosul), 1=Martial, 2=Dosul, 3=Passive
