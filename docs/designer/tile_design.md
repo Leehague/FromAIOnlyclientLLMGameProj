@@ -62,3 +62,28 @@
 4. **`data/maps/lava_crypt.txt` — 화귀 용암동굴 (`24 × 18`)**:
    - 외곽 `09`(산성 돌벽), 중앙 `11`(용암 해자)와 나무 다리(`05`) 2개.
    - 화귀·불도깨비·방망이 도깨비 배치, 서쪽 `(1, 8~9)` 태백 산길 복귀 포탈(`14`).
+
+## 4. 대형 맵 오브젝트 / 프롭 기획 목록 (props 701~799)
+`32×32` 타일맵으로 표현하기 어려운 비정방형 대형 지형물·퍼즐 기믹·상징 프롭은 `data/maps.json`의 `interactables[]`(`MapInteractableSpec`) + **`props` 아트 카테고리(`701~799`, `assets/props/`)**로 분리 관리한다.
+- **Y-Sorting 원근**: 발밑 기준(`pivot_y_ratio: 0.84~0.86`)으로 플레이어·NPC·몬스터와 함께 깊이 정렬한다.
+- **밑둥 충돌 분리**: `collision_radius`로 밑둥만 막아 대형 오브젝트 윗부분 뒤로 자연스럽게 지나갈 수 있다.
+- **상태 전환**: 퍼즐/점화 기믹은 평상시(`art_id`)와 활성화/점화 상태(`lit_art_id`) 한 쌍으로 요구사항을 관리한다.
+
+| Art ID | REQ ID | 지역 (`map_id`) | 대상 오브젝트 (`id` / `kind`) | 규격 (`WxH`) | 상태 / 설명 |
+| :---: | :---: | :--- | :--- | :---: | :--- |
+| `701` | `REQ-035` | ① 한양 (`map_hanyang`) | `hanyang_letter_clue` (`clue`) | `64×80` | 고서점 앞 청동 화로 & 붉은 인장 서찰 단서 |
+| `702` | `REQ-036` | ① 한양 (`map_hanyang`) | `hanyang_east_gate` (`stealth_goal`) | `96×96` | 흥인지문 야간 샛길 석조 아치 돌문·초롱 |
+| `703` | `REQ-037` | ② 포천 (`map_pocheon`) | `pocheon_cairn_1~3` · `pocheon_prop_cairn` (`puzzle_node`/`prop`) | `64×80` | 축석령 이끼 낀 서낭 돌탑 (평상시 `art_id` & 장식 프롭) |
+| `704` | `REQ-038` | ② 포천 (`map_pocheon`) | `pocheon_cairn_1~3` (`puzzle_node`) | `64×80` | 축석령 돌탑 — 노란 부적·도깨비불 점화 (`lit_art_id`) |
+| `705` | `REQ-039` | ③ 철원 (`map_cheorwon`) | `cheorwon_kkeokji_clue` (`clue`) | `80×64` | 고석정 현무암 임꺽정 꺽지 문양 바위 표식 |
+| `706` | `REQ-040` | ③ 철원 (`map_cheorwon`) | `cheorwon_escort_start` (`escort_start`) | `80×64` | 김화 보부상 짐수레 & 붉은 행상 깃발 |
+| `707` | `REQ-041` | ③ 철원 (`map_cheorwon`) | `cheorwon_escort_goal` (`escort_goal`) | `64×80` | 한탄강 고석정 나루터 계류 말뚝·한지 초롱 |
+| `708` | `REQ-042` | ④ 철령 (`map_cheollyeong`) | `cheollyeong_lantern_1~4` (`puzzle_node`) | `64×88` | 이항복 시조 시비 & 팔괘 석등 (소등 `art_id`) |
+| `709` | `REQ-043` | ④ 철령 (`map_cheollyeong`) | `cheollyeong_lantern_1~4` (`puzzle_node`) | `64×88` | 이항복 시조 시비 & 팔괘 석등 (금빛 점화 `lit_art_id`) |
+| `710` | `REQ-044` | ⑤ 함흥 (`map_hamheung`) | `hamheung_drum_1~3` (`puzzle_node`) | `64×80` | 북청 사자놀음 오방색 벽사 큰북 (평상시 `art_id`) |
+| `711` | `REQ-045` | ⑤ 함흥 (`map_hamheung`) | `hamheung_drum_1~3` (`puzzle_node`) | `64×80` | 북청 벽사 큰북 — 공명 파동 활성 (`lit_art_id`) |
+| `712` | `REQ-046` | ⑥ 갑산 (`map_gapsan`) | `gapsan_brazier_1~3` (`puzzle_node`) | `64×72` | 삼수갑산 눈 쌓인 설원 무쇠 화로 (소등 `art_id`) |
+| `713` | `REQ-047` | ⑥ 갑산 (`map_gapsan`) | `gapsan_brazier_1~3` (`puzzle_node`) | `64×72` | 삼수갑산 설원 장작불 활활 점화 화로 (`lit_art_id`) |
+| `714` | `REQ-048` | ⑦ 혜산진 (`map_hyesan`) | `hyesan_beacon_1~3` (`puzzle_node`) | `64×96` | 압록강 국경 석조 봉화대 (소등 `art_id`) |
+| `715` | `REQ-049` | ⑦ 혜산진 (`map_hyesan`) | `hyesan_beacon_1~3` (`puzzle_node`) | `64×96` | 압록강 국경 석조 봉화대 — 붉은 불기둥·연기 (`lit_art_id`) |
+| `716` | `REQ-050` | ⑧ 운흥촌 (`town`) | `town_prop_jangseung` (`prop`) | `64×96` | 장백산 운흥촌 어귀 천하대장군 나무 장승 |
