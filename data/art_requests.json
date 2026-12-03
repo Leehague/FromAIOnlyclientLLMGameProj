@@ -232,13 +232,13 @@
       "category": "monsters",
       "size": "320x80",
       "suggested_art_id": 210,
-      "target_path": "assets/monsters/asset_210.png",
+      "target_path": "assets/monsters/hanyang_guard.png",
       "prompt": "조선 병조 일반 포졸 (남색 철릭, 흑색 전립, 붉은 전대, 환도 착용), 80x80 4프레임 HD-2D 픽셀아트 (Art ID 210)",
       "notes": "hanyang_guard 전용 (포두 대장과 별도 분리)",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 210,
       "created_at": "2026-12-02 21:58:49",
-      "updated_at": "2026-12-02 22:21:13"
+      "updated_at": "2026-12-03 11:55:54"
     },
     {
       "request_id": "REQ-018",
@@ -277,10 +277,10 @@
       "target_path": "assets/monsters/hanyang_podu_captain.png",
       "prompt": "조선 포두 대장 강철수 (진홍 구군복, 황금 징박힌 두정갑, 공작깃·상모 장식 전립, 대형 환도, 위압적 체격), 80x80 4프레임 HD-2D 픽셀아트 (Art ID 211)",
       "notes": "hanyang_podu_captain 전용 (포졸과 별도 분리)",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 211,
       "created_at": "2026-12-02 22:21:13",
-      "updated_at": "2026-12-02 22:21:13"
+      "updated_at": "2026-12-03 11:55:54"
     },
     {
       "request_id": "REQ-021",
@@ -291,10 +291,10 @@
       "target_path": "assets/npcs/npc_hanyang_scholar.png",
       "prompt": "조선 고서점 묵객 노인, 백발 상투, 옅은 회색 도포, 오른손에 붉은 인장이 찍힌 두루마리 서찰과 붓, 80x80 4프레임 HD-2D 탑뷰 픽셀아트 (Art ID 409)",
       "notes": "npc_hanyang_scholar 전용 지역 핵심 NPC",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 409,
       "created_at": "2026-12-02 22:21:14",
-      "updated_at": "2026-12-02 22:21:14"
+      "updated_at": "2026-12-03 11:55:55"
     },
     {
       "request_id": "REQ-022",
@@ -305,10 +305,10 @@
       "target_path": "assets/npcs/npc_hanyang_official.png",
       "prompt": "조선 젊은 무관 윤서진, 단정한 청록빛 관복 철릭과 각대, 허리 환도, 갓/관모 착용, 신뢰감 있는 자세, 80x80 4프레임 HD-2D 탑뷰 픽셀아트 (Art ID 410)",
       "notes": "npc_hanyang_official 전용 지역 핵심 NPC",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 410,
       "created_at": "2026-12-02 22:21:14",
-      "updated_at": "2026-12-02 22:21:14"
+      "updated_at": "2026-12-03 11:55:55"
     },
     {
       "request_id": "REQ-023",
@@ -319,10 +319,10 @@
       "target_path": "assets/npcs/npc_pocheon_monk.png",
       "prompt": "조선 도봉산 기인 노승, 해진 회색 장삼과 붉은 가사, 대나무 주장자 지팡이, 신비로운 은빛 눈썹과 염주, 80x80 4프레임 HD-2D 탑뷰 픽셀아트 (Art ID 411)",
       "notes": "npc_pocheon_monk 전용 지역 핵심 NPC",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 411,
       "created_at": "2026-12-02 22:21:14",
-      "updated_at": "2026-12-02 22:21:14"
+      "updated_at": "2026-12-03 11:55:55"
     },
     {
       "request_id": "REQ-024",
@@ -333,10 +333,10 @@
       "target_path": "assets/npcs/npc_pocheon_woodcutter.png",
       "prompt": "조선 산골 나무꾼 돌쇠, 베옷 저고리와 바지, 등짐 지게에 장작과 도끼, 짚신과 패랭이 모자, 80x80 4프레임 HD-2D 탑뷰 픽셀아트 (Art ID 412)",
       "notes": "npc_pocheon_woodcutter 전용 지역 핵심 NPC",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 412,
       "created_at": "2026-12-02 22:21:15",
-      "updated_at": "2026-12-02 22:21:15"
+      "updated_at": "2026-12-03 11:55:56"
     },
     {
       "request_id": "REQ-025",
@@ -347,10 +347,10 @@
       "target_path": "assets/npcs/npc_cheorwon_merchant.png",
       "prompt": "조선 보부상 단주, 패랭이 모자에 목화솜 장식, 짙은 감색 두루마기, 화려한 보따리 괴나리봇짐과 물미장 지팡이, 80x80 4프레임 HD-2D 탑뷰 픽셀아트 (Art ID 413)",
       "notes": "npc_cheorwon_merchant 전용 지역 핵심 NPC",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 413,
       "created_at": "2026-12-02 22:21:15",
-      "updated_at": "2026-12-02 22:21:15"
+      "updated_at": "2026-12-03 11:55:56"
     },
     {
       "request_id": "REQ-026",

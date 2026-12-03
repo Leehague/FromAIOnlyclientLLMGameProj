@@ -146,7 +146,7 @@
         5,
         10
       ],
-      "art_id": 401,
+      "art_id": 409,
       "frame_size": 80,
       "render_size": 40,
       "frames": 4,
@@ -161,7 +161,7 @@
         6,
         10
       ],
-      "art_id": 407,
+      "art_id": 411,
       "frame_size": 80,
       "render_size": 40,
       "frames": 4,
@@ -176,7 +176,7 @@
         6,
         10
       ],
-      "art_id": 402,
+      "art_id": 413,
       "frame_size": 80,
       "render_size": 40,
       "frames": 4,
@@ -251,7 +251,7 @@
         7,
         13
       ],
-      "art_id": 404,
+      "art_id": 410,
       "frame_size": 80,
       "render_size": 40,
       "frames": 4,
@@ -281,7 +281,7 @@
         8,
         13
       ],
-      "art_id": 404,
+      "art_id": 412,
       "frame_size": 80,
       "render_size": 40,
       "frames": 4,

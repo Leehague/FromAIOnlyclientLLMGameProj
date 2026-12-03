@@ -48,6 +48,10 @@
 207 assets/monsters/mountain_tiger.png
 208 assets/monsters/club_dokkaebi.png
 209 assets/monsters/fallen_ember_wraith.png
+210 assets/monsters/hanyang_guard.png
+211 assets/monsters/hanyang_podu_captain.png
+212 assets/monsters/hanyang_guard_lantern.png
+213 assets/monsters/hanyang_guard_spear.png
 
 # --- Boss Monster (301..399) ---
 301 assets/boss/ashen_lord.png
@@ -61,6 +65,11 @@
 406 assets/npcs/npc_blacksmith.png
 407 assets/npcs/npc_monk.png
 408 assets/npcs/npc_innkeeper.png
+409 assets/npcs/npc_hanyang_scholar.png
+410 assets/npcs/npc_hanyang_official.png
+411 assets/npcs/npc_pocheon_monk.png
+412 assets/npcs/npc_pocheon_woodcutter.png
+413 assets/npcs/npc_cheorwon_merchant.png
 
 # --- Item Icons (501..599) ---
 501 assets/items/item_potion_hp.png

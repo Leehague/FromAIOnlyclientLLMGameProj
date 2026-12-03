@@ -164,3 +164,12 @@
 | `23` | `assets/tiles/tile_22_hamheung_plaza.png` | 32x32 | 함흥 감영 돌마당과 오방 깃발 (v1_A 확정) |
 | `24` | `assets/tiles/tile_23_gapsan_snow_brazier.png` | 32x32 | 갑산 설원 바위와 혹한 화로 (v1_A 확정) |
 | `25` | `assets/tiles/tile_24_hyesan_beacon.png` | 32x32 | 혜산진 국경 목책과 봉화대 (v1_A 확정) |
+| `210` | `assets/monsters/hanyang_guard.png` | 320x80 | 한양 병조 포졸 단독 스프라이트 (80x80 4프레임 HD-2D) |
+| `211` | `assets/monsters/hanyang_podu_captain.png` | 320x80 | 한양 포두 대장 강철수 단독 (80x80 4프레임 HD-2D) |
+| `409` | `assets/npcs/npc_hanyang_scholar.png` | 320x80 | 한양 고서점 묵객 노인 (80x80 4프레임 HD-2D) |
+| `410` | `assets/npcs/npc_hanyang_official.png` | 320x80 | 한양 병조 동료 무관 윤서진 (80x80 4프레임 HD-2D) |
+| `411` | `assets/npcs/npc_pocheon_monk.png` | 320x80 | 포천 도봉산 기인 노승 (80x80 4프레임 HD-2D) |
+| `412` | `assets/npcs/npc_pocheon_woodcutter.png` | 320x80 | 포천 누원점 나무꾼 돌쇠 (80x80 4프레임 HD-2D) |
+| `413` | `assets/npcs/npc_cheorwon_merchant.png` | 320x80 | 철원 김화 보부상 단주 (80x80 4프레임 HD-2D) |
+| `212` | `assets/monsters/hanyang_guard_lantern.png` | 320x80 | 한양 병조 야간 순찰 초롱 포졸 (v1_B 확정, 80x80 4프레임 HD-2D) |
+| `213` | `assets/monsters/hanyang_guard_spear.png` | 320x80 | 한양 병조 누비 군복 단창 포졸 (v1_C 확정, 80x80 4프레임 HD-2D) |
