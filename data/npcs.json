@@ -143,8 +143,8 @@
       "role": "quest",
       "map_id": "map_hanyang",
       "tile": [
-        5,
-        10
+        10,
+        18
       ],
       "art_id": 409,
       "frame_size": 80,
@@ -248,8 +248,8 @@
       "role": "quest",
       "map_id": "map_hanyang",
       "tile": [
-        7,
-        13
+        19,
+        27
       ],
       "art_id": 410,
       "frame_size": 80,
@@ -263,8 +263,8 @@
       "role": "innkeeper",
       "map_id": "map_hanyang",
       "tile": [
-        4,
-        13
+        9,
+        29
       ],
       "art_id": 408,
       "frame_size": 80,

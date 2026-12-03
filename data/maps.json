@@ -993,15 +993,15 @@
       "warps": [
         {
           "tile": [
-            30,
-            11
+            77,
+            25
           ],
           "target_map": "map_pocheon",
           "target_tile": [
             2,
             11
           ],
-          "label": "누원·포천 길 (동쪽)",
+          "label": "누원·포천 길 (동쪽 경흥대로)",
           "interact_only": false
         }
       ],
@@ -1009,8 +1009,8 @@
         {
           "monster_id": "hanyang_guard",
           "tile": [
-            12,
-            10
+            26,
+            25
           ],
           "facing": [
             -1,
@@ -1018,20 +1018,20 @@
           ],
           "patrol_tiles": [
             [
-              12,
-              10
+              23,
+              25
             ],
             [
-              12,
-              15
+              34,
+              25
             ]
           ]
         },
         {
           "monster_id": "hanyang_guard_lantern",
           "tile": [
-            17,
-            10
+            34,
+            20
           ],
           "facing": [
             0,
@@ -1039,20 +1039,20 @@
           ],
           "patrol_tiles": [
             [
-              17,
-              10
+              34,
+              19
             ],
             [
-              17,
-              7
+              34,
+              30
             ]
           ]
         },
         {
           "monster_id": "hanyang_guard_spear",
           "tile": [
-            22,
-            10
+            44,
+            21
           ],
           "facing": [
             -1,
@@ -1060,41 +1060,62 @@
           ],
           "patrol_tiles": [
             [
-              22,
-              10
+              44,
+              19
             ],
             [
-              22,
-              14
+              44,
+              30
             ]
           ]
         },
         {
           "monster_id": "hanyang_guard_lantern",
           "tile": [
-            20,
-            15
+            33,
+            9
           ],
           "facing": [
-            1,
+            -1,
             0
           ],
           "patrol_tiles": [
             [
-              20,
-              15
+              24,
+              9
             ],
             [
-              24,
-              15
+              43,
+              9
+            ]
+          ]
+        },
+        {
+          "monster_id": "hanyang_guard_spear",
+          "tile": [
+            53,
+            25
+          ],
+          "facing": [
+            -1,
+            0
+          ],
+          "patrol_tiles": [
+            [
+              53,
+              21
+            ],
+            [
+              53,
+              29
             ]
           ]
         },
         {
           "monster_id": "hanyang_podu_captain",
           "tile": [
-            26,
-            11
+            46,
+            25
           ],
           "facing": [
             -1,
@@ -1104,8 +1125,15 @@
         {
           "monster_id": "eoduksini",
           "tile": [
-            14,
-            17
+            28,
+            37
+          ]
+        },
+        {
+          "monster_id": "eoduksini",
+          "tile": [
+            44,
+            37
           ]
         }
       ],
@@ -1115,10 +1143,10 @@
           "kind": "clue",
           "group_id": "hanyang_clue",
           "label": "옛 서찰 화로",
-          "inspect_text": "촛불에 비춘 청운도사의 서찰에서 붉은 '火' 부적 획이 희미하게 떠올랐다 사라졌다!",
+          "inspect_text": "촛불에 비춘 청운도사의 서찰에서 붉은 火 부적 획이 희미하게 떠올랐다 사라졌다!",
           "tile": [
-            6,
-            9
+            12,
+            18
           ],
           "quest_target_id": "hanyang_letter_clue",
           "accent_color": [
@@ -1132,11 +1160,11 @@
           "id": "hanyang_east_gate",
           "kind": "stealth_goal",
           "group_id": "hanyang_gate",
-          "label": "흥인지문 은밀 탈출구",
-          "inspect_text": "파루 직전 흥인지문 샛길로 빠져나갈 수 있다.",
+          "label": "흥인지문 성밖 탈출 지점",
+          "inspect_text": "흥인지문과 반원형 옹성을 무사히 빠져나와 동대문 밖 경흥대로에 발을 디뎠다!",
           "tile": [
-            29,
-            10
+            60,
+            25
           ],
           "quest_target_id": "hanyang_east_gate",
           "accent_color": [
@@ -1155,7 +1183,77 @@
         "order": 1,
         "province": "한성부 (도성)",
         "subtitle": "흥인지문 야간 잠입 · 병조 순찰 & 붉은 묵적"
-      }
+      },
+      "regions": [
+        {
+          "id": "hanyang_jongno",
+          "name": "종로 고서점·시전 거리",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [
+            236,
+            226,
+            212
+          ],
+          "bounds": [
+            0,
+            0,
+            22,
+            36
+          ]
+        },
+        {
+          "id": "hanyang_patrol_street",
+          "name": "흥인지문 성내 순찰로",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            198,
+            208,
+            236
+          ],
+          "bounds": [
+            22,
+            0,
+            29,
+            36
+          ]
+        },
+        {
+          "id": "hanyang_cheonggye_alley",
+          "name": "청계천 오간수문 어둠골목",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            182,
+            190,
+            226
+          ],
+          "bounds": [
+            0,
+            36,
+            51,
+            16
+          ]
+        },
+        {
+          "id": "hanyang_outside_gate",
+          "name": "흥인지문 밖 경흥대로 어귀",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            220,
+            228,
+            240
+          ],
+          "bounds": [
+            51,
+            0,
+            29,
+            52
+          ]
+        }
+      ]
     },
     {
       "id": "map_pocheon",
@@ -1176,8 +1274,8 @@
           ],
           "target_map": "map_hanyang",
           "target_tile": [
-            28,
-            11
+            75,
+            25
           ],
           "label": "한양 흥인지문 (서쪽)",
           "interact_only": false
