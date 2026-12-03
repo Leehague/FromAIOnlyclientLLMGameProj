@@ -500,16 +500,33 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", dest="as_json")
 
     p = stg_sub.add_parser("list", help="List art staging review sessions")
-    p.add_argument("--status", default="all", choices=["all", "review", "approved", "discarded"])
+    p.add_argument("--status", default="all", choices=["all", "active", "review", "hold", "approved", "discarded"])
     p.add_argument("--json", action="store_true", dest="as_json")
 
     p = stg_sub.add_parser("show", help="Show full manifest and candidate paths for a staging session")
     p.add_argument("--session", required=True, dest="session_id")
     p.add_argument("--json", action="store_true", dest="as_json")
 
-    p = stg_sub.add_parser("approve", help="Promote a selected candidate into assets/ via art upload (keeps session folder by default)")
+    p = stg_sub.add_parser("decide", help="Save review decision: select 1 or multiple candidates, hold (defer all), or reset")
     p.add_argument("--session", required=True, dest="session_id")
-    p.add_argument("--candidate", required=True, help="Candidate label to promote, e.g. v1_B")
+    p.add_argument("--select", default=None, help="Comma-separated candidate labels to adopt (e.g. v1_A or v1_A,v1_B,v1_C)")
+    p.add_argument("--hold", action="store_true", help="Defer/hold all candidates for later revision")
+    p.add_argument("--reset", action="store_true", help="Reset decision back to undecided (review)")
+    p.add_argument("--note", default="", help="Optional review/revision note")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("decisions", help="Summarize saved review decisions across staging sessions")
+    p.add_argument("--status", default="active", choices=["all", "active", "review", "hold", "approved"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("apply-decisions", help="Batch-promote all sessions marked with selected candidate(s) (skips hold/undecided)")
+    p.add_argument("--sessions", default=None, help="Optional comma-separated session IDs to apply")
+    p.add_argument("--overwrite", action="store_true", default=True, help="Allow replacing existing Art ID on primary candidate")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = stg_sub.add_parser("approve", help="Promote 1 or comma-separated multiple candidates into assets/ via art upload")
+    p.add_argument("--session", required=True, dest="session_id")
+    p.add_argument("--candidate", required=True, help="Candidate label(s) to promote, e.g. v1_B or v1_A,v1_B,v1_C")
     p.add_argument("--overwrite", action="store_true", help="Allow replacing an existing Art ID")
     p.add_argument("--art-id", type=int, default=None, dest="art_id", help="Optional Art ID override")
     p.add_argument("--name", default=None, dest="target_name", help="Optional target filename stem override")
@@ -1102,18 +1119,45 @@ def main(argv=None) -> int:
                         for fb in d["feedback_log"]:
                             print(f"    [{fb['timestamp']}] {fb['text']}")
                 _emit(data, as_json, _show_stage)
+            elif sc == "decide":
+                if args.hold:
+                    res = core.set_art_stage_decision(args.session_id, "hold", [], note=args.note)
+                elif args.reset:
+                    res = core.set_art_stage_decision(args.session_id, "pending", [], note=args.note)
+                elif args.select:
+                    labels = [x.strip() for x in args.select.split(",") if x.strip()]
+                    res = core.set_art_stage_decision(args.session_id, "select", labels, note=args.note)
+                else:
+                    raise ValueError("Specify one of --select <labels>, --hold, or --reset")
+                _emit(res, as_json)
+            elif sc == "decisions":
+                data = core.get_art_stage_decisions(args.status)
+                _emit(data, as_json, lambda d: print(d["summary_text"]))
+            elif sc == "apply-decisions":
+                sids = [x.strip() for x in args.sessions.split(",") if x.strip()] if args.sessions else None
+                res = core.apply_art_stage_decisions(session_ids=sids, overwrite=args.overwrite)
+                _emit(res, as_json)
             elif sc == "approve":
-                res = core.approve_art_stage_candidate(
-                    args.session_id,
-                    args.candidate,
-                    overwrite=args.overwrite,
-                    art_id=args.art_id,
-                    target_name=args.target_name,
-                    concept=args.concept,
-                    fulfill_request_id=args.fulfill_request,
-                    resize=args.resize,
-                    cleanup=args.cleanup,
-                )
+                labels = [x.strip() for x in args.candidate.split(",") if x.strip()]
+                if len(labels) > 1:
+                    res = core.approve_art_stage_multi(
+                        args.session_id,
+                        labels,
+                        overwrite=args.overwrite,
+                        cleanup=args.cleanup,
+                    )
+                else:
+                    res = core.approve_art_stage_candidate(
+                        args.session_id,
+                        labels[0],
+                        overwrite=args.overwrite,
+                        art_id=args.art_id,
+                        target_name=args.target_name,
+                        concept=args.concept,
+                        fulfill_request_id=args.fulfill_request,
+                        resize=args.resize,
+                        cleanup=args.cleanup,
+                    )
                 _emit(res, as_json)
             elif sc == "discard":
                 res = core.discard_art_stage_session(args.session_id, delete_files=not args.keep_files)

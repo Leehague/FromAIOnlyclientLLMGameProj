@@ -255,18 +255,21 @@ python tools/designer_tool.py docs write --role art --file art_resources.md --co
 저장 디렉토리: `art_staging/<session_id>/` (로컬 전용, `.gitignore`에 의해 `art_staging/README.md`만 Git 추적)  
 `CMakeLists.txt`의 `SyncRuntimeAssets` 미러링 대상(`assets/`)과 완전히 분리되어 미확정 시안이 빌드에 섞이지 않으며, 후보 등록 시마다 **체커보드 배경 + 라벨 + 1x/2x 확대가 합성된 `preview_sheet.png`**를 자동 생성합니다.
 
-### 구현된 기능 목록 (CLI)
-| 기능 | CLI 명령어 |
-| :--- | :--- |
-| 검토 세션 생성 | `art-stage create --id <session_id> --category <카테고리> [--art-id N] [--name <파일명>] [--size WxH] [--concept <설명>] [--fulfill-request REQ-XXX] [--prompt <프롬프트>] [--notes <메모>] [--json]` |
-| 시안 후보 추가 & `preview_sheet.png` 자동 갱신 | `art-stage add --session <session_id> --file <PNG경로> [--label v1_A] [--prompt <변주설명>] [--notes <메모>] [--resize WxH] [--json]` |
-| 사용자 피드백 기록 | `art-stage feedback --session <session_id> --text "<피드백>" [--json]` |
-| 비교 시트(`preview_sheet.png`) 수동 재생성 | `art-stage preview --session <session_id> [--json]` |
-| 검토 세션 목록 조회 | `art-stage list [--status all\|review\|approved\|discarded] [--json]` |
-| 단일 세션 상세·후보·피드백 조회 | `art-stage show --session <session_id> [--json]` |
-| 선택 후보 정식 승격 (`art upload` 실행 + 세션 폴더 유지) | `art-stage approve --session <session_id> --candidate <라벨> [--overwrite] [--art-id N] [--name <파일명>] [--concept <설명>] [--fulfill-request REQ-XXX] [--resize WxH] [--cleanup] [--json]` |
-| 세션 폐기 / 삭제 | `art-stage discard --session <session_id> [--keep-files] [--json]` |
-| 완료·폐기 세션 일괄 정리 | `art-stage clean [--status approved\|discarded\|all] [--json]` |
+### 구현된 기능 목록 (UI 탭 9 `아트 시안 검토` + CLI)
+| 기능 | UI 동작 (탭 9 `아트 시안 검토`) | CLI 명령어 |
+| :--- | :--- | :--- |
+| 검토 세션 생성 | — | `art-stage create --id <session_id> --category <카테고리> [--art-id N] [--name <파일명>] [--size WxH] [--concept <설명>] [--fulfill-request REQ-XXX] [--prompt <프롬프트>] [--notes <메모>] [--json]` |
+| 시안 후보 추가 & `preview_sheet.png` 자동 갱신 | — | `art-stage add --session <session_id> --file <PNG경로> [--label v1_A] [--prompt <변주설명>] [--notes <메모>] [--resize WxH] [--json]` |
+| 사용자 피드백 기록 | 하단 `메모 / 수정 피드백` 입력란 | `art-stage feedback --session <session_id> --text "<피드백>" [--json]` |
+| 비교 시트(`preview_sheet.png`) 수동 재생성 | 상단 `프리뷰 재생성` 버튼 + 확대(`맞춤/100%/150%/200%`) | `art-stage preview --session <session_id> [--json]` |
+| 검토 세션 목록 조회 | 좌측 상태(`검토+보류`/`검토중`/`보류`/`승인됨`/`전체`)·분류·검색 필터 | `art-stage list [--status all\|active\|review\|hold\|approved\|discarded] [--json]` |
+| 단일 세션 상세·후보·피드백 조회 | 좌측 세션 클릭 시 `preview_sheet.png` & 후보 체크박스 로드 | `art-stage show --session <session_id> [--json]` |
+| **후보 단일·복수 채택 / 전부 보류 결정 저장** | 후보 체크박스(1개·복수·`전부 선택`) + `선택안 저장 & 다음 ▶` / `전부 보류 (Hold) & 다음 ▶` / `결정 초기화` | `art-stage decide --session <session_id> (--select v1_A[,v1_B,...] \| --hold \| --reset) [--note "<피드백>"] [--json]` |
+| **전체 검토 결정 요약 조회** | 상단 `검토 결과 복사 (채팅용)` 버튼 | `art-stage decisions [--status active\|all\|review\|hold\|approved] [--json]` |
+| **채택 완료 세션 일괄 승격** | 상단 `선택 완료 전체 일괄 승격` 버튼 (보류/미정 자동 유지) | `art-stage apply-decisions [--sessions s1,s2] [--overwrite] [--json]` |
+| 선택 후보 정식 승격 (단일 또는 콤마 구분 복수 승격) | 하단 `현재 세션 즉시 승격` 버튼 (복수 선택 시 추가 후보는 자동 ID 배정) | `art-stage approve --session <session_id> --candidate <라벨[,라벨2,...]> [--overwrite] [--art-id N] [--name <파일명>] [--concept <설명>] [--fulfill-request REQ-XXX] [--resize WxH] [--cleanup] [--json]` |
+| 세션 폐기 / 삭제 | — | `art-stage discard --session <session_id> [--keep-files] [--json]` |
+| 완료·폐기 세션 일괄 정리 | — | `art-stage clean [--status approved\|discarded\|all] [--json]` |
 
 ### CLI 예시 (`[아트 모드]` 3안 비교 → 피드백 → 확정 승격)
 ```powershell

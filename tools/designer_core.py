@@ -2523,9 +2523,24 @@ class DesignerCore:
             except Exception:
                 continue
             st = m.get("status", "review")
-            if status != "all" and st != status:
+            if status == "active":
+                if st not in ("review", "hold"):
+                    continue
+            elif status != "all" and st != status:
                 continue
             preview = entry / "preview_sheet.png"
+            sel_cands = list(m.get("selected_candidates", []))
+            app_cands = list(m.get("approved_candidates", []))
+            if not app_cands and m.get("approved_candidate"):
+                app_cands = [x.strip() for x in str(m["approved_candidate"]).split(",") if x.strip()]
+            decision = m.get("review_decision")
+            if not decision:
+                if st == "hold":
+                    decision = "hold"
+                elif sel_cands:
+                    decision = "select"
+                else:
+                    decision = "pending"
             rows.append({
                 "session_id": m.get("session_id", entry.name),
                 "status": st,
@@ -2533,8 +2548,14 @@ class DesignerCore:
                 "art_id": m.get("art_id"),
                 "target_name": m.get("target_name", ""),
                 "target_size": m.get("target_size", ""),
+                "concept": m.get("concept", ""),
+                "fulfill_request_id": m.get("fulfill_request_id"),
                 "candidate_count": len(m.get("candidates", [])),
                 "approved_candidate": m.get("approved_candidate"),
+                "approved_candidates": app_cands,
+                "review_decision": decision,
+                "selected_candidates": sel_cands,
+                "review_note": m.get("review_note", ""),
                 "preview_path": preview.relative_to(self.root).as_posix() if preview.exists() else None,
                 "updated_at": m.get("updated_at", ""),
             })
@@ -2546,7 +2567,238 @@ class DesignerCore:
         out = dict(manifest)
         out["session_dir"] = sdir.relative_to(self.root).as_posix()
         out["preview_path"] = preview.relative_to(self.root).as_posix() if preview.exists() else None
+        out.setdefault("selected_candidates", [])
+        out.setdefault("review_decision", "hold" if out.get("status") == "hold" else ("select" if out["selected_candidates"] else "pending"))
+        out.setdefault("review_note", "")
         return out
+
+    def set_art_stage_decision(
+        self,
+        session_id: str,
+        decision: str,
+        selected_candidates: Optional[List[str]] = None,
+        note: str = "",
+    ) -> Dict[str, Any]:
+        if decision not in ("select", "hold", "pending"):
+            raise ValueError("decision must be 'select', 'hold', or 'pending'")
+        sdir, manifest = self._load_stage_manifest(session_id)
+        avail = [c["label"] for c in manifest.get("candidates", [])]
+
+        chosen: List[str] = []
+        if decision == "select":
+            raw = [str(x).strip() for x in (selected_candidates or []) if str(x).strip()]
+            # Preserve candidate order & deduplicate
+            seen = set()
+            for lbl in raw:
+                if lbl not in avail:
+                    raise ValueError(f"Candidate '{lbl}' not found in '{session_id}'. Available: {avail}")
+                if lbl not in seen:
+                    chosen.append(lbl)
+                    seen.add(lbl)
+            if not chosen:
+                raise ValueError("At least one candidate must be selected when decision='select' (use decision='hold' to defer all).")
+            if manifest.get("status") in ("hold", "discarded"):
+                manifest["status"] = "review"
+        elif decision == "hold":
+            chosen = []
+            if manifest.get("status") != "approved":
+                manifest["status"] = "hold"
+        else:  # pending (reset)
+            chosen = []
+            if manifest.get("status") != "approved":
+                manifest["status"] = "review"
+
+        manifest["review_decision"] = decision
+        manifest["selected_candidates"] = chosen
+        note_clean = (note or "").strip()
+        manifest["review_note"] = note_clean
+        if note_clean:
+            manifest.setdefault("feedback_log", []).append({
+                "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "text": f"[{decision.upper()}{(':' + ','.join(chosen)) if chosen else ''}] {note_clean}",
+            })
+        self._save_stage_manifest(sdir, manifest)
+        return {
+            "session_id": manifest["session_id"],
+            "status": manifest["status"],
+            "review_decision": decision,
+            "selected_candidates": chosen,
+            "review_note": note_clean,
+        }
+
+    def get_art_stage_decisions(self, status: str = "active") -> Dict[str, Any]:
+        rows = self.list_art_stage_sessions(status=status)
+        selected: List[Dict[str, Any]] = []
+        held: List[Dict[str, Any]] = []
+        undecided: List[Dict[str, Any]] = []
+        approved: List[Dict[str, Any]] = []
+        summary_lines: List[str] = []
+
+        for r in rows:
+            st = r["status"]
+            dec = r["review_decision"]
+            if st == "approved":
+                approved.append(r)
+            elif dec == "select" and r["selected_candidates"]:
+                selected.append(r)
+                aid_str = str(r["art_id"]) if r["art_id"] is not None else "auto"
+                cands_str = ", ".join(r["selected_candidates"])
+                note_part = f" ({r['review_note']})" if r["review_note"] else ""
+                summary_lines.append(f"- {r['session_id']} (Art {aid_str}): {cands_str}{note_part}")
+            elif dec == "hold" or st == "hold":
+                held.append(r)
+                aid_str = str(r["art_id"]) if r["art_id"] is not None else "auto"
+                note_part = f" — 사유: {r['review_note']}" if r["review_note"] else ""
+                summary_lines.append(f"- {r['session_id']} (Art {aid_str}): [전부 보류]{note_part}")
+            else:
+                undecided.append(r)
+
+        header = f"[아트 모드] 시안 검토 결과 (채택 {len(selected)}건 / 보류 {len(held)}건 / 미정 {len(undecided)}건)"
+        summary_text = "\n".join([header] + summary_lines) if summary_lines else header
+        return {
+            "status_filter": status,
+            "counts": {
+                "selected": len(selected),
+                "hold": len(held),
+                "undecided": len(undecided),
+                "approved": len(approved),
+            },
+            "selected": selected,
+            "hold": held,
+            "undecided": undecided,
+            "approved": approved,
+            "summary_text": summary_text,
+        }
+
+    def approve_art_stage_multi(
+        self,
+        session_id: str,
+        candidate_labels: List[str],
+        overwrite: bool = True,
+        cleanup: bool = False,
+    ) -> Dict[str, Any]:
+        clean_labels: List[str] = []
+        seen = set()
+        for lbl in candidate_labels:
+            s = str(lbl).strip()
+            if s and s not in seen:
+                clean_labels.append(s)
+                seen.add(s)
+        if not clean_labels:
+            raise ValueError("candidate_labels must contain at least one candidate label")
+        if len(clean_labels) == 1:
+            res = self.approve_art_stage_candidate(
+                session_id, clean_labels[0], overwrite=overwrite, cleanup=cleanup
+            )
+            if not cleanup:
+                sdir, manifest = self._load_stage_manifest(session_id)
+                manifest["selected_candidates"] = list(clean_labels)
+                manifest["approved_candidates"] = list(clean_labels)
+                manifest["review_decision"] = "select"
+                self._save_stage_manifest(sdir, manifest)
+            return {
+                "session_id": res["session_id"],
+                "approved_candidates": clean_labels,
+                "uploads": [res["upload"]],
+                "cleaned_up": res["cleaned_up"],
+                "preview_path": res["preview_path"],
+            }
+
+        sdir, manifest = self._load_stage_manifest(session_id)
+        candidates: List[Dict[str, Any]] = manifest.get("candidates", [])
+        cand_map = {c["label"]: c for c in candidates}
+        for lbl in clean_labels:
+            if lbl not in cand_map:
+                raise ValueError(f"Candidate '{lbl}' not found in '{session_id}'. Available: {list(cand_map.keys())}")
+            cpath = sdir / cand_map[lbl]["file"]
+            if not cpath.exists():
+                raise FileNotFoundError(f"Candidate file missing on disk: {cpath}")
+
+        base_name = manifest.get("target_name") or manifest["session_id"]
+        base_concept = manifest.get("concept") or base_name
+        uploads: List[Dict[str, Any]] = []
+
+        for idx, lbl in enumerate(clean_labels):
+            c = cand_map[lbl]
+            cpath = sdir / c["file"]
+            if idx == 0:
+                aid = manifest.get("art_id")
+                tname = base_name
+                freq = manifest.get("fulfill_request_id")
+                conc = f"{base_concept} ({lbl})"
+            else:
+                aid = None  # Auto-allocate next available ID in same category
+                tname = f"{base_name}_{lbl}"
+                freq = None
+                conc = f"{base_concept} ({lbl} 변형)"
+            up = self.upload_art_resource(
+                source_file=cpath,
+                category=manifest["category"],
+                art_id=aid,
+                target_name=tname,
+                concept=conc,
+                fulfill_request_id=freq,
+                overwrite=overwrite if idx == 0 else False,
+            )
+            uploads.append(up)
+
+        manifest["status"] = "approved"
+        manifest["review_decision"] = "select"
+        manifest["selected_candidates"] = list(clean_labels)
+        manifest["approved_candidate"] = ",".join(clean_labels)
+        manifest["approved_candidates"] = list(clean_labels)
+        manifest["approved_result"] = uploads[0]
+        manifest["approved_results"] = uploads
+        if manifest.get("art_id") is None and uploads:
+            manifest["art_id"] = uploads[0].get("art_id")
+        self._save_stage_manifest(sdir, manifest)
+
+        cleaned = False
+        preview_rel = None
+        if cleanup:
+            shutil.rmtree(sdir)
+            cleaned = True
+        else:
+            prev = self.rebuild_art_stage_preview(manifest["session_id"])
+            preview_rel = prev["preview_path"]
+
+        return {
+            "session_id": manifest["session_id"],
+            "approved_candidates": clean_labels,
+            "uploads": uploads,
+            "cleaned_up": cleaned,
+            "preview_path": preview_rel,
+        }
+
+    def apply_art_stage_decisions(
+        self,
+        session_ids: Optional[List[str]] = None,
+        overwrite: bool = True,
+    ) -> Dict[str, Any]:
+        rows = self.list_art_stage_sessions(status="active")
+        target_set = set(session_ids) if session_ids else None
+        promoted: List[Dict[str, Any]] = []
+        skipped_hold: List[str] = []
+        skipped_pending: List[str] = []
+
+        for r in rows:
+            sid = r["session_id"]
+            if target_set is not None and sid not in target_set:
+                continue
+            if r["review_decision"] == "select" and r["selected_candidates"]:
+                res = self.approve_art_stage_multi(sid, r["selected_candidates"], overwrite=overwrite)
+                promoted.append(res)
+            elif r["review_decision"] == "hold" or r["status"] == "hold":
+                skipped_hold.append(sid)
+            else:
+                skipped_pending.append(sid)
+
+        return {
+            "promoted_count": len(promoted),
+            "promoted": promoted,
+            "skipped_hold": skipped_hold,
+            "skipped_pending": skipped_pending,
+        }
 
     def approve_art_stage_candidate(
         self,

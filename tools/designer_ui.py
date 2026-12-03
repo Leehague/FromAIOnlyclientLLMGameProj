@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import tkinter as tk
@@ -71,6 +72,7 @@ class DesignerApp(tk.Tk):
         self.tab_hud = HudEditorTab(self.notebook, self)
         self.tab_skill = SkillPipelineTab(self.notebook, self)
         self.tab_socket = WeaponSocketTab(self.notebook, self)
+        self.tab_stage = ArtStageReviewTab(self.notebook, self)
 
         self.notebook.add(self.tab_map, text="  1. 맵 제작/수정  ")
         self.notebook.add(self.tab_art, text="  2. 아트 업로드  ")
@@ -80,6 +82,7 @@ class DesignerApp(tk.Tk):
         self.notebook.add(self.tab_hud, text="  6. 인플레이 UI 편집  ")
         self.notebook.add(self.tab_skill, text="  7. 스킬 파이프라인  ")
         self.notebook.add(self.tab_socket, text="  8. 무기 손 소켓  ")
+        self.notebook.add(self.tab_stage, text="  9. 아트 시안 검토  ")
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
@@ -156,6 +159,8 @@ class DesignerApp(tk.Tk):
             self.tab_skill.reload_all()
         elif idx == 7:
             self.tab_socket.reload_all()
+        elif idx == 8:
+            self.tab_stage.reload_all()
 
 
 # ======================================================================
@@ -2963,6 +2968,522 @@ class WeaponSocketTab(ttk.Frame):
         self._render_canvas()
         if not silent:
             self.app.set_status(f"Art {self.current_art_id} 무기 손 소켓 저장 완료 (data/weapon_sockets.json)")
+
+
+# ======================================================================
+# TAB 9: ART STAGE REVIEW & CANDIDATE SELECTION (아트 시안 검토)
+# ======================================================================
+class ArtStageReviewTab(ttk.Frame):
+    def __init__(self, parent, app: DesignerApp):
+        super().__init__(parent)
+        self.app = app
+        self.core = app.core
+
+        self.status_filter = tk.StringVar(value="active")  # active | review | hold | approved | all
+        self.cat_filter = tk.StringVar(value="all")
+        self.search_var = tk.StringVar(value="")
+        self.zoom_var = tk.StringVar(value="맞춤")
+        self.note_var = tk.StringVar(value="")
+
+        self.sessions: List[Dict[str, Any]] = []
+        self.current_session_id: Optional[str] = None
+        self.current_manifest: Optional[Dict[str, Any]] = None
+        self.cand_vars: Dict[str, tk.BooleanVar] = {}
+        self._preview_pil: Optional[Image.Image] = None
+        self._preview_photo: Optional[ImageTk.PhotoImage] = None
+
+        self._build_ui()
+        self.reload_all()
+
+    def _build_ui(self) -> None:
+        # Top filter & batch action bar
+        top = ttk.Frame(self, padding=(8, 6))
+        top.pack(fill="x")
+
+        ttk.Label(top, text="상태:").pack(side="left", padx=(0, 4))
+        for val, lbl in [
+            ("active", "검토+보류"),
+            ("review", "검토중"),
+            ("hold", "보류"),
+            ("approved", "승인됨"),
+            ("all", "전체"),
+        ]:
+            ttk.Radiobutton(
+                top, text=lbl, variable=self.status_filter, value=val, command=self.reload_all
+            ).pack(side="left", padx=3)
+
+        ttk.Label(top, text="  분류:").pack(side="left", padx=(8, 2))
+        cat_cb = ttk.Combobox(
+            top,
+            state="readonly",
+            width=10,
+            textvariable=self.cat_filter,
+            values=["all"] + list(ART_CATEGORIES.keys()),
+        )
+        cat_cb.pack(side="left", padx=(0, 6))
+        cat_cb.bind("<<ComboboxSelected>>", lambda _e: self._apply_filters())
+
+        ttk.Label(top, text="검색:").pack(side="left", padx=(4, 2))
+        srch = ttk.Entry(top, textvariable=self.search_var, width=18)
+        srch.pack(side="left", padx=(0, 6))
+        srch.bind("<KeyRelease>", lambda _e: self._apply_filters())
+
+        ttk.Button(top, text="새로고침", command=self.reload_all).pack(side="left", padx=3)
+
+        ttk.Button(
+            top, text="검토 결과 복사 (채팅용)", command=self._copy_decisions_summary
+        ).pack(side="right", padx=4)
+        ttk.Button(
+            top, text="선택 완료 전체 일괄 승격", style="Accent.TButton", command=self._apply_all_decisions
+        ).pack(side="right", padx=4)
+
+        # Main horizontal split: Left session list | Right preview + candidate selector
+        body = ttk.PanedWindow(self, orient="horizontal")
+        body.pack(fill="both", expand=True, padx=8, pady=(0, 6))
+
+        # --- LEFT PANE: Session list ---
+        left = ttk.Frame(body, width=395)
+        body.add(left, weight=0)
+
+        self.summary_label = ttk.Label(left, text="채택 0 | 보류 0 | 미정 0", style="Header.TLabel")
+        self.summary_label.pack(anchor="w", padx=6, pady=(2, 4))
+
+        cols = ("session", "cat", "art_id", "decision")
+        self.tree = ttk.Treeview(left, columns=cols, show="headings", selectmode="browse")
+        self.tree.heading("session", text="세션 ID")
+        self.tree.heading("cat", text="분류")
+        self.tree.heading("art_id", text="ID")
+        self.tree.heading("decision", text="검토 결정")
+        self.tree.column("session", width=180, anchor="w")
+        self.tree.column("cat", width=62, anchor="center")
+        self.tree.column("art_id", width=44, anchor="center")
+        self.tree.column("decision", width=98, anchor="center")
+
+        yscroll = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=yscroll.set)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(4, 0), pady=(0, 4))
+        yscroll.pack(side="left", fill="y", pady=(0, 4))
+        self.tree.bind("<<TreeviewSelect>>", self._on_select_row)
+
+        nav = ttk.Frame(left)
+        nav.pack(side="bottom", fill="x", padx=4, pady=(0, 4))
+        # Place nav above tree via pack order fix: pack nav before tree? Keep separate bottom strip in left_outer
+        nav.pack_forget()
+
+        # Quick nav bar below tree using a dedicated footer in left frame
+        left_footer = ttk.Frame(self, padding=(8, 2))
+        left_footer.pack(fill="x", side="bottom")
+        ttk.Button(left_footer, text="◀ 이전 세션", command=lambda: self._step_session(-1)).pack(side="left", padx=3)
+        ttk.Button(left_footer, text="다음 세션 ▶", command=lambda: self._step_session(1)).pack(side="left", padx=3)
+        ttk.Button(left_footer, text="다음 미정 세션 ▶▶", command=self._jump_next_undecided).pack(side="left", padx=(6, 12))
+        self.footer_hint = ttk.Label(
+            left_footer,
+            text="preview_sheet를 보고 A/B/C 중 1개·복수 선택 또는 전부 보류를 저장한 뒤, 일괄 승격하거나 검토 결과를 복사해 채팅에 붙여넣으세요.",
+            style="Muted.TLabel",
+        )
+        self.footer_hint.pack(side="left", padx=6)
+
+        # --- RIGHT PANE: Preview Viewer + Candidate Decision Panel ---
+        right = ttk.Frame(body)
+        body.add(right, weight=1)
+
+        # Header meta bar
+        meta_bar = ttk.Frame(right, padding=(6, 4))
+        meta_bar.pack(fill="x")
+        self.meta_title = ttk.Label(meta_bar, text="세션을 선택하세요", style="Header.TLabel")
+        self.meta_title.pack(side="left")
+
+        ttk.Button(meta_bar, text="폴더 열기", command=self._open_session_folder).pack(side="right", padx=3)
+        ttk.Button(meta_bar, text="프리뷰 재생성", command=self._rebuild_preview).pack(side="right", padx=3)
+        zoom_cb = ttk.Combobox(
+            meta_bar, state="readonly", width=7, textvariable=self.zoom_var,
+            values=["맞춤", "100%", "150%", "200%"]
+        )
+        zoom_cb.pack(side="right", padx=(4, 6))
+        zoom_cb.bind("<<ComboboxSelected>>", lambda _e: self._render_preview())
+        ttk.Label(meta_bar, text="확대:").pack(side="right")
+
+        self.meta_sub = ttk.Label(right, text="", style="Muted.TLabel")
+        self.meta_sub.pack(anchor="w", padx=8, pady=(0, 4))
+
+        # Preview canvas with scrollbars
+        pv_frame = ttk.Frame(right)
+        pv_frame.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        self.pv_canvas = tk.Canvas(pv_frame, bg="#141620", highlightthickness=1, highlightbackground="#394058")
+        pv_v = ttk.Scrollbar(pv_frame, orient="vertical", command=self.pv_canvas.yview)
+        pv_h = ttk.Scrollbar(pv_frame, orient="horizontal", command=self.pv_canvas.xview)
+        self.pv_canvas.configure(yscrollcommand=pv_v.set, xscrollcommand=pv_h.set)
+        self.pv_canvas.grid(row=0, column=0, sticky="nsew")
+        pv_v.grid(row=0, column=1, sticky="ns")
+        pv_h.grid(row=1, column=0, sticky="ew")
+        pv_frame.rowconfigure(0, weight=1)
+        pv_frame.columnconfigure(0, weight=1)
+        self.pv_canvas.bind("<Configure>", lambda _e: self._render_preview())
+
+        # Bottom decision panel
+        dec_box = ttk.LabelFrame(right, text="후보 선택 (1개 · 복수 선택 · 전부 보류)", padding=(10, 8))
+        dec_box.pack(fill="x", padx=6, pady=(0, 4))
+
+        # Quick select helpers
+        qrow = ttk.Frame(dec_box)
+        qrow.pack(fill="x", pady=(0, 6))
+        ttk.Button(qrow, text="전부 선택 (A+B+C)", command=self._check_all_candidates).pack(side="left", padx=(0, 6))
+        ttk.Button(qrow, text="선택 해제", command=self._clear_all_candidates).pack(side="left", padx=(0, 12))
+        self.decision_badge = ttk.Label(qrow, text="현재 결정: -", style="Header.TLabel")
+        self.decision_badge.pack(side="left", padx=6)
+
+        # Dynamic candidate checkboxes container
+        self.cand_frame = ttk.Frame(dec_box)
+        self.cand_frame.pack(fill="x", pady=(0, 8))
+
+        # Feedback / hold reason note
+        nrow = ttk.Frame(dec_box)
+        nrow.pack(fill="x", pady=(0, 8))
+        ttk.Label(nrow, text="메모 / 수정 피드백:").pack(side="left", padx=(0, 6))
+        ttk.Entry(nrow, textvariable=self.note_var).pack(side="left", fill="x", expand=True)
+
+        # Save / Hold / Promote action buttons
+        arow = ttk.Frame(dec_box)
+        arow.pack(fill="x")
+        ttk.Button(
+            arow, text="선택안 저장 & 다음 ▶", style="Accent.TButton", command=lambda: self._save_select(advance=True)
+        ).pack(side="left", padx=(0, 6))
+        ttk.Button(
+            arow, text="선택안 저장", command=lambda: self._save_select(advance=False)
+        ).pack(side="left", padx=(0, 10))
+        ttk.Button(
+            arow, text="전부 보류 (Hold) & 다음 ▶", command=lambda: self._save_hold(advance=True)
+        ).pack(side="left", padx=(0, 6))
+        ttk.Button(
+            arow, text="결정 초기화", command=self._reset_decision
+        ).pack(side="left", padx=(0, 12))
+        ttk.Button(
+            arow, text="현재 세션 즉시 승격 (assets/ 반영)", command=self._promote_current_now
+        ).pack(side="right", padx=3)
+
+    def _format_decision_label(self, row: Dict[str, Any]) -> str:
+        st = row.get("status", "review")
+        if st == "approved":
+            cands = row.get("approved_candidates") or []
+            return f"★ 승인:{'+'.join(cands) if cands else (row.get('approved_candidate') or '-')}"
+        dec = row.get("review_decision", "pending")
+        sel = row.get("selected_candidates") or []
+        if dec == "select" and sel:
+            return f"✓ {'+'.join(sel)}"
+        if dec == "hold" or st == "hold":
+            return "⏸ 보류"
+        return "· 미정"
+
+    def reload_all(self, keep_session_id: Optional[str] = None) -> None:
+        target_sid = keep_session_id or self.current_session_id
+        self.sessions = self.core.list_art_stage_sessions(status=self.status_filter.get())
+        self._apply_filters(keep_session_id=target_sid)
+        self._update_summary_counts()
+
+    def _update_summary_counts(self) -> None:
+        summary = self.core.get_art_stage_decisions(status="active")
+        c = summary["counts"]
+        self.summary_label.configure(
+            text=f"검토 대기 중 — 채택 {c['selected']}건 | 보류 {c['hold']}건 | 미정 {c['undecided']}건"
+        )
+
+    def _apply_filters(self, keep_session_id: Optional[str] = None) -> None:
+        cat = self.cat_filter.get()
+        q = self.search_var.get().strip().lower()
+        self.tree.delete(*self.tree.get_children())
+
+        visible_ids: List[str] = []
+        for row in self.sessions:
+            if cat != "all" and row.get("category") != cat:
+                continue
+            if q:
+                hay = f"{row['session_id']} {row.get('concept','')} {row.get('art_id','')} {row.get('category','')}".lower()
+                if q not in hay:
+                    continue
+            aid = str(row["art_id"]) if row.get("art_id") is not None else "-"
+            dec_lbl = self._format_decision_label(row)
+            self.tree.insert("", "end", iid=row["session_id"], values=(row["session_id"], row.get("category", ""), aid, dec_lbl))
+            visible_ids.append(row["session_id"])
+
+        if keep_session_id and keep_session_id in visible_ids:
+            self.tree.selection_set(keep_session_id)
+            self.tree.see(keep_session_id)
+            self._load_session(keep_session_id)
+        elif visible_ids:
+            self.tree.selection_set(visible_ids[0])
+            self._load_session(visible_ids[0])
+        else:
+            self.current_session_id = None
+            self.current_manifest = None
+            self._preview_pil = None
+            self.pv_canvas.delete("all")
+            self.meta_title.configure(text="표시할 검토 세션이 없습니다")
+            self.meta_sub.configure(text="")
+            self.decision_badge.configure(text="현재 결정: -")
+            for w in self.cand_frame.winfo_children():
+                w.destroy()
+
+    def _on_select_row(self, _event=None) -> None:
+        sel = self.tree.selection()
+        if not sel:
+            return
+        self._load_session(sel[0])
+
+    def _load_session(self, session_id: str) -> None:
+        try:
+            manifest = self.core.get_art_stage_session(session_id)
+        except Exception as ex:
+            self.app.set_status(f"세션 로드 실패: {ex}")
+            return
+
+        self.current_session_id = session_id
+        self.current_manifest = manifest
+        aid = manifest.get("art_id")
+        req = manifest.get("fulfill_request_id") or "-"
+        self.meta_title.configure(
+            text=f"{session_id}  |  {manifest.get('category','')}  |  Art ID: {aid if aid is not None else 'auto'}  |  {manifest.get('target_size','')}"
+        )
+        self.meta_sub.configure(
+            text=f"REQ: {req}  |  상태: {manifest.get('status','review')}  |  컨셉: {manifest.get('concept','')}"
+        )
+        self.note_var.set(manifest.get("review_note", ""))
+
+        # Load preview_sheet.png
+        pv_rel = manifest.get("preview_path")
+        if pv_rel and (self.core.root / pv_rel).exists():
+            with Image.open(self.core.root / pv_rel) as im:
+                self._preview_pil = im.convert("RGBA")
+        else:
+            self._preview_pil = None
+        self._render_preview()
+
+        # Rebuild candidate checkboxes
+        for w in self.cand_frame.winfo_children():
+            w.destroy()
+        self.cand_vars.clear()
+
+        saved_sel = set(manifest.get("selected_candidates", []))
+        if not saved_sel and manifest.get("approved_candidates"):
+            saved_sel = set(manifest["approved_candidates"])
+        elif not saved_sel and manifest.get("approved_candidate"):
+            saved_sel = {x.strip() for x in str(manifest["approved_candidate"]).split(",") if x.strip()}
+
+        for idx, c in enumerate(manifest.get("candidates", [])):
+            lbl = c["label"]
+            var = tk.BooleanVar(value=(lbl in saved_sel))
+            self.cand_vars[lbl] = var
+            desc = c.get("prompt") or c.get("notes") or c.get("size", "")
+            short_desc = desc if len(desc) <= 72 else (desc[:69] + "...")
+            cb = ttk.Checkbutton(
+                self.cand_frame,
+                text=f"  {lbl}  ({c.get('size','')})  —  {short_desc}",
+                variable=var,
+                command=self._update_decision_badge,
+            )
+            cb.grid(row=idx, column=0, sticky="w", pady=2)
+
+        self._update_decision_badge()
+
+    def _checked_candidates(self) -> List[str]:
+        return [lbl for lbl, v in self.cand_vars.items() if v.get()]
+
+    def _update_decision_badge(self) -> None:
+        if not self.current_manifest:
+            self.decision_badge.configure(text="현재 결정: -")
+            return
+        checked = self._checked_candidates()
+        st = self.current_manifest.get("status", "review")
+        dec = self.current_manifest.get("review_decision", "pending")
+        if checked:
+            mode_txt = "단일 채택" if len(checked) == 1 else f"복수 채택 ({len(checked)}종)"
+            self.decision_badge.configure(text=f"체크됨: {', '.join(checked)} [{mode_txt}]  (저장 상태: {st}/{dec})")
+        elif dec == "hold" or st == "hold":
+            self.decision_badge.configure(text="현재 결정: ⏸ 전부 보류 (Hold)")
+        else:
+            self.decision_badge.configure(text="현재 결정: 체크된 후보 없음 (미정 또는 보류)")
+
+    def _render_preview(self) -> None:
+        self.pv_canvas.delete("all")
+        if self._preview_pil is None:
+            self.pv_canvas.create_text(240, 120, text="preview_sheet.png 없음 ('프리뷰 재생성' 클릭)", fill=FG_MUTED, font=("Malgun Gothic", 11))
+            return
+        im = self._preview_pil
+        mode = self.zoom_var.get()
+        if mode == "맞춤":
+            cw = max(320, self.pv_canvas.winfo_width() - 16)
+            ch = max(200, self.pv_canvas.winfo_height() - 16)
+            scale = min(cw / float(im.width), ch / float(im.height), 1.5)
+            nw, nh = max(1, int(im.width * scale)), max(1, int(im.height * scale))
+            resample = Image.Resampling.NEAREST if scale >= 1.0 else Image.Resampling.LANCZOS
+        else:
+            pct = float(mode.replace("%", "")) / 100.0
+            nw, nh = max(1, int(im.width * pct)), max(1, int(im.height * pct))
+            resample = Image.Resampling.NEAREST
+        disp = im.resize((nw, nh), resample)
+        self._preview_photo = ImageTk.PhotoImage(disp)
+        self.pv_canvas.create_image(10, 10, anchor="nw", image=self._preview_photo)
+        self.pv_canvas.configure(scrollregion=(0, 0, nw + 20, nh + 20))
+
+    def _check_all_candidates(self) -> None:
+        for v in self.cand_vars.values():
+            v.set(True)
+        self._update_decision_badge()
+
+    def _clear_all_candidates(self) -> None:
+        for v in self.cand_vars.values():
+            v.set(False)
+        self._update_decision_badge()
+
+    def _save_select(self, advance: bool = False) -> None:
+        if not self.current_session_id:
+            return
+        chosen = self._checked_candidates()
+        if not chosen:
+            messagebox.showwarning("후보 미선택", "채택할 후보(A/B/C 등)를 1개 이상 체크하거나, '전부 보류' 버튼을 눌러주세요.")
+            return
+        try:
+            res = self.core.set_art_stage_decision(
+                self.current_session_id, "select", chosen, note=self.note_var.get()
+            )
+            self.app.set_status(f"[{res['session_id']}] 채택 저장: {', '.join(res['selected_candidates'])}")
+            sid = self.current_session_id
+            self.reload_all(keep_session_id=sid)
+            if advance:
+                self._jump_next_undecided()
+        except Exception as ex:
+            messagebox.showerror("저장 오류", str(ex))
+
+    def _save_hold(self, advance: bool = False) -> None:
+        if not self.current_session_id:
+            return
+        try:
+            self._clear_all_candidates()
+            res = self.core.set_art_stage_decision(
+                self.current_session_id, "hold", [], note=self.note_var.get()
+            )
+            self.app.set_status(f"[{res['session_id']}] 전부 보류(Hold) 처리 완료")
+            sid = self.current_session_id
+            self.reload_all(keep_session_id=sid)
+            if advance:
+                self._jump_next_undecided()
+        except Exception as ex:
+            messagebox.showerror("보류 저장 오류", str(ex))
+
+    def _reset_decision(self) -> None:
+        if not self.current_session_id:
+            return
+        try:
+            self._clear_all_candidates()
+            self.note_var.set("")
+            self.core.set_art_stage_decision(self.current_session_id, "pending", [], note="")
+            self.app.set_status(f"[{self.current_session_id}] 검토 결정을 미정 상태로 초기화했습니다.")
+            self.reload_all(keep_session_id=self.current_session_id)
+        except Exception as ex:
+            messagebox.showerror("초기화 오류", str(ex))
+
+    def _step_session(self, delta: int) -> None:
+        items = list(self.tree.get_children())
+        if not items:
+            return
+        if self.current_session_id in items:
+            idx = (items.index(self.current_session_id) + delta) % len(items)
+        else:
+            idx = 0
+        nxt = items[idx]
+        self.tree.selection_set(nxt)
+        self.tree.see(nxt)
+        self._load_session(nxt)
+
+    def _jump_next_undecided(self) -> None:
+        items = list(self.tree.get_children())
+        if not items:
+            return
+        row_map = {r["session_id"]: r for r in self.sessions}
+        start = (items.index(self.current_session_id) + 1) if self.current_session_id in items else 0
+        ordered = items[start:] + items[:start]
+        for sid in ordered:
+            r = row_map.get(sid)
+            if r and r.get("status") == "review" and r.get("review_decision") == "pending":
+                self.tree.selection_set(sid)
+                self.tree.see(sid)
+                self._load_session(sid)
+                return
+        self.app.set_status("모든 검토 세션의 결정(채택/보류)이 완료되었습니다! '일괄 승격' 또는 '검토 결과 복사'를 실행하세요.")
+
+    def _rebuild_preview(self) -> None:
+        if not self.current_session_id:
+            return
+        try:
+            self.core.rebuild_art_stage_preview(self.current_session_id)
+            self._load_session(self.current_session_id)
+            self.app.set_status(f"[{self.current_session_id}] preview_sheet.png 재생성 완료")
+        except Exception as ex:
+            messagebox.showerror("프리뷰 오류", str(ex))
+
+    def _open_session_folder(self) -> None:
+        if not self.current_session_id:
+            return
+        sdir = self.core.staging_dir / self.current_session_id
+        if sdir.exists():
+            try:
+                os.startfile(str(sdir))
+            except Exception as ex:
+                messagebox.showinfo("폴더 경로", f"{sdir}\n({ex})")
+
+    def _copy_decisions_summary(self) -> None:
+        summary = self.core.get_art_stage_decisions(status="active")
+        txt = summary["summary_text"]
+        self.clipboard_clear()
+        self.clipboard_append(txt)
+        self.update()
+        self.app.set_status("검토 결과 요약을 클립보드에 복사했습니다!")
+        messagebox.showinfo("검토 결과 복사 완료", txt)
+
+    def _promote_current_now(self) -> None:
+        if not self.current_session_id:
+            return
+        chosen = self._checked_candidates()
+        if not chosen:
+            messagebox.showwarning("후보 미선택", "승격할 후보를 1개 이상 체크해주세요.")
+            return
+        extra_note = "\n(복수 선택: 첫 번째 후보는 지정 Art ID로, 나머지 후보는 같은 카테고리의 다음 빈 Art ID로 자동 등록됩니다.)" if len(chosen) > 1 else ""
+        if not messagebox.askyesno(
+            "즉시 승격 확인",
+            f"[{self.current_session_id}]의 선택안({', '.join(chosen)})을 정식 assets/에 반영할까요?{extra_note}",
+        ):
+            return
+        try:
+            res = self.core.approve_art_stage_multi(self.current_session_id, chosen, overwrite=True)
+            ids = ", ".join(str(u["art_id"]) for u in res["uploads"])
+            self.app.set_status(f"[{self.current_session_id}] 정식 승격 완료 → Art ID: {ids}")
+            self.reload_all(keep_session_id=self.current_session_id)
+            messagebox.showinfo("승격 완료", f"정식 반영 완료!\nArt ID: {ids}\n({len(res['uploads'])}건 업로드)")
+        except Exception as ex:
+            messagebox.showerror("승격 오류", str(ex))
+
+    def _apply_all_decisions(self) -> None:
+        summary = self.core.get_art_stage_decisions(status="active")
+        sel_rows = summary["selected"]
+        if not sel_rows:
+            messagebox.showinfo("승격 대상 없음", "채택 저장된 세션이 없습니다. 먼저 후보를 체크하고 '선택안 저장'을 눌러주세요.")
+            return
+        msg = (
+            f"채택 저장된 {len(sel_rows)}개 세션을 정식 assets/에 일괄 승격할까요?\n"
+            f"(보류 {len(summary['hold'])}건, 미정 {len(summary['undecided'])}건은 그대로 유지됩니다.)"
+        )
+        if not messagebox.askyesno("일괄 승격 확인", msg):
+            return
+        try:
+            res = self.core.apply_art_stage_decisions(overwrite=True)
+            self.reload_all()
+            self.app.set_status(f"일괄 승격 완료: {res['promoted_count']}개 세션 정식 반영!")
+            messagebox.showinfo(
+                "일괄 승격 완료",
+                f"총 {res['promoted_count']}개 세션을 assets/에 승격했습니다.\n"
+                f"보류 유지: {len(res['skipped_hold'])}건 | 미정 유지: {len(res['skipped_pending'])}건",
+            )
+        except Exception as ex:
+            messagebox.showerror("일괄 승격 오류", str(ex))
 
 
 def launch_gui(core: Optional[DesignerCore] = None) -> int:
