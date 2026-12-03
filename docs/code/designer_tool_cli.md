@@ -36,21 +36,31 @@ UI(`tools/designer_ui.py`)와 CLI(`tools/designer_tool.py`)는 동일한 코어 
 | 기능 | UI 동작 | CLI 명령어 |
 | :--- | :--- | :--- |
 | 맵 목록 조회 | 상단 `맵 선택` 드롭다운 | `map list [--json]` |
-| 맵 타일 배열 조회 | 중앙 PNG 타일 캔버스 렌더링 | `map show <map_id> [--json]` |
-| 새 맵 생성 | `새 맵 생성` 다이얼로그 (`data/maps/<id>.txt` + `maps.json` 자동 등록) | `map create --id <id> --name <이름> [--type town\|field\|boss] [--width 24] [--height 18] [--fill-tile 0] [--border-tile 6]` |
+| 맵 타일 배열 조회 | 중앙 PNG 타일 캔버스 렌더링 (줌·격자·실시간 고스트 미리보기) | `map show <map_id> [--json]` |
+| 새 맵 생성 | `새 맵` 다이얼로그 (`data/maps/<id>.txt` + `maps.json` 자동 등록) | `map create --id <id> --name <이름> [--type town\|field\|boss] [--width 24] [--height 18] [--fill-tile 0] [--border-tile 6]` |
 | 맵 삭제 | — | `map delete --id <id> [--keep-txt]` |
-| 단일 타일 수정 | 타일 팔레트 선택 후 좌클릭/드래그 (우클릭: 스포이드, Undo 지원) | `map set-tile --id <id> --x <x> --y <y> --tile <tile_id>` |
-| 사각형 영역 채우기 | — | `map fill --id <id> --x0 <x0> --y0 <y0> --x1 <x1> --y1 <y1> --tile <tile_id>` |
-| 연속 영역 채우기 (Flood Fill) | `채우기(Flood Fill)` 모드 클릭 | `map flood-fill --id <id> --x <x> --y <y> --tile <tile_id>` |
-| 맵 크기 조절 | `크기 조절` 버튼 | `map resize --id <id> --width <w> --height <h> [--fill-tile 0]` |
+| 단일/브러시 타일 수정 | `브러시` 모드 좌클릭/드래그 (두께 `1~9`, 대칭 `없음/좌우/상하/4방`, 우클릭 스포이드, `Ctrl+Z` Undo / `Ctrl+Y` Redo) | `map set-tile --id <id> --x <x> --y <y> --tile <tile_id>` |
+| 사각형 영역 채우기 (좌표 범위) | — | `map fill --id <id> --x0 <x0> --y0 <y0> --x1 <x1> --y1 <y1> --tile <tile_id>` |
+| 직사각형 정밀·드래그 배치 | `직사각형(드래그)` 또는 우측 `정밀 도형 · 함수 배치 → 직사각형` 탭 (**왼쪽 위 꼭짓점 `(x,y)`** / **중심점 `(cx,cy)`** + 가로/세로 `W×H`, 내부 채움/테두리 두께, 맵 클릭 좌표 지정, 미리보기) | `map rect --id <id> --tile <T> --x <X> --y <Y> --w <W> --h <H> [--anchor top-left\|center] [--outline] [--thickness 1] [--symmetry none\|x\|y\|xy]` |
+| 직선 정밀·드래그 배치 | `직선(드래그)` 또는 우측 `직선` 탭 (`(x0,y0)→(x1,y1)`, 브레젠험 무끊김 직선 + 두께 `1~9`, 맵 클릭 시작/끝 지정, 미리보기) | `map line --id <id> --tile <T> --x0 <X0> --y0 <Y0> --x1 <X1> --y1 <Y1> [--thickness 1] [--symmetry none\|x\|y\|xy]` |
+| 수학 함수 곡선 배치 | `타원/원(드래그)` 또는 우측 `함수 곡선` 탭 (**일차·이차·사인·코사인·원/타원**, 가로 `y=f(x)`/세로 `x=f(y)`, 범위·두께·위/아래 채움·빠른 프리셋·미리보기) | `map curve --id <id> --tile <T> --func linear\|quadratic\|sine\|cosine\|ellipse [--axis x\|y] [--start S] [--end E] [--a ...] [--b ...] [--h ...] [--k ...] [--amp ...] [--period ...] [--phase ...] [--cx ...] [--cy ...] [--rx ...] [--ry ...] [--filled] [--fill-side none\|above\|below] [--thickness 1] [--symmetry ...]` |
+| 특정 타일 일괄 치환 | 우측 `일괄·유틸 → 특정 타일 일괄 치환` (전체 맵 또는 지정 사각 영역 내 치환) | `map replace --id <id> --from-tile <A> --to-tile <B> [--rect x0,y0,x1,y1]` |
+| 영역 무작위 흩뿌리기 (Scatter) | 우측 `일괄·유틸 → 무작위 흩뿌리기` (밀도%, 특정 타일 위에만 배치, 시드, 미리보기) | `map scatter --id <id> --tile <T> --x0 <X0> --y0 <Y0> --x1 <X1> --y1 <Y1> [--density 0.2] [--only-on <T2>] [--seed N]` |
+| 영역 복사 / 스탬프 찍기 | `스탬프 복사` 드래그 → `스탬프 찍기` 클릭 (+ 좌우/상하 반전·90° 회전) | — |
+| 연속 영역 채우기 (Flood Fill) | `채우기(Fill)` 모드 클릭 | `map flood-fill --id <id> --x <x> --y <y> --tile <tile_id>` |
+| 맵 크기 조절 | `크기` 버튼 | `map resize --id <id> --width <w> --height <h> [--fill-tile 0]` |
 | 맵/워프/스폰 무결성 검증 | `검증` 버튼 | `map validate [--json]` |
 
 ### CLI 예시
 ```powershell
 python tools/designer_tool.py map list --json
 python tools/designer_tool.py map create --id dark_cave --name "어둠의 동굴" --type field --width 20 --height 16 --fill-tile 3 --border-tile 9 --json
-python tools/designer_tool.py map fill --id dark_cave --x0 2 --y0 2 --x1 5 --y1 5 --tile 11 --json
-python tools/designer_tool.py map set-tile --id dark_cave --x 10 --y 8 --tile 14 --json
+python tools/designer_tool.py map rect --id map_hanyang --tile 2 --x 24 --y 16 --w 12 --h 6 --anchor center --json
+python tools/designer_tool.py map rect --id map_hanyang --tile 3 --x 6 --y 4 --w 10 --h 8 --anchor top-left --outline --thickness 1 --json
+python tools/designer_tool.py map line --id map_hanyang --tile 2 --x0 2 --y0 16 --x1 45 --y1 16 --thickness 3 --json
+python tools/designer_tool.py map curve --id map_hanyang --tile 5 --func sine --start 2 --end 45 --amp 3 --period 20 --k 24 --thickness 2 --json
+python tools/designer_tool.py map scatter --id map_hanyang --tile 4 --x0 1 --y0 1 --x1 46 --y1 30 --density 0.15 --only-on 0 --seed 42 --json
+python tools/designer_tool.py map replace --id dark_cave --from-tile 3 --to-tile 2 --json
 python tools/designer_tool.py map validate --json
 ```
 

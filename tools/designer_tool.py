@@ -29,6 +29,7 @@ from designer_core import (
     ART_CATEGORIES,
     DESIGN_DOCS,
     DOC_ROLE_ALIASES,
+    MAP_CURVE_FUNCTIONS,
     PASSIVE_TRIGGERS,
     SKILL_COST_TYPES,
     SKILL_EFFECT_CATALOG,
@@ -112,6 +113,74 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--x1", type=int, required=True)
     p.add_argument("--y1", type=int, required=True)
     p.add_argument("--tile", type=int, required=True)
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = map_sub.add_parser("rect", help="Place a rectangle by top-left or center anchor + width/height (filled or outline)")
+    p.add_argument("--id", required=True, dest="map_id")
+    p.add_argument("--tile", type=int, required=True)
+    p.add_argument("--x", type=int, required=True, help="Anchor X (top-left X or center X)")
+    p.add_argument("--y", type=int, required=True, help="Anchor Y (top-left Y or center Y)")
+    p.add_argument("--w", type=int, required=True, help="Rectangle width in tiles (>=1)")
+    p.add_argument("--h", type=int, required=True, help="Rectangle height in tiles (>=1)")
+    p.add_argument("--anchor", default="top-left", choices=["top-left", "top_left", "center"])
+    p.add_argument("--outline", action="store_true", help="Draw hollow rectangle border instead of filled")
+    p.add_argument("--thickness", type=int, default=1, help="Border thickness when --outline is set")
+    p.add_argument("--symmetry", default="none", choices=["none", "x", "y", "xy"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = map_sub.add_parser("line", help="Place a straight line of tiles from (x0,y0) to (x1,y1)")
+    p.add_argument("--id", required=True, dest="map_id")
+    p.add_argument("--tile", type=int, required=True)
+    p.add_argument("--x0", type=int, required=True)
+    p.add_argument("--y0", type=int, required=True)
+    p.add_argument("--x1", type=int, required=True)
+    p.add_argument("--y1", type=int, required=True)
+    p.add_argument("--thickness", type=int, default=1, help="Line brush thickness (>=1)")
+    p.add_argument("--symmetry", default="none", choices=["none", "x", "y", "xy"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = map_sub.add_parser("curve", help="Place tiles along a math curve (linear, quadratic, sine, cosine, ellipse)")
+    p.add_argument("--id", required=True, dest="map_id")
+    p.add_argument("--tile", type=int, required=True)
+    p.add_argument("--func", required=True, choices=list(MAP_CURVE_FUNCTIONS.keys()), dest="func_type")
+    p.add_argument("--axis", default="x", choices=["x", "y"], help="Independent variable axis (x: y=f(x), y: x=f(y))")
+    p.add_argument("--start", type=float, default=None, help="Domain start coordinate")
+    p.add_argument("--end", type=float, default=None, help="Domain end coordinate")
+    p.add_argument("--a", type=float, default=None, help="Slope (linear) or curvature coefficient (quadratic)")
+    p.add_argument("--b", type=float, default=None, help="Intercept offset (linear)")
+    p.add_argument("--x0", type=float, default=None, help="Reference origin along axis (linear/sine/cosine)")
+    p.add_argument("--h", type=float, default=None, help="Vertex axis coordinate (quadratic)")
+    p.add_argument("--k", type=float, default=None, help="Vertical/center offset (quadratic/sine/cosine)")
+    p.add_argument("--amp", type=float, default=None, help="Amplitude (sine/cosine)")
+    p.add_argument("--period", type=float, default=None, help="Wavelength period in tiles (sine/cosine)")
+    p.add_argument("--phase", type=float, default=None, help="Phase shift in degrees (sine/cosine)")
+    p.add_argument("--cx", type=float, default=None, help="Center X (ellipse)")
+    p.add_argument("--cy", type=float, default=None, help="Center Y (ellipse)")
+    p.add_argument("--rx", type=float, default=None, help="Radius X (ellipse)")
+    p.add_argument("--ry", type=float, default=None, help="Radius Y (ellipse)")
+    p.add_argument("--filled", action="store_true", help="Fill interior (ellipse)")
+    p.add_argument("--fill-side", default="none", choices=["none", "above", "below"], dest="fill_side")
+    p.add_argument("--thickness", type=int, default=1)
+    p.add_argument("--symmetry", default="none", choices=["none", "x", "y", "xy"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = map_sub.add_parser("replace", help="Batch replace one tile ID with another across whole map or a rect")
+    p.add_argument("--id", required=True, dest="map_id")
+    p.add_argument("--from-tile", type=int, required=True, dest="from_tile")
+    p.add_argument("--to-tile", type=int, required=True, dest="to_tile")
+    p.add_argument("--rect", default=None, help="Optional region x0,y0,x1,y1")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = map_sub.add_parser("scatter", help="Randomly scatter tiles inside a region (optionally only on a target tile)")
+    p.add_argument("--id", required=True, dest="map_id")
+    p.add_argument("--tile", type=int, required=True)
+    p.add_argument("--x0", type=int, required=True)
+    p.add_argument("--y0", type=int, required=True)
+    p.add_argument("--x1", type=int, required=True)
+    p.add_argument("--y1", type=int, required=True)
+    p.add_argument("--density", type=float, default=0.2, help="Probability per tile (0.0~1.0)")
+    p.add_argument("--only-on", type=int, default=None, dest="only_on_tile", help="Only place on tiles matching this ID")
+    p.add_argument("--seed", type=int, default=None, help="Optional RNG seed for reproducible scatter")
     p.add_argument("--json", action="store_true", dest="as_json")
 
     p = map_sub.add_parser("flood-fill", help="Flood fill contiguous region starting at (x, y)")
@@ -729,6 +798,73 @@ def main(argv=None) -> int:
                 _emit(res, as_json)
             elif sc == "fill":
                 res = core.fill_map_rect(args.map_id, args.x0, args.y0, args.x1, args.y1, args.tile)
+                _emit(res, as_json)
+            elif sc == "rect":
+                res = core.place_map_rect(
+                    map_id=args.map_id,
+                    tile_id=args.tile,
+                    x=args.x,
+                    y=args.y,
+                    w=args.w,
+                    h=args.h,
+                    anchor=args.anchor,
+                    outline=bool(args.outline),
+                    thickness=args.thickness,
+                    symmetry=args.symmetry,
+                )
+                _emit(res, as_json)
+            elif sc == "line":
+                res = core.place_map_line(
+                    map_id=args.map_id,
+                    tile_id=args.tile,
+                    x0=args.x0,
+                    y0=args.y0,
+                    x1=args.x1,
+                    y1=args.y1,
+                    thickness=args.thickness,
+                    symmetry=args.symmetry,
+                )
+                _emit(res, as_json)
+            elif sc == "curve":
+                params: dict[str, Any] = {
+                    "axis": args.axis,
+                    "fill_side": args.fill_side,
+                    "filled": bool(args.filled),
+                }
+                for key in ("start", "end", "a", "b", "x0", "h", "k", "amp", "period", "phase", "cx", "cy", "rx", "ry"):
+                    val = getattr(args, key, None)
+                    if val is not None:
+                        params[key] = val
+                res = core.place_map_curve(
+                    map_id=args.map_id,
+                    tile_id=args.tile,
+                    func_type=args.func_type,
+                    params=params,
+                    thickness=args.thickness,
+                    symmetry=args.symmetry,
+                )
+                _emit(res, as_json)
+            elif sc == "replace":
+                rect_tuple = None
+                if args.rect:
+                    parts = [int(p.strip()) for p in args.rect.split(",")]
+                    if len(parts) != 4:
+                        raise ValueError("--rect must be x0,y0,x1,y1")
+                    rect_tuple = (parts[0], parts[1], parts[2], parts[3])
+                res = core.replace_map_tiles(args.map_id, args.from_tile, args.to_tile, rect=rect_tuple)
+                _emit(res, as_json)
+            elif sc == "scatter":
+                res = core.scatter_map_tiles(
+                    map_id=args.map_id,
+                    tile_id=args.tile,
+                    x0=args.x0,
+                    y0=args.y0,
+                    x1=args.x1,
+                    y1=args.y1,
+                    density=args.density,
+                    only_on_tile=args.only_on_tile,
+                    seed=args.seed,
+                )
                 _emit(res, as_json)
             elif sc == "flood-fill":
                 m = core.load_map(args.map_id)

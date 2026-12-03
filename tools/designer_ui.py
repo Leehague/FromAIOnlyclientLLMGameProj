@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageTk
 from designer_core import (
     ART_CATEGORIES,
     DESIGN_DOCS,
+    MAP_CURVE_FUNCTIONS,
     SKILL_COST_TYPES,
     SKILL_EFFECT_CATALOG,
     SKILL_TARGETS,
@@ -167,6 +168,18 @@ class DesignerApp(tk.Tk):
 # TAB 1: MAP EDITOR (맵 제작 및 수정)
 # ======================================================================
 class MapEditorTab(ttk.Frame):
+    SYMMETRY_LABELS = [
+        ("none", "없음"),
+        ("x", "좌우(X)"),
+        ("y", "상하(Y)"),
+        ("xy", "4방(XY)"),
+    ]
+    FILL_SIDE_LABELS = [
+        ("none", "선만 그리기"),
+        ("above", "위/왼쪽 채움"),
+        ("below", "아래/오른쪽 채움"),
+    ]
+
     def __init__(self, parent, app: DesignerApp):
         super().__init__(parent)
         self.app = app
@@ -176,11 +189,83 @@ class MapEditorTab(ttk.Frame):
         self.current_comments: List[str] = []
         self.grid_data: List[List[int]] = []
         self.undo_stack: List[List[List[int]]] = []
+        self.redo_stack: List[List[List[int]]] = []
         self.selected_tile_id: int = 0
-        self.tool_mode = tk.StringVar(value="brush")  # brush | fill
+
+        # Interactive tool state
+        self.tool_mode = tk.StringVar(value="brush")  # brush | line | rect | ellipse | fill | stamp_copy | stamp_paste
+        self.brush_size = tk.IntVar(value=1)
+        self.shape_outline = tk.BooleanVar(value=False)
+        self.symmetry_label_var = tk.StringVar(value="없음")
         self.cell_px = tk.IntVar(value=28)
         self.show_grid_lines = tk.BooleanVar(value=True)
+        self.show_precision_panel = tk.BooleanVar(value=True)
         self.dirty = False
+
+        # Drag / pick / preview / stamp state
+        self._drag_start: Optional[Tuple[int, int]] = None
+        self._drag_current: Optional[Tuple[int, int]] = None
+        self._brush_dragging: bool = False
+        self._preview_points: List[Tuple[int, int]] = []
+        self._pick_target: Optional[str] = None  # None | rect_origin | line_start | line_end | curve_origin | scatter_start | scatter_end
+        self._stamp_buffer: Optional[List[List[int]]] = None
+
+        # Precision panel variables
+        self.rect_anchor_var = tk.StringVar(value="top_left")
+        self.rect_x_var = tk.StringVar(value="2")
+        self.rect_y_var = tk.StringVar(value="2")
+        self.rect_w_var = tk.StringVar(value="8")
+        self.rect_h_var = tk.StringVar(value="5")
+        self.rect_outline_var = tk.BooleanVar(value=False)
+        self.rect_thick_var = tk.StringVar(value="1")
+        self.rect_sym_var = tk.BooleanVar(value=True)
+
+        self.line_x0_var = tk.StringVar(value="2")
+        self.line_y0_var = tk.StringVar(value="2")
+        self.line_x1_var = tk.StringVar(value="18")
+        self.line_y1_var = tk.StringVar(value="10")
+        self.line_thick_var = tk.StringVar(value="1")
+        self.line_sym_var = tk.BooleanVar(value=True)
+
+        self.curve_func_var = tk.StringVar(value="sine")
+        self.curve_axis_var = tk.StringVar(value="x")
+        self.curve_start_var = tk.StringVar(value="1")
+        self.curve_end_var = tk.StringVar(value="22")
+        self.curve_thick_var = tk.StringVar(value="1")
+        self.curve_fill_side_var = tk.StringVar(value="선만 그리기")
+        self.curve_sym_var = tk.BooleanVar(value=False)
+        self.curve_filled_var = tk.BooleanVar(value=False)
+        self.curve_param_vars: Dict[str, tk.StringVar] = {
+            "a": tk.StringVar(value="0.08"),
+            "b": tk.StringVar(value="9"),
+            "x0": tk.StringVar(value="1"),
+            "h": tk.StringVar(value="12"),
+            "k": tk.StringVar(value="9"),
+            "amp": tk.StringVar(value="4"),
+            "period": tk.StringVar(value="16"),
+            "phase": tk.StringVar(value="0"),
+            "cx": tk.StringVar(value="12"),
+            "cy": tk.StringVar(value="9"),
+            "rx": tk.StringVar(value="6"),
+            "ry": tk.StringVar(value="4"),
+        }
+
+        self.rep_from_var = tk.StringVar(value="0")
+        self.rep_to_var = tk.StringVar(value="2")
+        self.rep_use_rect_var = tk.BooleanVar(value=False)
+        self.rep_x0_var = tk.StringVar(value="0")
+        self.rep_y0_var = tk.StringVar(value="0")
+        self.rep_x1_var = tk.StringVar(value="20")
+        self.rep_y1_var = tk.StringVar(value="15")
+
+        self.scat_x0_var = tk.StringVar(value="1")
+        self.scat_y0_var = tk.StringVar(value="1")
+        self.scat_x1_var = tk.StringVar(value="22")
+        self.scat_y1_var = tk.StringVar(value="16")
+        self.scat_density_var = tk.StringVar(value="15")
+        self.scat_only_on_chk = tk.BooleanVar(value=True)
+        self.scat_only_on_var = tk.StringVar(value="0")
+        self.scat_seed_var = tk.StringVar(value="")
 
         self.tile_specs: List[Dict[str, Any]] = []
         self.art_lookup: Dict[int, str] = {}
@@ -191,44 +276,99 @@ class MapEditorTab(ttk.Frame):
         self.refresh_tile_palette()
         self.refresh_map_list()
 
-    def _build_ui(self) -> None:
-        # Top toolbar
-        bar = ttk.Frame(self, padding=(8, 6))
-        bar.pack(fill="x")
+    def _get_symmetry_code(self) -> str:
+        lbl = self.symmetry_label_var.get()
+        for code, text in self.SYMMETRY_LABELS:
+            if text == lbl:
+                return code
+        return "none"
 
-        ttk.Label(bar, text="맵 선택:").pack(side="left", padx=(0, 4))
-        self.map_combo = ttk.Combobox(bar, state="readonly", width=26)
+    def _get_fill_side_code(self) -> str:
+        lbl = self.curve_fill_side_var.get()
+        for code, text in self.FILL_SIDE_LABELS:
+            if text == lbl:
+                return code
+        return "none"
+
+    def _build_ui(self) -> None:
+        # Top toolbar Row 1: Map management & view controls
+        bar1 = ttk.Frame(self, padding=(8, 6, 8, 2))
+        bar1.pack(fill="x")
+
+        ttk.Label(bar1, text="맵 선택:").pack(side="left", padx=(0, 4))
+        self.map_combo = ttk.Combobox(bar1, state="readonly", width=26)
         self.map_combo.pack(side="left", padx=(0, 6))
         self.map_combo.bind("<<ComboboxSelected>>", lambda _e: self.load_selected_map())
 
-        ttk.Button(bar, text="새 맵 생성", command=self.open_new_map_dialog).pack(side="left", padx=3)
-        ttk.Button(bar, text="크기 조절", command=self.open_resize_dialog).pack(side="left", padx=3)
-        ttk.Button(bar, text="되돌리기 (Undo)", command=self.undo).pack(side="left", padx=3)
-        ttk.Button(bar, text="검증", command=self.validate_maps).pack(side="left", padx=3)
-        ttk.Button(bar, text="맵 저장", style="Accent.TButton", command=self.save_current_map).pack(side="left", padx=(8, 12))
+        ttk.Button(bar1, text="새 맵", command=self.open_new_map_dialog).pack(side="left", padx=2)
+        ttk.Button(bar1, text="크기", command=self.open_resize_dialog).pack(side="left", padx=2)
+        ttk.Button(bar1, text="되돌리기", command=self.undo).pack(side="left", padx=2)
+        ttk.Button(bar1, text="다시실행", command=self.redo).pack(side="left", padx=2)
+        ttk.Button(bar1, text="검증", command=self.validate_maps).pack(side="left", padx=2)
+        ttk.Button(bar1, text="맵 저장", style="Accent.TButton", command=self.save_current_map).pack(side="left", padx=(6, 10))
 
-        ttk.Radiobutton(bar, text="브러시(좌클릭/드래그)", variable=self.tool_mode, value="brush").pack(side="left", padx=4)
-        ttk.Radiobutton(bar, text="채우기(Flood Fill)", variable=self.tool_mode, value="fill").pack(side="left", padx=4)
-        ttk.Checkbutton(bar, text="격자", variable=self.show_grid_lines, command=self.redraw_canvas).pack(side="left", padx=6)
-
-        ttk.Label(bar, text="줌:").pack(side="left", padx=(8, 2))
-        zoom_cb = ttk.Combobox(bar, state="readonly", width=5, values=[16, 24, 28, 32, 40], textvariable=self.cell_px)
+        ttk.Checkbutton(bar1, text="격자", variable=self.show_grid_lines, command=self.redraw_canvas).pack(side="left", padx=4)
+        ttk.Label(bar1, text="줌:").pack(side="left", padx=(6, 2))
+        zoom_cb = ttk.Combobox(bar1, state="readonly", width=4, values=[16, 24, 28, 32, 40], textvariable=self.cell_px)
         zoom_cb.pack(side="left")
         zoom_cb.bind("<<ComboboxSelected>>", lambda _e: self.redraw_canvas())
 
-        self.coord_label = ttk.Label(bar, text="좌표: -", style="Header.TLabel")
+        self.panel_toggle_btn = ttk.Button(bar1, text="정밀/함수 패널 숨김 ▶", command=self._toggle_precision_panel)
+        self.panel_toggle_btn.pack(side="right", padx=(6, 0))
+
+        self.coord_label = ttk.Label(bar1, text="좌표: -", style="Header.TLabel")
         self.coord_label.pack(side="right", padx=8)
 
-        # Body split: Left tile palette, Right scrollable canvas
-        body = ttk.PanedWindow(self, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=8, pady=(0, 6))
+        # Top toolbar Row 2: Interactive drawing tools & modifiers
+        bar2 = ttk.Frame(self, padding=(8, 2, 8, 5))
+        bar2.pack(fill="x")
+
+        ttk.Label(bar2, text="도구:", style="Muted.TLabel").pack(side="left", padx=(0, 4))
+        tools = [
+            ("브러시", "brush"),
+            ("직선(드래그)", "line"),
+            ("직사각형(드래그)", "rect"),
+            ("타원/원(드래그)", "ellipse"),
+            ("채우기(Fill)", "fill"),
+            ("스탬프 복사", "stamp_copy"),
+            ("스탬프 찍기", "stamp_paste"),
+        ]
+        for label, val in tools:
+            ttk.Radiobutton(
+                bar2, text=label, variable=self.tool_mode, value=val, command=self._on_tool_mode_changed
+            ).pack(side="left", padx=3)
+
+        ttk.Separator(bar2, orient="vertical").pack(side="left", fill="y", padx=8, pady=2)
+
+        ttk.Label(bar2, text="두께/크기:").pack(side="left", padx=(0, 2))
+        ttk.Spinbox(bar2, from_=1, to=9, width=3, textvariable=self.brush_size).pack(side="left", padx=(0, 6))
+
+        ttk.Checkbutton(bar2, text="테두리만", variable=self.shape_outline).pack(side="left", padx=4)
+
+        ttk.Label(bar2, text="대칭:").pack(side="left", padx=(6, 2))
+        sym_cb = ttk.Combobox(
+            bar2,
+            state="readonly",
+            width=8,
+            values=[lbl for _, lbl in self.SYMMETRY_LABELS],
+            textvariable=self.symmetry_label_var,
+        )
+        sym_cb.pack(side="left")
+
+        self.pick_banner_var = tk.StringVar(value="")
+        self.pick_banner = ttk.Label(bar2, textvariable=self.pick_banner_var, foreground="#6fe3c1")
+        self.pick_banner.pack(side="right", padx=6)
+
+        # Body split: Left tile palette | Center scrollable canvas | Right precision placement panel
+        self.body_pane = ttk.PanedWindow(self, orient="horizontal")
+        self.body_pane.pack(fill="both", expand=True, padx=8, pady=(0, 6))
 
         # Left Palette
-        pal_outer = ttk.Frame(body, width=270)
-        body.add(pal_outer, weight=0)
+        pal_outer = ttk.Frame(self.body_pane, width=255)
+        self.body_pane.add(pal_outer, weight=0)
         ttk.Label(pal_outer, text="타일 팔레트 (우클릭: 스포이드)", style="Header.TLabel").pack(anchor="w", padx=6, pady=(4, 4))
 
-        pal_canvas = tk.Canvas(pal_outer, bg=BG_INPUT, highlightthickness=0, width=255)
+        pal_canvas = tk.Canvas(pal_outer, bg=BG_INPUT, highlightthickness=0, width=240)
         pal_scroll = ttk.Scrollbar(pal_outer, orient="vertical", command=pal_canvas.yview)
         self.pal_inner = ttk.Frame(pal_canvas)
         self.pal_inner.bind("<Configure>", lambda _e: pal_canvas.configure(scrollregion=pal_canvas.bbox("all")))
@@ -237,9 +377,9 @@ class MapEditorTab(ttk.Frame):
         pal_canvas.pack(side="left", fill="both", expand=True)
         pal_scroll.pack(side="right", fill="y")
 
-        # Right Map Canvas
-        canvas_frame = ttk.Frame(body)
-        body.add(canvas_frame, weight=1)
+        # Center Map Canvas
+        canvas_frame = ttk.Frame(self.body_pane)
+        self.body_pane.add(canvas_frame, weight=1)
 
         self.canvas = tk.Canvas(canvas_frame, bg="#11131a", highlightthickness=0)
         h_scroll = ttk.Scrollbar(canvas_frame, orient="horizontal", command=self.canvas.xview)
@@ -253,8 +393,387 @@ class MapEditorTab(ttk.Frame):
 
         self.canvas.bind("<Button-1>", self._on_canvas_click)
         self.canvas.bind("<B1-Motion>", self._on_canvas_drag)
+        self.canvas.bind("<ButtonRelease-1>", self._on_canvas_release)
         self.canvas.bind("<Button-3>", self._on_canvas_eyedrop)
         self.canvas.bind("<Motion>", self._on_canvas_hover)
+        self.canvas.bind("<Leave>", self._on_canvas_leave)
+
+        # Keyboard shortcuts (only active when Tab 1 is selected & focus is not in text input)
+        self.app.bind_all("<Control-z>", self._on_shortcut_undo, add="+")
+        self.app.bind_all("<Control-Z>", self._on_shortcut_undo, add="+")
+        self.app.bind_all("<Control-y>", self._on_shortcut_redo, add="+")
+        self.app.bind_all("<Control-Y>", self._on_shortcut_redo, add="+")
+        self.app.bind_all("<Escape>", self._on_shortcut_escape, add="+")
+
+        # Right Precision & Function Placement Panel
+        self.right_panel = ttk.Frame(self.body_pane, width=320)
+        self.body_pane.add(self.right_panel, weight=0)
+        self._build_precision_panel(self.right_panel)
+
+    def _toggle_precision_panel(self) -> None:
+        if self.show_precision_panel.get():
+            self.body_pane.forget(self.right_panel)
+            self.show_precision_panel.set(False)
+            self.panel_toggle_btn.configure(text="◀ 정밀/함수 패널 열기")
+        else:
+            self.body_pane.add(self.right_panel, weight=0)
+            self.show_precision_panel.set(True)
+            self.panel_toggle_btn.configure(text="정밀/함수 패널 숨김 ▶")
+
+    def _build_precision_panel(self, parent: ttk.Frame) -> None:
+        ttk.Label(parent, text="정밀 도형 · 함수 곡선 배치", style="Header.TLabel").pack(anchor="w", padx=8, pady=(4, 2))
+        ttk.Label(
+            parent,
+            text="선택된 타일로 정확한 좌표/함수 모양을 미리보고 배치합니다.",
+            style="Muted.TLabel",
+            wraplength=300,
+        ).pack(anchor="w", padx=8, pady=(0, 6))
+
+        nb = ttk.Notebook(parent)
+        nb.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+        self.prec_nb = nb
+
+        # --- Sub-tab 1: Rectangle ---
+        t_rect = ttk.Frame(nb, padding=8)
+        nb.add(t_rect, text="직사각형")
+
+        ttk.Label(t_rect, text="기준점 모드:", style="Header.TLabel").pack(anchor="w")
+        anc_f = ttk.Frame(t_rect)
+        anc_f.pack(fill="x", pady=(2, 6))
+        ttk.Radiobutton(anc_f, text="왼쪽 위 꼭짓점 (x, y)", variable=self.rect_anchor_var, value="top_left").pack(anchor="w")
+        ttk.Radiobutton(anc_f, text="중심점 (cx, cy)", variable=self.rect_anchor_var, value="center").pack(anchor="w")
+
+        grid_r = ttk.Frame(t_rect)
+        grid_r.pack(fill="x", pady=2)
+        for row_idx, (l1, v1, l2, v2) in enumerate([
+            ("기준 X:", self.rect_x_var, "기준 Y:", self.rect_y_var),
+            ("가로 W:", self.rect_w_var, "세로 H:", self.rect_h_var),
+        ]):
+            ttk.Label(grid_r, text=l1).grid(row=row_idx, column=0, sticky="w", padx=(0, 4), pady=3)
+            ttk.Entry(grid_r, textvariable=v1, width=7).grid(row=row_idx, column=1, padx=(0, 10), pady=3)
+            ttk.Label(grid_r, text=l2).grid(row=row_idx, column=2, sticky="w", padx=(0, 4), pady=3)
+            ttk.Entry(grid_r, textvariable=v2, width=7).grid(row=row_idx, column=3, pady=3)
+
+        ttk.Button(
+            t_rect, text="📍 맵 클릭으로 기준점 (X, Y) 찍기", command=lambda: self._start_pick_mode("rect_origin")
+        ).pack(fill="x", pady=(4, 6))
+
+        opt_r = ttk.Frame(t_rect)
+        opt_r.pack(fill="x", pady=2)
+        ttk.Checkbutton(opt_r, text="테두리만 (Outline)", variable=self.rect_outline_var).pack(side="left")
+        ttk.Label(opt_r, text="두께:").pack(side="left", padx=(10, 2))
+        ttk.Entry(opt_r, textvariable=self.rect_thick_var, width=4).pack(side="left")
+
+        ttk.Checkbutton(t_rect, text="상단 대칭 모드 함께 적용", variable=self.rect_sym_var).pack(anchor="w", pady=(4, 8))
+
+        btn_r = ttk.Frame(t_rect)
+        btn_r.pack(fill="x")
+        ttk.Button(btn_r, text="미리보기", command=self._preview_rect_panel).pack(side="left", expand=True, fill="x", padx=(0, 3))
+        ttk.Button(btn_r, text="배치 적용", style="Accent.TButton", command=self._apply_rect_panel).pack(side="left", expand=True, fill="x", padx=(3, 0))
+        ttk.Button(t_rect, text="미리보기 해제", command=self.clear_preview).pack(fill="x", pady=(6, 0))
+
+        # --- Sub-tab 2: Line ---
+        t_line = ttk.Frame(nb, padding=8)
+        nb.add(t_line, text="직선")
+
+        grid_l = ttk.Frame(t_line)
+        grid_l.pack(fill="x", pady=2)
+        for row_idx, (l1, v1, l2, v2) in enumerate([
+            ("시작 X0:", self.line_x0_var, "시작 Y0:", self.line_y0_var),
+            ("끝 X1:", self.line_x1_var, "끝 Y1:", self.line_y1_var),
+        ]):
+            ttk.Label(grid_l, text=l1).grid(row=row_idx, column=0, sticky="w", padx=(0, 4), pady=3)
+            ttk.Entry(grid_l, textvariable=v1, width=7).grid(row=row_idx, column=1, padx=(0, 10), pady=3)
+            ttk.Label(grid_l, text=l2).grid(row=row_idx, column=2, sticky="w", padx=(0, 4), pady=3)
+            ttk.Entry(grid_l, textvariable=v2, width=7).grid(row=row_idx, column=3, pady=3)
+
+        pick_l = ttk.Frame(t_line)
+        pick_l.pack(fill="x", pady=(4, 6))
+        ttk.Button(pick_l, text="📍 시작점 찍기", command=lambda: self._start_pick_mode("line_start")).pack(side="left", expand=True, fill="x", padx=(0, 2))
+        ttk.Button(pick_l, text="📍 끝점 찍기", command=lambda: self._start_pick_mode("line_end")).pack(side="left", expand=True, fill="x", padx=(2, 0))
+
+        opt_l = ttk.Frame(t_line)
+        opt_l.pack(fill="x", pady=2)
+        ttk.Label(opt_l, text="선 두께 (타일):").pack(side="left", padx=(0, 4))
+        ttk.Entry(opt_l, textvariable=self.line_thick_var, width=5).pack(side="left")
+
+        ttk.Checkbutton(t_line, text="상단 대칭 모드 함께 적용", variable=self.line_sym_var).pack(anchor="w", pady=(6, 8))
+
+        btn_l = ttk.Frame(t_line)
+        btn_l.pack(fill="x")
+        ttk.Button(btn_l, text="미리보기", command=self._preview_line_panel).pack(side="left", expand=True, fill="x", padx=(0, 3))
+        ttk.Button(btn_l, text="배치 적용", style="Accent.TButton", command=self._apply_line_panel).pack(side="left", expand=True, fill="x", padx=(3, 0))
+        ttk.Button(t_line, text="미리보기 해제", command=self.clear_preview).pack(fill="x", pady=(6, 0))
+
+        # --- Sub-tab 3: Math Curve ---
+        t_curve = ttk.Frame(nb, padding=8)
+        nb.add(t_curve, text="함수 곡선")
+
+        fn_row = ttk.Frame(t_curve)
+        fn_row.pack(fill="x", pady=(0, 4))
+        ttk.Label(fn_row, text="함수:").pack(side="left", padx=(0, 4))
+        self._curve_label_to_key = {meta["label"]: key for key, meta in MAP_CURVE_FUNCTIONS.items()}
+        self._curve_key_to_label = {key: meta["label"] for key, meta in MAP_CURVE_FUNCTIONS.items()}
+        self.curve_func_label_var = tk.StringVar(value=self._curve_key_to_label["sine"])
+        curve_cb = ttk.Combobox(
+            fn_row,
+            state="readonly",
+            values=list(self._curve_label_to_key.keys()),
+            textvariable=self.curve_func_label_var,
+        )
+        curve_cb.pack(side="left", fill="x", expand=True)
+        curve_cb.bind("<<ComboboxSelected>>", lambda _e: self._rebuild_curve_param_fields())
+
+        self.curve_formula_var = tk.StringVar(value="")
+        tk.Label(
+            t_curve,
+            textvariable=self.curve_formula_var,
+            bg="#151824",
+            fg="#f2ca70",
+            font=("Consolas", 9, "bold"),
+            padx=6,
+            pady=4,
+            anchor="w",
+        ).pack(fill="x", pady=(0, 6))
+
+        axis_row = ttk.Frame(t_curve)
+        axis_row.pack(fill="x", pady=(0, 4))
+        ttk.Label(axis_row, text="축:").pack(side="left", padx=(0, 4))
+        ttk.Radiobutton(axis_row, text="가로 y=f(x)", variable=self.curve_axis_var, value="x", command=self._rebuild_curve_param_fields).pack(side="left", padx=2)
+        ttk.Radiobutton(axis_row, text="세로 x=f(y)", variable=self.curve_axis_var, value="y", command=self._rebuild_curve_param_fields).pack(side="left", padx=2)
+
+        dom_row = ttk.Frame(t_curve)
+        dom_row.pack(fill="x", pady=2)
+        ttk.Label(dom_row, text="범위 시작:").pack(side="left")
+        ttk.Entry(dom_row, textvariable=self.curve_start_var, width=5).pack(side="left", padx=(2, 6))
+        ttk.Label(dom_row, text="끝:").pack(side="left")
+        ttk.Entry(dom_row, textvariable=self.curve_end_var, width=5).pack(side="left", padx=(2, 6))
+        ttk.Label(dom_row, text="두께:").pack(side="left")
+        ttk.Entry(dom_row, textvariable=self.curve_thick_var, width=4).pack(side="left", padx=(2, 0))
+
+        # Dynamic parameters frame per function type
+        self.curve_params_frame = ttk.Frame(t_curve)
+        self.curve_params_frame.pack(fill="x", pady=(4, 4))
+
+        fill_row = ttk.Frame(t_curve)
+        fill_row.pack(fill="x", pady=2)
+        ttk.Label(fill_row, text="채움:").pack(side="left", padx=(0, 4))
+        ttk.Combobox(
+            fill_row,
+            state="readonly",
+            width=15,
+            values=[lbl for _, lbl in self.FILL_SIDE_LABELS],
+            textvariable=self.curve_fill_side_var,
+        ).pack(side="left", fill="x", expand=True)
+
+        ttk.Checkbutton(t_curve, text="상단 대칭 모드 함께 적용", variable=self.curve_sym_var).pack(anchor="w", pady=(2, 4))
+
+        ttk.Button(
+            t_curve, text="📍 맵 클릭으로 기준점(꼭짓점/중심) 지정", command=lambda: self._start_pick_mode("curve_origin")
+        ).pack(fill="x", pady=(0, 6))
+
+        # Presets for quick curve shaping
+        pre_f = ttk.LabelFrame(t_curve, text="빠른 프리셋", padding=4)
+        pre_f.pack(fill="x", pady=(0, 6))
+        p_row1 = ttk.Frame(pre_f)
+        p_row1.pack(fill="x", pady=1)
+        ttk.Button(p_row1, text="대각선 도로", command=lambda: self._apply_curve_preset("diag")).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(p_row1, text="포물선 아치", command=lambda: self._apply_curve_preset("arch")).pack(side="left", expand=True, fill="x", padx=1)
+        p_row2 = ttk.Frame(pre_f)
+        p_row2.pack(fill="x", pady=1)
+        ttk.Button(p_row2, text="S자 강/길", command=lambda: self._apply_curve_preset("river")).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(p_row2, text="원형 광장", command=lambda: self._apply_curve_preset("plaza")).pack(side="left", expand=True, fill="x", padx=1)
+
+        btn_c = ttk.Frame(t_curve)
+        btn_c.pack(fill="x")
+        ttk.Button(btn_c, text="미리보기", command=self._preview_curve_panel).pack(side="left", expand=True, fill="x", padx=(0, 3))
+        ttk.Button(btn_c, text="배치 적용", style="Accent.TButton", command=self._apply_curve_panel).pack(side="left", expand=True, fill="x", padx=(3, 0))
+        ttk.Button(t_curve, text="미리보기 해제", command=self.clear_preview).pack(fill="x", pady=(5, 0))
+
+        self._rebuild_curve_param_fields()
+
+        # --- Sub-tab 4: Batch Replace, Scatter & Stamp Utilities ---
+        t_util = ttk.Frame(nb, padding=8)
+        nb.add(t_util, text="일괄·유틸")
+
+        # 4-A. Replace
+        rep_lf = ttk.LabelFrame(t_util, text="특정 타일 일괄 치환", padding=6)
+        rep_lf.pack(fill="x", pady=(0, 6))
+        r1 = ttk.Frame(rep_lf)
+        r1.pack(fill="x", pady=2)
+        ttk.Label(r1, text="기존 ID:").pack(side="left")
+        ttk.Entry(r1, textvariable=self.rep_from_var, width=5).pack(side="left", padx=(2, 4))
+        ttk.Button(r1, text="선택값", width=6, command=lambda: self.rep_from_var.set(str(self.selected_tile_id))).pack(side="left", padx=(0, 6))
+        ttk.Label(r1, text="→ 새 ID:").pack(side="left")
+        ttk.Entry(r1, textvariable=self.rep_to_var, width=5).pack(side="left", padx=(2, 4))
+        ttk.Button(r1, text="선택값", width=6, command=lambda: self.rep_to_var.set(str(self.selected_tile_id))).pack(side="left")
+
+        ttk.Checkbutton(rep_lf, text="지정 영역만 치환 (x0,y0 ~ x1,y1)", variable=self.rep_use_rect_var).pack(anchor="w", pady=(3, 2))
+        r2 = ttk.Frame(rep_lf)
+        r2.pack(fill="x", pady=1)
+        for lbl, var in [("x0", self.rep_x0_var), ("y0", self.rep_y0_var), ("x1", self.rep_x1_var), ("y1", self.rep_y1_var)]:
+            ttk.Label(r2, text=lbl).pack(side="left")
+            ttk.Entry(r2, textvariable=var, width=4).pack(side="left", padx=(1, 4))
+        ttk.Button(rep_lf, text="일괄 치환 실행", style="Accent.TButton", command=self._apply_replace_panel).pack(fill="x", pady=(5, 0))
+
+        # 4-B. Scatter
+        sc_lf = ttk.LabelFrame(t_util, text="자연스러운 무작위 흩뿌리기 (Scatter)", padding=6)
+        sc_lf.pack(fill="x", pady=(0, 6))
+        s1 = ttk.Frame(sc_lf)
+        s1.pack(fill="x", pady=2)
+        for lbl, var in [("x0", self.scat_x0_var), ("y0", self.scat_y0_var), ("x1", self.scat_x1_var), ("y1", self.scat_y1_var)]:
+            ttk.Label(s1, text=lbl).pack(side="left")
+            ttk.Entry(s1, textvariable=var, width=4).pack(side="left", padx=(1, 4))
+        s_pick = ttk.Frame(sc_lf)
+        s_pick.pack(fill="x", pady=2)
+        ttk.Button(s_pick, text="전체 맵 범위", command=self._fill_scatter_full_map).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(s_pick, text="📍 시작", command=lambda: self._start_pick_mode("scatter_start")).pack(side="left", padx=1)
+        ttk.Button(s_pick, text="📍 끝", command=lambda: self._start_pick_mode("scatter_end")).pack(side="left", padx=1)
+
+        s2 = ttk.Frame(sc_lf)
+        s2.pack(fill="x", pady=2)
+        ttk.Label(s2, text="밀도(%):").pack(side="left")
+        ttk.Entry(s2, textvariable=self.scat_density_var, width=5).pack(side="left", padx=(2, 8))
+        ttk.Label(s2, text="시드(선택):").pack(side="left")
+        ttk.Entry(s2, textvariable=self.scat_seed_var, width=7).pack(side="left", padx=2)
+
+        s3 = ttk.Frame(sc_lf)
+        s3.pack(fill="x", pady=2)
+        ttk.Checkbutton(s3, text="특정 타일 위에만 배치:", variable=self.scat_only_on_chk).pack(side="left")
+        ttk.Entry(s3, textvariable=self.scat_only_on_var, width=5).pack(side="left", padx=3)
+
+        s_btn = ttk.Frame(sc_lf)
+        s_btn.pack(fill="x", pady=(4, 0))
+        ttk.Button(s_btn, text="미리보기", command=self._preview_scatter_panel).pack(side="left", expand=True, fill="x", padx=(0, 3))
+        ttk.Button(s_btn, text="흩뿌리기 적용", style="Accent.TButton", command=self._apply_scatter_panel).pack(side="left", expand=True, fill="x", padx=(3, 0))
+
+        # 4-C. Stamp Buffer Controls
+        st_lf = ttk.LabelFrame(t_util, text="영역 복사 / 스탬프", padding=6)
+        st_lf.pack(fill="x")
+        self.stamp_info_var = tk.StringVar(value="저장된 스탬프 없음 (상단 '스탬프 복사'로 드래그)")
+        ttk.Label(st_lf, textvariable=self.stamp_info_var, style="Muted.TLabel", wraplength=275).pack(anchor="w", pady=(0, 4))
+        st_b1 = ttk.Frame(st_lf)
+        st_b1.pack(fill="x", pady=1)
+        ttk.Button(st_b1, text="좌우 반전", command=self._stamp_flip_h).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(st_b1, text="상하 반전", command=self._stamp_flip_v).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(st_b1, text="90° 회전", command=self._stamp_rotate_cw).pack(side="left", expand=True, fill="x", padx=1)
+
+    def _rebuild_curve_param_fields(self) -> None:
+        for child in self.curve_params_frame.winfo_children():
+            child.destroy()
+
+        func_key = self._curve_label_to_key.get(self.curve_func_label_var.get(), "sine")
+        self.curve_func_var.set(func_key)
+        axis = self.curve_axis_var.get()
+        meta = MAP_CURVE_FUNCTIONS[func_key]
+        self.curve_formula_var.set(meta["formula_x"] if axis == "x" else meta["formula_y"])
+
+        if func_key == "linear":
+            specs = [
+                ("기울기 a:", "a", "기준점 x0(y0):", "x0"),
+                ("절편 b:", "b", None, None),
+            ]
+        elif func_key == "quadratic":
+            specs = [
+                ("곡률 a:", "a", "꼭짓점 h:", "h"),
+                ("꼭짓점 k:", "k", None, None),
+            ]
+        elif func_key in ("sine", "cosine"):
+            specs = [
+                ("진폭 A:", "amp", "주기 P(타일):", "period"),
+                ("중심선 k:", "k", "시작위상 φ°:", "phase"),
+                ("원점 x0(y0):", "x0", None, None),
+            ]
+        else:  # ellipse
+            specs = [
+                ("중심 cx:", "cx", "중심 cy:", "cy"),
+                ("반지름 rx:", "rx", "반지름 ry:", "ry"),
+            ]
+
+        for r, (l1, k1, l2, k2) in enumerate(specs):
+            ttk.Label(self.curve_params_frame, text=l1).grid(row=r, column=0, sticky="w", padx=(0, 3), pady=2)
+            ttk.Entry(self.curve_params_frame, textvariable=self.curve_param_vars[k1], width=7).grid(row=r, column=1, padx=(0, 8), pady=2)
+            if l2 and k2:
+                ttk.Label(self.curve_params_frame, text=l2).grid(row=r, column=2, sticky="w", padx=(0, 3), pady=2)
+                ttk.Entry(self.curve_params_frame, textvariable=self.curve_param_vars[k2], width=7).grid(row=r, column=3, pady=2)
+
+        if func_key == "ellipse":
+            ttk.Checkbutton(self.curve_params_frame, text="원/타원 내부 채움 (Filled)", variable=self.curve_filled_var).grid(
+                row=len(specs), column=0, columnspan=4, sticky="w", pady=(3, 0)
+            )
+
+    def _apply_curve_preset(self, preset: str) -> None:
+        w = len(self.grid_data[0]) if self.grid_data else 24
+        h = len(self.grid_data) if self.grid_data else 18
+        cx, cy = w // 2, h // 2
+        self.curve_axis_var.set("x")
+        self.curve_fill_side_var.set("선만 그리기")
+        self.curve_start_var.set("1")
+        self.curve_end_var.set(str(max(1, w - 2)))
+        if preset == "diag":
+            self.curve_func_label_var.set(self._curve_key_to_label["linear"])
+            self.curve_param_vars["a"].set(f"{(h - 4) / max(1, w - 4):.2f}")
+            self.curve_param_vars["x0"].set("2")
+            self.curve_param_vars["b"].set("2")
+            self.curve_thick_var.set("2")
+        elif preset == "arch":
+            self.curve_func_label_var.set(self._curve_key_to_label["quadratic"])
+            self.curve_param_vars["a"].set(f"{-4.0 / max(1, (w * 0.35) ** 2):.4f}")
+            self.curve_param_vars["h"].set(str(cx))
+            self.curve_param_vars["k"].set(str(max(2, cy - 3)))
+            self.curve_thick_var.set("2")
+        elif preset == "river":
+            self.curve_func_label_var.set(self._curve_key_to_label["sine"])
+            self.curve_param_vars["amp"].set(str(max(2, h // 5)))
+            self.curve_param_vars["period"].set(str(max(8, int(w * 0.8))))
+            self.curve_param_vars["k"].set(str(cy))
+            self.curve_param_vars["phase"].set("0")
+            self.curve_param_vars["x0"].set("1")
+            self.curve_thick_var.set("3")
+        elif preset == "plaza":
+            self.curve_func_label_var.set(self._curve_key_to_label["ellipse"])
+            self.curve_param_vars["cx"].set(str(cx))
+            self.curve_param_vars["cy"].set(str(cy))
+            self.curve_param_vars["rx"].set(str(max(3, min(w, h) // 4)))
+            self.curve_param_vars["ry"].set(str(max(3, min(w, h) // 4)))
+            self.curve_filled_var.set(True)
+            self.curve_thick_var.set("1")
+        self._rebuild_curve_param_fields()
+        self._preview_curve_panel()
+
+    def _start_pick_mode(self, target: str) -> None:
+        self._pick_target = target
+        labels = {
+            "rect_origin": "📍 맵을 클릭해 직사각형 기준점 (X, Y)을 지정하세요 (ESC/우클릭 취소)",
+            "line_start": "📍 맵을 클릭해 직선 시작점 (X0, Y0)을 지정하세요",
+            "line_end": "📍 맵을 클릭해 직선 끝점 (X1, Y1)을 지정하세요",
+            "curve_origin": "📍 맵을 클릭해 함수 기준점(꼭짓점/중심)을 지정하세요",
+            "scatter_start": "📍 맵을 클릭해 흩뿌리기 시작 모서리 (x0, y0)를 지정하세요",
+            "scatter_end": "📍 맵을 클릭해 흩뿌리기 끝 모서리 (x1, y1)를 지정하세요",
+        }
+        self.pick_banner_var.set(labels.get(target, "📍 맵에서 좌표를 클릭하세요"))
+        self.app.set_status(self.pick_banner_var.get())
+
+    def _cancel_pick_mode(self) -> None:
+        self._pick_target = None
+        self.pick_banner_var.set("")
+
+    def _on_tool_mode_changed(self) -> None:
+        self._cancel_pick_mode()
+        self._drag_start = None
+        self._drag_current = None
+        self.clear_preview()
+        mode = self.tool_mode.get()
+        hints = {
+            "brush": "브러시 모드: 좌클릭/드래그로 칠하기 (크기/대칭 적용)",
+            "line": "직선 모드: 시작점에서 끝점까지 드래그하여 직선 배치",
+            "rect": "직사각형 모드: 드래그하여 직사각형 배치 ('테두리만' 체크 가능)",
+            "ellipse": "타원/원 모드: 드래그하여 타원·원 배치 ('테두리만' 체크 가능)",
+            "fill": "채우기(Flood Fill) 모드: 인접한 동일 타일 영역을 한 번에 채움",
+            "stamp_copy": "스탬프 복사 모드: 드래그하여 복사할 타일 블록 영역 선택",
+            "stamp_paste": "스탬프 찍기 모드: 클릭하여 복사된 타일 블록을 배치",
+        }
+        self.app.set_status(hints.get(mode, ""))
 
     def refresh_tile_palette(self) -> None:
         for child in self.pal_inner.winfo_children():
@@ -272,7 +791,7 @@ class MapEditorTab(ttk.Frame):
             btn = tk.Button(
                 self.pal_inner, text=text, image=photo, compound="left", anchor="w",
                 bg=BG_INPUT, fg=FG_TEXT, activebackground="#3b425e", activeforeground="#ffffff",
-                relief="flat", padx=6, pady=4, width=235, font=("Malgun Gothic", 9),
+                relief="flat", padx=6, pady=4, width=220, font=("Malgun Gothic", 9),
                 command=lambda _id=tid: self.select_tile(_id)
             )
             btn.image = photo  # keep reference
@@ -311,9 +830,24 @@ class MapEditorTab(ttk.Frame):
         self.current_comments = loaded["comments"]
         self.grid_data = loaded["grid"]
         self.undo_stack.clear()
+        self.redo_stack.clear()
         self.dirty = False
+        self._preview_points = []
+        self._cancel_pick_mode()
+
+        # Sync sensible defaults for precision controls to current map size
+        w, h = loaded["width"], loaded["height"]
+        self.curve_start_var.set("1")
+        self.curve_end_var.set(str(max(1, w - 2)))
+        self.curve_param_vars["h"].set(str(w // 2))
+        self.curve_param_vars["k"].set(str(h // 2))
+        self.curve_param_vars["b"].set(str(h // 2))
+        self.curve_param_vars["cx"].set(str(w // 2))
+        self.curve_param_vars["cy"].set(str(h // 2))
+        self._fill_scatter_full_map()
+
         self.redraw_canvas()
-        self.app.set_status(f"맵 로드 완료: {mid} ({loaded['width']}x{loaded['height']})")
+        self.app.set_status(f"맵 로드 완료: {mid} ({w}x{h})")
 
     def redraw_canvas(self) -> None:
         self.canvas.delete("all")
@@ -347,6 +881,8 @@ class MapEditorTab(ttk.Frame):
                 self.canvas.create_line(0, y * cs, w * cs, y * cs, fill="#262b3d")
 
         self.canvas.configure(scrollregion=(0, 0, w * cs, h * cs))
+        if self._preview_points:
+            self._render_preview_overlay(self._preview_points)
 
     def _event_to_tile(self, event) -> Optional[Tuple[int, int]]:
         if not self.grid_data:
@@ -360,12 +896,15 @@ class MapEditorTab(ttk.Frame):
 
     def _push_undo(self) -> None:
         self.undo_stack.append(copy.deepcopy(self.grid_data))
-        if len(self.undo_stack) > 30:
+        if len(self.undo_stack) > 40:
             self.undo_stack.pop(0)
+        self.redo_stack.clear()
 
-    def _paint_cell(self, x: int, y: int, tid: int) -> None:
+    def _paint_cell(self, x: int, y: int, tid: int) -> bool:
+        if not (0 <= y < len(self.grid_data) and 0 <= x < len(self.grid_data[0])):
+            return False
         if self.grid_data[y][x] == tid:
-            return
+            return False
         self.grid_data[y][x] = tid
         self.dirty = True
         cs = int(self.cell_px.get())
@@ -376,30 +915,225 @@ class MapEditorTab(ttk.Frame):
             self.canvas.itemconfigure(self._tile_item_ids[y][x], image=photo)
         else:
             self.redraw_canvas()
+        return True
+
+    def _apply_points_to_canvas(self, points: List[Tuple[int, int]], tid: int, push_undo: bool = True) -> int:
+        if not self.grid_data or not points:
+            return 0
+        if push_undo:
+            self._push_undo()
+        if len(points) > 450:
+            changed = DesignerCore.apply_tile_points_to_grid(self.grid_data, points, tid)
+            if changed > 0:
+                self.dirty = True
+                self.redraw_canvas()
+            return changed
+        changed = 0
+        for x, y in points:
+            if self._paint_cell(x, y, tid):
+                changed += 1
+        return changed
+
+    def _render_preview_overlay(self, points: List[Tuple[int, int]], outline_color: str = "#f5c84c") -> None:
+        self.canvas.delete("preview_overlay")
+        if not self.grid_data or not points:
+            return
+        cs = int(self.cell_px.get())
+        h = len(self.grid_data)
+        w = len(self.grid_data[0])
+        for x, y in points:
+            if 0 <= x < w and 0 <= y < h:
+                self.canvas.create_rectangle(
+                    x * cs + 1,
+                    y * cs + 1,
+                    (x + 1) * cs - 1,
+                    (y + 1) * cs - 1,
+                    outline=outline_color,
+                    width=2,
+                    fill=outline_color,
+                    stipple="gray25",
+                    tags=("preview_overlay",),
+                )
+
+    def clear_preview(self) -> None:
+        self._preview_points = []
+        self.canvas.delete("preview_overlay")
+
+    def _compute_drag_shape_points(self, start: Tuple[int, int], end: Tuple[int, int]) -> List[Tuple[int, int]]:
+        if not self.grid_data:
+            return []
+        h = len(self.grid_data)
+        w = len(self.grid_data[0])
+        mode = self.tool_mode.get()
+        thick = max(1, int(self.brush_size.get()))
+        outline = bool(self.shape_outline.get())
+        sym = self._get_symmetry_code()
+
+        x0, y0 = start
+        x1, y1 = end
+        if mode == "line":
+            pts = DesignerCore.compute_line_tiles(w, h, x0, y0, x1, y1, thickness=thick)
+        elif mode == "rect":
+            rx, ry = min(x0, x1), min(y0, y1)
+            rw, rh = abs(x1 - x0) + 1, abs(y1 - y0) + 1
+            pts = DesignerCore.compute_rect_tiles(w, h, rx, ry, rw, rh, anchor="top_left", outline=outline, thickness=thick)
+        elif mode == "ellipse":
+            cx = (x0 + x1) * 0.5
+            cy = (y0 + y1) * 0.5
+            rx = abs(x1 - x0) * 0.5
+            ry = abs(y1 - y0) * 0.5
+            pts = DesignerCore.compute_ellipse_tiles(w, h, cx, cy, rx, ry, filled=not outline, thickness=thick)
+        elif mode == "stamp_copy":
+            rx, ry = min(x0, x1), min(y0, y1)
+            rw, rh = abs(x1 - x0) + 1, abs(y1 - y0) + 1
+            return DesignerCore.compute_rect_tiles(w, h, rx, ry, rw, rh, anchor="top_left", outline=False)
+        else:
+            return []
+
+        return DesignerCore.compute_symmetry_points(pts, w, h, symmetry=sym)
+
+    def _compute_brush_points(self, x: int, y: int) -> List[Tuple[int, int]]:
+        if not self.grid_data:
+            return []
+        h = len(self.grid_data)
+        w = len(self.grid_data[0])
+        pts = DesignerCore._stamp_points([(x, y)], w, h, thickness=max(1, int(self.brush_size.get())))
+        return DesignerCore.compute_symmetry_points(pts, w, h, symmetry=self._get_symmetry_code())
+
+    def _handle_pick_click(self, x: int, y: int) -> None:
+        target = self._pick_target
+        self._cancel_pick_mode()
+        if target == "rect_origin":
+            self.rect_x_var.set(str(x))
+            self.rect_y_var.set(str(y))
+            self._preview_rect_panel()
+        elif target == "line_start":
+            self.line_x0_var.set(str(x))
+            self.line_y0_var.set(str(y))
+            self._preview_line_panel()
+        elif target == "line_end":
+            self.line_x1_var.set(str(x))
+            self.line_y1_var.set(str(y))
+            self._preview_line_panel()
+        elif target == "curve_origin":
+            func_key = self.curve_func_var.get()
+            axis = self.curve_axis_var.get()
+            if func_key == "ellipse":
+                self.curve_param_vars["cx"].set(str(x))
+                self.curve_param_vars["cy"].set(str(y))
+            elif func_key == "quadratic":
+                self.curve_param_vars["h"].set(str(x if axis == "x" else y))
+                self.curve_param_vars["k"].set(str(y if axis == "x" else x))
+            elif func_key == "linear":
+                self.curve_param_vars["x0"].set(str(x if axis == "x" else y))
+                self.curve_param_vars["b"].set(str(y if axis == "x" else x))
+            else:  # sine / cosine
+                self.curve_param_vars["x0"].set(str(x if axis == "x" else y))
+                self.curve_param_vars["k"].set(str(y if axis == "x" else x))
+            self._preview_curve_panel()
+        elif target == "scatter_start":
+            self.scat_x0_var.set(str(x))
+            self.scat_y0_var.set(str(y))
+            self._preview_scatter_panel()
+        elif target == "scatter_end":
+            self.scat_x1_var.set(str(x))
+            self.scat_y1_var.set(str(y))
+            self._preview_scatter_panel()
 
     def _on_canvas_click(self, event) -> None:
         pos = self._event_to_tile(event)
         if not pos:
             return
         x, y = pos
-        self._push_undo()
-        if self.tool_mode.get() == "fill":
+
+        if self._pick_target is not None:
+            self._handle_pick_click(x, y)
+            return
+
+        mode = self.tool_mode.get()
+        if mode == "fill":
+            self._push_undo()
             changed = DesignerCore.flood_fill_grid(self.grid_data, x, y, self.selected_tile_id)
             if changed > 0:
                 self.dirty = True
                 self.redraw_canvas()
                 self.app.set_status(f"Flood Fill 완료: {changed}개 타일 변경 (타일 {self.selected_tile_id:02d})")
-        else:
-            self._paint_cell(x, y, self.selected_tile_id)
+            else:
+                self.undo_stack.pop()
+            return
+
+        if mode == "brush":
+            self._push_undo()
+            self._brush_dragging = True
+            pts = self._compute_brush_points(x, y)
+            for px, py in pts:
+                self._paint_cell(px, py, self.selected_tile_id)
+            return
+
+        if mode == "stamp_paste":
+            self._paste_stamp_at(x, y)
+            return
+
+        if mode in ("line", "rect", "ellipse", "stamp_copy"):
+            self._drag_start = (x, y)
+            self._drag_current = (x, y)
+            pts = self._compute_drag_shape_points(self._drag_start, self._drag_current)
+            color = "#54d9f7" if mode == "stamp_copy" else "#f5c84c"
+            self._render_preview_overlay(pts, outline_color=color)
 
     def _on_canvas_drag(self, event) -> None:
-        if self.tool_mode.get() != "brush":
-            return
         pos = self._event_to_tile(event)
-        if pos:
-            self._paint_cell(pos[0], pos[1], self.selected_tile_id)
+        if not pos:
+            return
+        x, y = pos
+        mode = self.tool_mode.get()
+
+        if mode == "brush" and self._brush_dragging:
+            pts = self._compute_brush_points(x, y)
+            for px, py in pts:
+                self._paint_cell(px, py, self.selected_tile_id)
+            self.coord_label.configure(text=f"좌표: ({x}, {y}) | 브러시 {self.brush_size.get()}×{self.brush_size.get()}")
+            return
+
+        if mode in ("line", "rect", "ellipse", "stamp_copy") and self._drag_start is not None:
+            self._drag_current = (x, y)
+            pts = self._compute_drag_shape_points(self._drag_start, self._drag_current)
+            color = "#54d9f7" if mode == "stamp_copy" else "#f5c84c"
+            self._render_preview_overlay(pts, outline_color=color)
+            dx = abs(x - self._drag_start[0]) + 1
+            dy = abs(y - self._drag_start[1]) + 1
+            self.coord_label.configure(
+                text=f"드래그: ({self._drag_start[0]},{self._drag_start[1]})→({x},{y}) | {dx}×{dy} ({len(pts)}타일)"
+            )
+
+    def _on_canvas_release(self, event) -> None:
+        mode = self.tool_mode.get()
+        if mode == "brush":
+            self._brush_dragging = False
+            return
+
+        if mode in ("line", "rect", "ellipse", "stamp_copy") and self._drag_start is not None:
+            end = self._event_to_tile(event) or self._drag_current or self._drag_start
+            start = self._drag_start
+            self._drag_start = None
+            self._drag_current = None
+            self.canvas.delete("preview_overlay")
+
+            if mode == "stamp_copy":
+                self._copy_stamp_region(start, end)
+                return
+
+            pts = self._compute_drag_shape_points(start, end)
+            changed = self._apply_points_to_canvas(pts, self.selected_tile_id, push_undo=True)
+            self.app.set_status(
+                f"{mode} 배치 완료: 대상 {len(pts)}칸 중 {changed}칸 변경 (타일 {self.selected_tile_id:02d})"
+            )
 
     def _on_canvas_eyedrop(self, event) -> None:
+        if self._pick_target is not None:
+            self._cancel_pick_mode()
+            self.app.set_status("좌표 지정 모드를 취소했습니다.")
+            return
         pos = self._event_to_tile(event)
         if pos:
             tid = self.grid_data[pos[1]][pos[0]]
@@ -408,16 +1142,339 @@ class MapEditorTab(ttk.Frame):
 
     def _on_canvas_hover(self, event) -> None:
         pos = self._event_to_tile(event)
-        if pos:
-            tid = self.grid_data[pos[1]][pos[0]]
-            self.coord_label.configure(text=f"좌표: ({pos[0]}, {pos[1]}) | 타일: {tid:02d}")
+        if not pos:
+            return
+        x, y = pos
+        tid = self.grid_data[y][x]
+        self.coord_label.configure(text=f"좌표: ({x}, {y}) | 타일: {tid:02d}")
+
+        # Show live brush / stamp footprint hover preview when no static precision preview is active
+        if self._preview_points or self._drag_start is not None:
+            return
+        mode = self.tool_mode.get()
+        if mode == "brush" and (int(self.brush_size.get()) > 1 or self._get_symmetry_code() != "none"):
+            pts = self._compute_brush_points(x, y)
+            self._render_preview_overlay(pts, outline_color="#7fc8ff")
+        elif mode == "stamp_paste" and self._stamp_buffer:
+            sh = len(self._stamp_buffer)
+            sw = len(self._stamp_buffer[0]) if sh else 0
+            pts = [(x + dx, y + dy) for dy in range(sh) for dx in range(sw)]
+            self._render_preview_overlay(pts, outline_color="#54d9f7")
+        else:
+            self.canvas.delete("preview_overlay")
+
+    def _on_canvas_leave(self, _event) -> None:
+        if not self._preview_points and self._drag_start is None:
+            self.canvas.delete("preview_overlay")
+
+    # ------------------------------------------------------------------
+    # Precision Panel Handlers (Rect, Line, Math Curve, Replace, Scatter)
+    # ------------------------------------------------------------------
+    def _compute_rect_panel_points(self) -> List[Tuple[int, int]]:
+        if not self.grid_data:
+            return []
+        h, w = len(self.grid_data), len(self.grid_data[0])
+        pts = DesignerCore.compute_rect_tiles(
+            width=w,
+            height=h,
+            x=int(self.rect_x_var.get()),
+            y=int(self.rect_y_var.get()),
+            w=int(self.rect_w_var.get()),
+            h=int(self.rect_h_var.get()),
+            anchor=self.rect_anchor_var.get(),
+            outline=bool(self.rect_outline_var.get()),
+            thickness=max(1, int(self.rect_thick_var.get())),
+        )
+        if self.rect_sym_var.get():
+            pts = DesignerCore.compute_symmetry_points(pts, w, h, symmetry=self._get_symmetry_code())
+        return pts
+
+    def _preview_rect_panel(self) -> None:
+        try:
+            pts = self._compute_rect_panel_points()
+            self._preview_points = pts
+            self._render_preview_overlay(pts, outline_color="#f5c84c")
+            self.app.set_status(f"직사각형 미리보기: {len(pts)}칸 (기준: {self.rect_anchor_var.get()})")
+        except Exception as e:
+            messagebox.showerror("직사각형 입력 오류", str(e))
+
+    def _apply_rect_panel(self) -> None:
+        try:
+            pts = self._compute_rect_panel_points()
+            self.clear_preview()
+            changed = self._apply_points_to_canvas(pts, self.selected_tile_id, push_undo=True)
+            self.app.set_status(
+                f"직사각형 배치 완료 ({self.rect_anchor_var.get()}): 대상 {len(pts)}칸 중 {changed}칸 변경"
+            )
+        except Exception as e:
+            messagebox.showerror("직사각형 배치 오류", str(e))
+
+    def _compute_line_panel_points(self) -> List[Tuple[int, int]]:
+        if not self.grid_data:
+            return []
+        h, w = len(self.grid_data), len(self.grid_data[0])
+        pts = DesignerCore.compute_line_tiles(
+            width=w,
+            height=h,
+            x0=int(self.line_x0_var.get()),
+            y0=int(self.line_y0_var.get()),
+            x1=int(self.line_x1_var.get()),
+            y1=int(self.line_y1_var.get()),
+            thickness=max(1, int(self.line_thick_var.get())),
+        )
+        if self.line_sym_var.get():
+            pts = DesignerCore.compute_symmetry_points(pts, w, h, symmetry=self._get_symmetry_code())
+        return pts
+
+    def _preview_line_panel(self) -> None:
+        try:
+            pts = self._compute_line_panel_points()
+            self._preview_points = pts
+            self._render_preview_overlay(pts, outline_color="#f5c84c")
+            self.app.set_status(f"직선 미리보기: {len(pts)}칸")
+        except Exception as e:
+            messagebox.showerror("직선 입력 오류", str(e))
+
+    def _apply_line_panel(self) -> None:
+        try:
+            pts = self._compute_line_panel_points()
+            self.clear_preview()
+            changed = self._apply_points_to_canvas(pts, self.selected_tile_id, push_undo=True)
+            self.app.set_status(f"직선 배치 완료: 대상 {len(pts)}칸 중 {changed}칸 변경")
+        except Exception as e:
+            messagebox.showerror("직선 배치 오류", str(e))
+
+    def _compute_curve_panel_points(self) -> List[Tuple[int, int]]:
+        if not self.grid_data:
+            return []
+        h, w = len(self.grid_data), len(self.grid_data[0])
+        func_key = self._curve_label_to_key.get(self.curve_func_label_var.get(), "sine")
+        params: Dict[str, Any] = {
+            "axis": self.curve_axis_var.get(),
+            "start": float(self.curve_start_var.get()),
+            "end": float(self.curve_end_var.get()),
+            "fill_side": self._get_fill_side_code(),
+            "filled": bool(self.curve_filled_var.get()),
+        }
+        for key, var in self.curve_param_vars.items():
+            raw = var.get().strip()
+            if raw != "":
+                params[key] = float(raw)
+        pts = DesignerCore.compute_curve_tiles(
+            width=w,
+            height=h,
+            func_type=func_key,
+            params=params,
+            thickness=max(1, int(self.curve_thick_var.get())),
+        )
+        if self.curve_sym_var.get():
+            pts = DesignerCore.compute_symmetry_points(pts, w, h, symmetry=self._get_symmetry_code())
+        return pts
+
+    def _preview_curve_panel(self) -> None:
+        try:
+            pts = self._compute_curve_panel_points()
+            self._preview_points = pts
+            self._render_preview_overlay(pts, outline_color="#6fe3c1")
+            self.app.set_status(f"함수 곡선 미리보기 ({self.curve_func_label_var.get()}): {len(pts)}칸")
+        except Exception as e:
+            messagebox.showerror("함수 곡선 입력 오류", str(e))
+
+    def _apply_curve_panel(self) -> None:
+        try:
+            pts = self._compute_curve_panel_points()
+            self.clear_preview()
+            changed = self._apply_points_to_canvas(pts, self.selected_tile_id, push_undo=True)
+            self.app.set_status(
+                f"함수 곡선 배치 완료 ({self.curve_func_label_var.get()}): 대상 {len(pts)}칸 중 {changed}칸 변경"
+            )
+        except Exception as e:
+            messagebox.showerror("함수 곡선 배치 오류", str(e))
+
+    def _apply_replace_panel(self) -> None:
+        if not self.grid_data:
+            return
+        try:
+            from_t = int(self.rep_from_var.get())
+            to_t = int(self.rep_to_var.get())
+            valid = {int(t["id"]) for t in self.tile_specs}
+            if from_t not in valid or to_t not in valid:
+                raise ValueError("존재하지 않는 타일 ID입니다. 타일 팔레트를 확인하세요.")
+            rect = None
+            if self.rep_use_rect_var.get():
+                rect = (
+                    int(self.rep_x0_var.get()),
+                    int(self.rep_y0_var.get()),
+                    int(self.rep_x1_var.get()),
+                    int(self.rep_y1_var.get()),
+                )
+            self._push_undo()
+            changed = DesignerCore.replace_tiles_in_grid(self.grid_data, from_t, to_t, rect=rect)
+            if changed > 0:
+                self.dirty = True
+                self.redraw_canvas()
+                self.app.set_status(f"일괄 치환 완료: 타일 {from_t:02d} → {to_t:02d} ({changed}칸 변경)")
+            else:
+                self.undo_stack.pop()
+                self.app.set_status(f"치환 대상 타일({from_t:02d})이 없습니다.")
+        except Exception as e:
+            messagebox.showerror("일괄 치환 오류", str(e))
+
+    def _fill_scatter_full_map(self) -> None:
+        if not self.grid_data:
+            return
+        h, w = len(self.grid_data), len(self.grid_data[0])
+        self.scat_x0_var.set("0")
+        self.scat_y0_var.set("0")
+        self.scat_x1_var.set(str(max(0, w - 1)))
+        self.scat_y1_var.set(str(max(0, h - 1)))
+
+    def _compute_scatter_panel_points(self) -> List[Tuple[int, int]]:
+        if not self.grid_data:
+            return []
+        density_pct = float(self.scat_density_var.get())
+        density = max(0.0, min(1.0, density_pct / 100.0))
+        only_on = int(self.scat_only_on_var.get()) if self.scat_only_on_chk.get() else None
+        seed_raw = self.scat_seed_var.get().strip()
+        seed = int(seed_raw) if seed_raw != "" else None
+        return DesignerCore.compute_scatter_tiles(
+            self.grid_data,
+            int(self.scat_x0_var.get()),
+            int(self.scat_y0_var.get()),
+            int(self.scat_x1_var.get()),
+            int(self.scat_y1_var.get()),
+            density=density,
+            only_on_tile=only_on,
+            seed=seed,
+        )
+
+    def _preview_scatter_panel(self) -> None:
+        try:
+            pts = self._compute_scatter_panel_points()
+            self._preview_points = pts
+            self._render_preview_overlay(pts, outline_color="#b48eff")
+            self.app.set_status(f"흩뿌리기 미리보기: {len(pts)}칸 선택됨")
+        except Exception as e:
+            messagebox.showerror("흩뿌리기 입력 오류", str(e))
+
+    def _apply_scatter_panel(self) -> None:
+        try:
+            pts = self._preview_points if self._preview_points else self._compute_scatter_panel_points()
+            self.clear_preview()
+            changed = self._apply_points_to_canvas(pts, self.selected_tile_id, push_undo=True)
+            self.app.set_status(f"흩뿌리기 배치 완료: 대상 {len(pts)}칸 중 {changed}칸 변경")
+        except Exception as e:
+            messagebox.showerror("흩뿌리기 배치 오류", str(e))
+
+    # ------------------------------------------------------------------
+    # Stamp Copy / Paste / Transform Helpers
+    # ------------------------------------------------------------------
+    def _copy_stamp_region(self, start: Tuple[int, int], end: Tuple[int, int]) -> None:
+        if not self.grid_data:
+            return
+        x0, x1 = min(start[0], end[0]), max(start[0], end[0])
+        y0, y1 = min(start[1], end[1]), max(start[1], end[1])
+        self._stamp_buffer = [
+            [self.grid_data[y][x] for x in range(x0, x1 + 1)]
+            for y in range(y0, y1 + 1)
+        ]
+        sw, sh = x1 - x0 + 1, y1 - y0 + 1
+        self.stamp_info_var.set(f"스탬프 보관 중: {sw}×{sh} 타일 (클릭하여 찍기)")
+        self.tool_mode.set("stamp_paste")
+        self.app.set_status(f"스탬프 복사 완료 ({sw}×{sh}) — '스탬프 찍기' 모드로 자동 전환되었습니다.")
+
+    def _paste_stamp_at(self, ox: int, oy: int) -> None:
+        if not self.grid_data or not self._stamp_buffer:
+            self.app.set_status("복사된 스탬프가 없습니다. 먼저 '스탬프 복사'로 영역을 드래그하세요.")
+            return
+        h, w = len(self.grid_data), len(self.grid_data[0])
+        self._push_undo()
+        changed = 0
+        for dy, row in enumerate(self._stamp_buffer):
+            for dx, tid in enumerate(row):
+                tx, ty = ox + dx, oy + dy
+                if 0 <= tx < w and 0 <= ty < h:
+                    if self._paint_cell(tx, ty, tid):
+                        changed += 1
+        if changed == 0:
+            self.undo_stack.pop()
+        else:
+            self.app.set_status(f"스탬프 배치 완료 at ({ox}, {oy}): {changed}칸 변경")
+
+    def _stamp_flip_h(self) -> None:
+        if not self._stamp_buffer:
+            return
+        self._stamp_buffer = [list(reversed(row)) for row in self._stamp_buffer]
+        self.app.set_status("스탬프를 좌우 반전했습니다.")
+
+    def _stamp_flip_v(self) -> None:
+        if not self._stamp_buffer:
+            return
+        self._stamp_buffer = list(reversed(self._stamp_buffer))
+        self.app.set_status("스탬프를 상하 반전했습니다.")
+
+    def _stamp_rotate_cw(self) -> None:
+        if not self._stamp_buffer:
+            return
+        sh = len(self._stamp_buffer)
+        sw = len(self._stamp_buffer[0]) if sh else 0
+        self._stamp_buffer = [
+            [self._stamp_buffer[sh - 1 - r][c] for r in range(sh)]
+            for c in range(sw)
+        ]
+        self.stamp_info_var.set(f"스탬프 보관 중: {sh}×{sw} 타일 (90° 회전됨)")
+        self.app.set_status("스탬프를 시계 방향 90° 회전했습니다.")
+
+    # ------------------------------------------------------------------
+    # Undo / Redo / Shortcuts
+    # ------------------------------------------------------------------
+    def _is_map_tab_active_and_not_typing(self) -> bool:
+        try:
+            if self.app.notebook.index(self.app.notebook.select()) != 0:
+                return False
+            focus = self.app.focus_get()
+            if isinstance(focus, (tk.Entry, ttk.Entry, tk.Text, ttk.Spinbox, ttk.Combobox)):
+                return False
+            return True
+        except Exception:
+            return False
+
+    def _on_shortcut_undo(self, _event=None) -> None:
+        if self._is_map_tab_active_and_not_typing():
+            self.undo()
+
+    def _on_shortcut_redo(self, _event=None) -> None:
+        if self._is_map_tab_active_and_not_typing():
+            self.redo()
+
+    def _on_shortcut_escape(self, _event=None) -> None:
+        try:
+            if self.app.notebook.index(self.app.notebook.select()) == 0:
+                self._cancel_pick_mode()
+                self._drag_start = None
+                self.clear_preview()
+        except Exception:
+            pass
 
     def undo(self) -> None:
         if not self.undo_stack:
             return
+        self.redo_stack.append(copy.deepcopy(self.grid_data))
+        if len(self.redo_stack) > 40:
+            self.redo_stack.pop(0)
         self.grid_data = self.undo_stack.pop()
+        self.dirty = True
         self.redraw_canvas()
-        self.app.set_status("이전 작업으로 되돌렸습니다.")
+        self.app.set_status(f"되돌리기 완료 (남은 Undo: {len(self.undo_stack)})")
+
+    def redo(self) -> None:
+        if not self.redo_stack:
+            return
+        self.undo_stack.append(copy.deepcopy(self.grid_data))
+        self.grid_data = self.redo_stack.pop()
+        self.dirty = True
+        self.redraw_canvas()
+        self.app.set_status(f"다시 실행 완료 (남은 Redo: {len(self.redo_stack)})")
 
     def save_current_map(self) -> None:
         if not self.current_map_id or not self.grid_data:

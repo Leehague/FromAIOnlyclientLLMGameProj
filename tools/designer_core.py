@@ -13,7 +13,9 @@ from __future__ import annotations
 import copy
 import datetime
 import json
+import math
 import os
+import random
 import re
 import shutil
 from collections import deque
@@ -32,6 +34,35 @@ ART_CATEGORIES: Dict[str, Tuple[int, int, str, str]] = {
     "items":      (501, 599, "assets/items",      "32x32"),
     "effects":    (601, 699, "assets/effects",    "128x32"),
     "props":      (701, 799, "assets/props",      "64x80"),
+}
+
+# Supported mathematical curve types for parametric map tile placement
+MAP_CURVE_FUNCTIONS: Dict[str, Dict[str, str]] = {
+    "linear": {
+        "label": "일차함수 (직선)",
+        "formula_x": "y = a · (x - x0) + b",
+        "formula_y": "x = a · (y - y0) + b",
+    },
+    "quadratic": {
+        "label": "이차함수 (포물선)",
+        "formula_x": "y = a · (x - h)² + k",
+        "formula_y": "x = a · (y - h)² + k",
+    },
+    "sine": {
+        "label": "사인함수 (물결/곡선)",
+        "formula_x": "y = A · sin(2π(x - x0)/P + φ°) + k",
+        "formula_y": "x = A · sin(2π(y - y0)/P + φ°) + k",
+    },
+    "cosine": {
+        "label": "코사인함수 (물결/아치)",
+        "formula_x": "y = A · cos(2π(x - x0)/P + φ°) + k",
+        "formula_y": "x = A · cos(2π(y - y0)/P + φ°) + k",
+    },
+    "ellipse": {
+        "label": "원 / 타원",
+        "formula_x": "((x - cx)/rx)² + ((y - cy)/ry)² = 1",
+        "formula_y": "((x - cx)/rx)² + ((y - cy)/ry)² = 1",
+    },
 }
 
 # Supported Design JSON documents: doc_key -> metadata
@@ -496,6 +527,541 @@ class DesignerCore:
                     q.append((nx, ny))
                     changed += 1
         return changed
+
+    # ------------------------------------------------------------------
+    # Geometric, Parametric Curve, Scatter & Batch Map Tile Placement
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _bresenham_raw(x0: int, y0: int, x1: int, y1: int) -> List[Tuple[int, int]]:
+        """Classic integer Bresenham line between (x0, y0) and (x1, y1)."""
+        pts: List[Tuple[int, int]] = []
+        dx = abs(x1 - x0)
+        dy = -abs(y1 - y0)
+        sx = 1 if x0 < x1 else -1
+        sy = 1 if y0 < y1 else -1
+        err = dx + dy
+        cx, cy = x0, y0
+        while True:
+            pts.append((cx, cy))
+            if cx == x1 and cy == y1:
+                break
+            e2 = 2 * err
+            if e2 >= dy:
+                err += dy
+                cx += sx
+            if e2 <= dx:
+                err += dx
+                cy += sy
+        return pts
+
+    @staticmethod
+    def _stamp_points(
+        points: List[Tuple[int, int]],
+        width: int,
+        height: int,
+        thickness: int = 1,
+        shape: str = "auto",
+    ) -> List[Tuple[int, int]]:
+        """Expand integer points with a brush footprint of diameter `thickness` and clip to map bounds."""
+        t = max(1, int(thickness))
+        if width <= 0 or height <= 0:
+            return []
+        if t == 1:
+            result_set = {(x, y) for (x, y) in points if 0 <= x < width and 0 <= y < height}
+            return sorted(result_set, key=lambda p: (p[1], p[0]))
+
+        lo = -(t // 2)
+        hi = lo + t - 1
+        use_circle = (shape == "circle") or (shape == "auto" and t >= 4)
+        center_offset = (lo + hi) * 0.5
+        radius_sq = (t * 0.5) ** 2 + 0.05
+
+        offsets: List[Tuple[int, int]] = []
+        for dy in range(lo, hi + 1):
+            for dx in range(lo, hi + 1):
+                if use_circle:
+                    dist_sq = (dx - center_offset) ** 2 + (dy - center_offset) ** 2
+                    if dist_sq > radius_sq:
+                        continue
+                offsets.append((dx, dy))
+
+        result_set = set()
+        for px, py in points:
+            for dx, dy in offsets:
+                nx, ny = px + dx, py + dy
+                if 0 <= nx < width and 0 <= ny < height:
+                    result_set.add((nx, ny))
+        return sorted(result_set, key=lambda p: (p[1], p[0]))
+
+    @staticmethod
+    def compute_symmetry_points(
+        points: List[Tuple[int, int]],
+        width: int,
+        height: int,
+        symmetry: str = "none",
+    ) -> List[Tuple[int, int]]:
+        """Mirror tile coordinates across horizontal/vertical map axes ('none', 'x', 'y', 'xy')."""
+        sym = (symmetry or "none").lower().strip()
+        if sym == "none" or width <= 0 or height <= 0:
+            return sorted(
+                {(x, y) for (x, y) in points if 0 <= x < width and 0 <= y < height},
+                key=lambda p: (p[1], p[0]),
+            )
+        out = set()
+        for x, y in points:
+            candidates = [(x, y)]
+            if sym in ("x", "xy"):
+                candidates.append((width - 1 - x, y))
+            if sym in ("y", "xy"):
+                candidates.append((x, height - 1 - y))
+            if sym == "xy":
+                candidates.append((width - 1 - x, height - 1 - y))
+            for cx, cy in candidates:
+                if 0 <= cx < width and 0 <= cy < height:
+                    out.add((cx, cy))
+        return sorted(out, key=lambda p: (p[1], p[0]))
+
+    @staticmethod
+    def compute_rect_tiles(
+        width: int,
+        height: int,
+        x: int,
+        y: int,
+        w: int,
+        h: int,
+        anchor: str = "top_left",
+        outline: bool = False,
+        thickness: int = 1,
+    ) -> List[Tuple[int, int]]:
+        """Compute rectangle tile coordinates using top_left (x,y,w,h) or center (cx,cy,w,h)."""
+        if w < 1 or h < 1:
+            raise ValueError("Rectangle width (w) and height (h) must be >= 1")
+        t = max(1, int(thickness))
+        anc = (anchor or "top_left").lower().replace("-", "_").strip()
+        if anc == "top_left":
+            x0, y0 = int(x), int(y)
+        elif anc == "center":
+            x0 = int(x) - (int(w) // 2)
+            y0 = int(y) - (int(h) // 2)
+        else:
+            raise ValueError(f"Unsupported anchor mode '{anchor}'. Use 'top_left' or 'center'.")
+
+        x1 = x0 + int(w) - 1
+        y1 = y0 + int(h) - 1
+
+        pts: List[Tuple[int, int]] = []
+        ry0 = max(0, y0)
+        ry1 = min(height - 1, y1)
+        rx0 = max(0, x0)
+        rx1 = min(width - 1, x1)
+        for ty in range(ry0, ry1 + 1):
+            for tx in range(rx0, rx1 + 1):
+                if outline:
+                    on_edge = (
+                        (tx - x0) < t
+                        or (x1 - tx) < t
+                        or (ty - y0) < t
+                        or (y1 - ty) < t
+                    )
+                    if not on_edge:
+                        continue
+                pts.append((tx, ty))
+        return pts
+
+    @staticmethod
+    def compute_line_tiles(
+        width: int,
+        height: int,
+        x0: int,
+        y0: int,
+        x1: int,
+        y1: int,
+        thickness: int = 1,
+    ) -> List[Tuple[int, int]]:
+        """Compute line tile coordinates from (x0, y0) to (x1, y1) with optional brush thickness."""
+        raw = DesignerCore._bresenham_raw(int(x0), int(y0), int(x1), int(y1))
+        return DesignerCore._stamp_points(raw, width, height, thickness=thickness)
+
+    @staticmethod
+    def compute_ellipse_tiles(
+        width: int,
+        height: int,
+        cx: float,
+        cy: float,
+        rx: float,
+        ry: float,
+        filled: bool = False,
+        thickness: int = 1,
+    ) -> List[Tuple[int, int]]:
+        """Compute circle/ellipse tile coordinates (filled or hollow outline)."""
+        rx_f = abs(float(rx))
+        ry_f = abs(float(ry))
+        if rx_f <= 0.0 and ry_f <= 0.0:
+            return DesignerCore._stamp_points([(int(round(cx)), int(round(cy)))], width, height, thickness=thickness)
+
+        if filled:
+            eff_rx = max(rx_f, 0.5)
+            eff_ry = max(ry_f, 0.5)
+            min_x = max(0, int(math.floor(cx - eff_rx)))
+            max_x = min(width - 1, int(math.ceil(cx + eff_rx)))
+            min_y = max(0, int(math.floor(cy - eff_ry)))
+            max_y = min(height - 1, int(math.ceil(cy + eff_ry)))
+            pts: List[Tuple[int, int]] = []
+            for ty in range(min_y, max_y + 1):
+                for tx in range(min_x, max_x + 1):
+                    val = ((tx - cx) / eff_rx) ** 2 + ((ty - cy) / eff_ry) ** 2
+                    if val <= 1.0 + 1e-6:
+                        pts.append((tx, ty))
+            return pts
+
+        steps = max(72, int(2.0 * math.pi * max(rx_f, ry_f, 1.0) * 4.0))
+        raw_pts: List[Tuple[int, int]] = []
+        prev: Optional[Tuple[int, int]] = None
+        for i in range(steps + 1):
+            theta = (2.0 * math.pi * i) / steps
+            px = int(round(cx + rx_f * math.cos(theta)))
+            py = int(round(cy + ry_f * math.sin(theta)))
+            cur = (px, py)
+            if prev is None:
+                raw_pts.append(cur)
+            elif cur != prev:
+                raw_pts.extend(DesignerCore._bresenham_raw(prev[0], prev[1], cur[0], cur[1]))
+            prev = cur
+        return DesignerCore._stamp_points(raw_pts, width, height, thickness=thickness)
+
+    @staticmethod
+    def compute_curve_tiles(
+        width: int,
+        height: int,
+        func_type: str,
+        params: Dict[str, Any],
+        thickness: int = 1,
+    ) -> List[Tuple[int, int]]:
+        """
+        Compute tile coordinates along a mathematical curve.
+
+        Supported `func_type`:
+          - 'linear':    y = a * (x - x0) + b        (or x = a * (y - y0) + b when axis='y')
+          - 'quadratic': y = a * (x - h)^2 + k       (vertex form)
+          - 'sine':      y = amp * sin(2*pi*(x - x0)/period + rad(phase)) + k
+          - 'cosine':    y = amp * cos(2*pi*(x - x0)/period + rad(phase)) + k
+          - 'ellipse':   center (cx, cy), radii (rx, ry), filled=bool
+
+        Optional `params`:
+          - axis: 'x' (default, y=f(x)) or 'y' (x=f(y))
+          - start, end: domain range along axis (defaults to full map span)
+          - fill_side: 'none' (default), 'above' (y <= f(x) or x <= f(y)), 'below' (y >= f(x) or x >= f(y))
+        """
+        ft = (func_type or "").lower().strip()
+        if ft not in MAP_CURVE_FUNCTIONS:
+            raise ValueError(f"Unsupported curve function '{func_type}'. Choose from: {', '.join(MAP_CURVE_FUNCTIONS)}")
+
+        if ft == "ellipse":
+            cx = float(params.get("cx", width * 0.5))
+            cy = float(params.get("cy", height * 0.5))
+            rx = float(params.get("rx", 5.0))
+            ry = float(params.get("ry", 5.0))
+            filled = bool(params.get("filled", False))
+            return DesignerCore.compute_ellipse_tiles(width, height, cx, cy, rx, ry, filled=filled, thickness=thickness)
+
+        axis = str(params.get("axis", "x")).lower().strip()
+        if axis not in ("x", "y"):
+            raise ValueError("axis must be 'x' or 'y'")
+        fill_side = str(params.get("fill_side", "none")).lower().strip()
+        if fill_side not in ("none", "above", "below"):
+            raise ValueError("fill_side must be 'none', 'above', or 'below'")
+
+        max_domain = (width - 1) if axis == "x" else (height - 1)
+        t_start = float(params.get("start", 0))
+        t_end = float(params.get("end", max_domain))
+        if t_start > t_end:
+            t_start, t_end = t_end, t_start
+
+        def eval_fn(t: float) -> float:
+            if ft == "linear":
+                a = float(params.get("a", 0.0))
+                x0 = float(params.get("x0", t_start))
+                b = float(params.get("b", height * 0.5 if axis == "x" else width * 0.5))
+                return a * (t - x0) + b
+            if ft == "quadratic":
+                a = float(params.get("a", 0.05))
+                h = float(params.get("h", (t_start + t_end) * 0.5))
+                k = float(params.get("k", height * 0.5 if axis == "x" else width * 0.5))
+                return a * ((t - h) ** 2) + k
+            # sine or cosine
+            amp = float(params.get("amp", 4.0))
+            period = float(params.get("period", 16.0))
+            if abs(period) < 1e-6:
+                raise ValueError("period must be non-zero")
+            x0 = float(params.get("x0", t_start))
+            phase_deg = float(params.get("phase", 0.0))
+            k = float(params.get("k", height * 0.5 if axis == "x" else width * 0.5))
+            angle = (2.0 * math.pi * (t - x0) / period) + math.radians(phase_deg)
+            trig = math.sin(angle) if ft == "sine" else math.cos(angle)
+            return amp * trig + k
+
+        # Fill-side mode fills all tiles on one side of the curve within [t_start, t_end]
+        if fill_side in ("above", "below"):
+            out_set = set()
+            i_start = max(0, int(math.floor(t_start)))
+            i_end = min(max_domain, int(math.ceil(t_end)))
+            if axis == "x":
+                for tx in range(i_start, i_end + 1):
+                    fy = eval_fn(float(tx))
+                    for ty in range(height):
+                        if (fill_side == "above" and ty <= fy + 1e-6) or (fill_side == "below" and ty >= fy - 1e-6):
+                            out_set.add((tx, ty))
+            else:
+                for ty in range(i_start, i_end + 1):
+                    fx = eval_fn(float(ty))
+                    for tx in range(width):
+                        if (fill_side == "above" and tx <= fx + 1e-6) or (fill_side == "below" and tx >= fx - 1e-6):
+                            out_set.add((tx, ty))
+            return sorted(out_set, key=lambda p: (p[1], p[0]))
+
+        # Sub-tile continuous sampling + Bresenham bridging prevents gaps on steep slopes
+        span = max(0.0, t_end - t_start)
+        steps = max(1, int(math.ceil(span * 4.0)))
+        raw_pts: List[Tuple[int, int]] = []
+        prev: Optional[Tuple[int, int]] = None
+        for i in range(steps + 1):
+            t = t_start + (span * i / steps) if steps > 0 else t_start
+            v = eval_fn(t)
+            if not math.isfinite(v):
+                prev = None
+                continue
+            if axis == "x":
+                cur = (int(round(t)), int(round(v)))
+            else:
+                cur = (int(round(v)), int(round(t)))
+            if prev is None:
+                raw_pts.append(cur)
+            elif cur != prev:
+                # Only bridge if both endpoints are near/inside reasonable bounds to avoid massive off-screen spans
+                if (
+                    -width <= prev[0] <= 2 * width
+                    and -height <= prev[1] <= 2 * height
+                    and -width <= cur[0] <= 2 * width
+                    and -height <= cur[1] <= 2 * height
+                ):
+                    raw_pts.extend(DesignerCore._bresenham_raw(prev[0], prev[1], cur[0], cur[1]))
+                else:
+                    raw_pts.append(cur)
+            prev = cur
+
+        return DesignerCore._stamp_points(raw_pts, width, height, thickness=thickness)
+
+    @staticmethod
+    def compute_scatter_tiles(
+        grid: List[List[int]],
+        x0: int,
+        y0: int,
+        x1: int,
+        y1: int,
+        density: float = 0.2,
+        only_on_tile: Optional[int] = None,
+        seed: Optional[int] = None,
+    ) -> List[Tuple[int, int]]:
+        """Randomly scatter tiles inside (x0, y0)-(x1, y1) with given probability density (0..1)."""
+        h = len(grid)
+        w = len(grid[0]) if h else 0
+        if w == 0 or h == 0:
+            return []
+        d = max(0.0, min(1.0, float(density)))
+        xa, xb = max(0, min(x0, x1)), min(w - 1, max(x0, x1))
+        ya, yb = max(0, min(y0, y1)), min(h - 1, max(y0, y1))
+        rng = random.Random(seed)
+        pts: List[Tuple[int, int]] = []
+        for ty in range(ya, yb + 1):
+            for tx in range(xa, xb + 1):
+                if only_on_tile is not None and grid[ty][tx] != only_on_tile:
+                    continue
+                if rng.random() < d:
+                    pts.append((tx, ty))
+        return pts
+
+    @staticmethod
+    def apply_tile_points_to_grid(
+        grid: List[List[int]],
+        points: List[Tuple[int, int]],
+        tile_id: int,
+    ) -> int:
+        """Apply `tile_id` to all in-bounds `points` in `grid`. Returns number of tiles actually changed."""
+        h = len(grid)
+        w = len(grid[0]) if h else 0
+        changed = 0
+        for x, y in points:
+            if 0 <= y < h and 0 <= x < w and grid[y][x] != tile_id:
+                grid[y][x] = tile_id
+                changed += 1
+        return changed
+
+    @staticmethod
+    def replace_tiles_in_grid(
+        grid: List[List[int]],
+        from_tile: int,
+        to_tile: int,
+        rect: Optional[Tuple[int, int, int, int]] = None,
+    ) -> int:
+        """Replace all occurrences of `from_tile` with `to_tile` across whole map or optional rect (x0,y0,x1,y1)."""
+        h = len(grid)
+        w = len(grid[0]) if h else 0
+        if w == 0 or h == 0 or from_tile == to_tile:
+            return 0
+        if rect is not None:
+            x0, y0, x1, y1 = rect
+            xa, xb = max(0, min(x0, x1)), min(w - 1, max(x0, x1))
+            ya, yb = max(0, min(y0, y1)), min(h - 1, max(y0, y1))
+        else:
+            xa, xb, ya, yb = 0, w - 1, 0, h - 1
+        changed = 0
+        for ty in range(ya, yb + 1):
+            for tx in range(xa, xb + 1):
+                if grid[ty][tx] == from_tile:
+                    grid[ty][tx] = to_tile
+                    changed += 1
+        return changed
+
+    def _validate_tile_id(self, tile_id: int) -> None:
+        valid = self.get_tile_map()
+        if tile_id not in valid:
+            raise ValueError(f"Invalid tile ID {tile_id}. Check data/tiles.json.")
+
+    def place_map_rect(
+        self,
+        map_id: str,
+        tile_id: int,
+        x: int,
+        y: int,
+        w: int,
+        h: int,
+        anchor: str = "top_left",
+        outline: bool = False,
+        thickness: int = 1,
+        symmetry: str = "none",
+    ) -> Dict[str, Any]:
+        self._validate_tile_id(tile_id)
+        m = self.load_map(map_id)
+        pts = self.compute_rect_tiles(m["width"], m["height"], x, y, w, h, anchor=anchor, outline=outline, thickness=thickness)
+        pts = self.compute_symmetry_points(pts, m["width"], m["height"], symmetry=symmetry)
+        changed = self.apply_tile_points_to_grid(m["grid"], pts, tile_id)
+        self.save_map_grid(map_id, m["grid"], m["comments"])
+        return {
+            "map_id": map_id,
+            "tile_id": tile_id,
+            "anchor": anchor,
+            "outline": bool(outline),
+            "thickness": max(1, int(thickness)),
+            "symmetry": symmetry,
+            "target_count": len(pts),
+            "changed_count": changed,
+        }
+
+    def place_map_line(
+        self,
+        map_id: str,
+        tile_id: int,
+        x0: int,
+        y0: int,
+        x1: int,
+        y1: int,
+        thickness: int = 1,
+        symmetry: str = "none",
+    ) -> Dict[str, Any]:
+        self._validate_tile_id(tile_id)
+        m = self.load_map(map_id)
+        pts = self.compute_line_tiles(m["width"], m["height"], x0, y0, x1, y1, thickness=thickness)
+        pts = self.compute_symmetry_points(pts, m["width"], m["height"], symmetry=symmetry)
+        changed = self.apply_tile_points_to_grid(m["grid"], pts, tile_id)
+        self.save_map_grid(map_id, m["grid"], m["comments"])
+        return {
+            "map_id": map_id,
+            "tile_id": tile_id,
+            "start": [x0, y0],
+            "end": [x1, y1],
+            "thickness": max(1, int(thickness)),
+            "symmetry": symmetry,
+            "target_count": len(pts),
+            "changed_count": changed,
+        }
+
+    def place_map_curve(
+        self,
+        map_id: str,
+        tile_id: int,
+        func_type: str,
+        params: Dict[str, Any],
+        thickness: int = 1,
+        symmetry: str = "none",
+    ) -> Dict[str, Any]:
+        self._validate_tile_id(tile_id)
+        m = self.load_map(map_id)
+        pts = self.compute_curve_tiles(m["width"], m["height"], func_type, params, thickness=thickness)
+        pts = self.compute_symmetry_points(pts, m["width"], m["height"], symmetry=symmetry)
+        changed = self.apply_tile_points_to_grid(m["grid"], pts, tile_id)
+        self.save_map_grid(map_id, m["grid"], m["comments"])
+        return {
+            "map_id": map_id,
+            "tile_id": tile_id,
+            "func": func_type,
+            "params": params,
+            "thickness": max(1, int(thickness)),
+            "symmetry": symmetry,
+            "target_count": len(pts),
+            "changed_count": changed,
+        }
+
+    def replace_map_tiles(
+        self,
+        map_id: str,
+        from_tile: int,
+        to_tile: int,
+        rect: Optional[Tuple[int, int, int, int]] = None,
+    ) -> Dict[str, Any]:
+        self._validate_tile_id(from_tile)
+        self._validate_tile_id(to_tile)
+        m = self.load_map(map_id)
+        changed = self.replace_tiles_in_grid(m["grid"], from_tile, to_tile, rect=rect)
+        self.save_map_grid(map_id, m["grid"], m["comments"])
+        return {
+            "map_id": map_id,
+            "from_tile": from_tile,
+            "to_tile": to_tile,
+            "rect": list(rect) if rect is not None else None,
+            "changed_count": changed,
+        }
+
+    def scatter_map_tiles(
+        self,
+        map_id: str,
+        tile_id: int,
+        x0: int,
+        y0: int,
+        x1: int,
+        y1: int,
+        density: float = 0.2,
+        only_on_tile: Optional[int] = None,
+        seed: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        self._validate_tile_id(tile_id)
+        if only_on_tile is not None:
+            self._validate_tile_id(only_on_tile)
+        m = self.load_map(map_id)
+        pts = self.compute_scatter_tiles(
+            m["grid"], x0, y0, x1, y1, density=density, only_on_tile=only_on_tile, seed=seed
+        )
+        changed = self.apply_tile_points_to_grid(m["grid"], pts, tile_id)
+        self.save_map_grid(map_id, m["grid"], m["comments"])
+        return {
+            "map_id": map_id,
+            "tile_id": tile_id,
+            "region": [x0, y0, x1, y1],
+            "density": density,
+            "only_on_tile": only_on_tile,
+            "seed": seed,
+            "target_count": len(pts),
+            "changed_count": changed,
+        }
 
     def resize_map(
         self, map_id: str, new_width: int, new_height: int, fill_tile: int = 0
