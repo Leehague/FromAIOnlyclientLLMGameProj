@@ -221,8 +221,8 @@
           ],
           "target_map": "map_hyesan",
           "target_tile": [
-            28,
-            11
+            59,
+            20
           ],
           "label": "혜산진·경흥대로 (서쪽 관문)",
           "interact_only": true
@@ -504,7 +504,41 @@
         "order": 8,
         "province": "장백산 갑산부 운흥촌",
         "subtitle": "고향 마을 · 6대 심리스 대지 (96×64)"
-      }
+      },
+      "interactables": [
+        {
+          "id": "town_prop_jangseung_n",
+          "kind": "prop",
+          "label": "천하대장군 장승",
+          "tile": [
+            3,
+            10
+          ],
+          "art_id": 716,
+          "render_w": 54,
+          "render_h": 82,
+          "pivot_y_ratio": 0.86,
+          "collision_radius": 12.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "town_prop_jangseung_s",
+          "kind": "prop",
+          "label": "지하여장군 장승",
+          "tile": [
+            3,
+            13
+          ],
+          "art_id": 716,
+          "render_w": 54,
+          "render_h": 82,
+          "pivot_y_ratio": 0.86,
+          "collision_radius": 12.0,
+          "y_sort": true,
+          "show_label": false
+        }
+      ]
     },
     {
       "id": "field",
@@ -998,8 +1032,8 @@
           ],
           "target_map": "map_pocheon",
           "target_tile": [
-            2,
-            11
+            4,
+            20
           ],
           "label": "누원·포천 길 (동쪽 경흥대로)",
           "interact_only": false
@@ -1154,7 +1188,13 @@
             110,
             75,
             255
-          ]
+          ],
+          "art_id": 701,
+          "render_w": 48,
+          "render_h": 60,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 11.0,
+          "y_sort": true
         },
         {
           "id": "hanyang_east_gate",
@@ -1172,7 +1212,45 @@
             240,
             180,
             255
-          ]
+          ],
+          "art_id": 702,
+          "render_w": 84,
+          "render_h": 84,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 0.0,
+          "y_sort": true
+        },
+        {
+          "id": "hanyang_prop_brazier_shop",
+          "kind": "prop",
+          "label": "종로 고서점 청동 화로",
+          "tile": [
+            7,
+            18
+          ],
+          "art_id": 701,
+          "render_w": 44,
+          "render_h": 56,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 10.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "hanyang_prop_north_arch",
+          "kind": "prop",
+          "label": "낙산 암문 석조 아치",
+          "tile": [
+            52,
+            8
+          ],
+          "art_id": 702,
+          "render_w": 76,
+          "render_h": 76,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 0.0,
+          "y_sort": true,
+          "show_label": false
         }
       ],
       "boss_spawn": null,
@@ -1269,8 +1347,8 @@
       "warps": [
         {
           "tile": [
-            1,
-            11
+            2,
+            20
           ],
           "target_map": "map_hanyang",
           "target_tile": [
@@ -1282,13 +1360,13 @@
         },
         {
           "tile": [
-            30,
-            11
+            61,
+            20
           ],
           "target_map": "map_cheorwon",
           "target_tile": [
-            2,
-            11
+            4,
+            20
           ],
           "label": "철원·김화 고석정 (동쪽)",
           "interact_only": false
@@ -1298,22 +1376,36 @@
         {
           "monster_id": "geuseundae",
           "tile": [
-            16,
-            8
+            29,
+            20
           ]
         },
         {
           "monster_id": "geuseundae",
           "tile": [
-            25,
-            14
+            42,
+            22
+          ]
+        },
+        {
+          "monster_id": "geuseundae",
+          "tile": [
+            52,
+            18
           ]
         },
         {
           "monster_id": "slime",
           "tile": [
-            14,
-            16
+            24,
+            24
+          ]
+        },
+        {
+          "monster_id": "slime",
+          "tile": [
+            44,
+            15
           ]
         }
       ],
@@ -1325,8 +1417,8 @@
           "label": "축석령 하단 돌탑(基)",
           "inspect_text": "축석령 전설 ①: 고개 아래 첫 돌을 놓아야 땅의 기운이 가라앉는다.",
           "tile": [
-            12,
-            8
+            24,
+            15
           ],
           "order_index": 1,
           "total_in_group": 3,
@@ -1337,9 +1429,10 @@
             95,
             255
           ],
-          "art_id": 20,
-          "render_w": 44,
-          "render_h": 54,
+          "art_id": 703,
+          "lit_art_id": 704,
+          "render_w": 52,
+          "render_h": 66,
           "pivot_y_ratio": 0.84,
           "collision_radius": 13.0,
           "y_sort": true
@@ -1351,8 +1444,8 @@
           "label": "축석령 중단 돌탑(腰)",
           "inspect_text": "축석령 전설 ②: 고개 허리의 돌을 쌓아 나그네의 평안을 빈다.",
           "tile": [
-            16,
-            14
+            36,
+            26
           ],
           "order_index": 2,
           "total_in_group": 3,
@@ -1363,9 +1456,10 @@
             95,
             255
           ],
-          "art_id": 20,
-          "render_w": 44,
-          "render_h": 54,
+          "art_id": 703,
+          "lit_art_id": 704,
+          "render_w": 52,
+          "render_h": 66,
           "pivot_y_ratio": 0.84,
           "collision_radius": 13.0,
           "y_sort": true
@@ -1377,8 +1471,8 @@
           "label": "축석령 상단 돌탑(頂)",
           "inspect_text": "축석령 전설 ③: 마지막 꼭대기 돌을 올리자 안개가 걷힌다!",
           "tile": [
-            24,
-            9
+            49,
+            14
           ],
           "order_index": 3,
           "total_in_group": 3,
@@ -1389,26 +1483,59 @@
             95,
             255
           ],
-          "art_id": 20,
-          "render_w": 44,
-          "render_h": 54,
+          "art_id": 703,
+          "lit_art_id": 704,
+          "render_w": 52,
+          "render_h": 66,
           "pivot_y_ratio": 0.84,
           "collision_radius": 13.0,
           "y_sort": true
         },
         {
-          "id": "pocheon_prop_cairn",
+          "id": "pocheon_prop_cairn_gate_n",
           "kind": "prop",
-          "label": "축석령 옛 서낭 돌탑",
+          "label": "축석령 어귀 북측 서낭 돌탑",
           "tile": [
-            12,
-            6
+            19,
+            17
           ],
-          "art_id": 20,
-          "render_w": 52,
+          "art_id": 703,
+          "render_w": 48,
+          "render_h": 60,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 12.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "pocheon_prop_cairn_gate_s",
+          "kind": "prop",
+          "label": "축석령 어귀 남측 서낭 돌탑",
+          "tile": [
+            19,
+            23
+          ],
+          "art_id": 703,
+          "render_w": 48,
+          "render_h": 60,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 12.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "pocheon_prop_cairn_east",
+          "kind": "prop",
+          "label": "고개마루 옛 서낭 돌탑",
+          "tile": [
+            56,
+            17
+          ],
+          "art_id": 703,
+          "render_w": 50,
           "render_h": 64,
           "pivot_y_ratio": 0.85,
-          "collision_radius": 15.0,
+          "collision_radius": 13.0,
           "y_sort": true,
           "show_label": false
         }
@@ -1421,7 +1548,60 @@
         "order": 2,
         "province": "경기도 포천",
         "subtitle": "축석령 돌탑 · 도깨비불 부적 첫 해금"
-      }
+      },
+      "regions": [
+        {
+          "id": "pocheon_nuwon",
+          "name": "누원점 산중 주막거리",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [
+            240,
+            236,
+            220
+          ],
+          "bounds": [
+            0,
+            0,
+            20,
+            40
+          ]
+        },
+        {
+          "id": "pocheon_pass",
+          "name": "축석령 소나무 고개",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            222,
+            232,
+            224
+          ],
+          "bounds": [
+            20,
+            0,
+            25,
+            40
+          ]
+        },
+        {
+          "id": "pocheon_ridge",
+          "name": "축석령 상단 서낭 능선",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            218,
+            228,
+            236
+          ],
+          "bounds": [
+            45,
+            0,
+            19,
+            40
+          ]
+        }
+      ]
     },
     {
       "id": "map_cheorwon",
@@ -1437,26 +1617,26 @@
       "warps": [
         {
           "tile": [
-            1,
-            11
+            2,
+            20
           ],
           "target_map": "map_pocheon",
           "target_tile": [
-            28,
-            11
+            59,
+            20
           ],
           "label": "누원·포천 축석령 (서쪽)",
           "interact_only": false
         },
         {
           "tile": [
-            30,
-            11
+            61,
+            20
           ],
           "target_map": "map_cheollyeong",
           "target_tile": [
-            2,
-            11
+            4,
+            20
           ],
           "label": "회양·철령 관문 (동쪽)",
           "interact_only": false
@@ -1466,22 +1646,36 @@
         {
           "monster_id": "susalgwi",
           "tile": [
-            14,
-            15
+            28,
+            21
           ]
         },
         {
           "monster_id": "susalgwi",
           "tile": [
-            20,
-            8
+            39,
+            19
+          ]
+        },
+        {
+          "monster_id": "susalgwi",
+          "tile": [
+            47,
+            22
           ]
         },
         {
           "monster_id": "goblin",
           "tile": [
-            23,
+            33,
             15
+          ]
+        },
+        {
+          "monster_id": "goblin",
+          "tile": [
+            55,
+            18
           ]
         }
       ],
@@ -1493,8 +1687,8 @@
           "label": "고석정 꺽지 바위 표식",
           "inspect_text": "임꺽정 은신처 바위 뒤에 청운도사의 행서: '철령 안개 너머로 향한다.'",
           "tile": [
-            14,
-            7
+            33,
+            10
           ],
           "quest_target_id": "cheorwon_kkeokji_clue",
           "accent_color": [
@@ -1502,7 +1696,13 @@
             215,
             245,
             255
-          ]
+          ],
+          "art_id": 705,
+          "render_w": 66,
+          "render_h": 54,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 14.0,
+          "y_sort": true
         },
         {
           "id": "cheorwon_escort_start",
@@ -1511,8 +1711,8 @@
           "label": "김화 보부상 수레 (호위 시작)",
           "inspect_text": "보부상을 고석정 나루터까지 이동 호위한 뒤 거점을 방어하세요!",
           "tile": [
-            8,
-            12
+            14,
+            20
           ],
           "quest_target_id": "cheorwon_escort",
           "accent_color": [
@@ -1520,7 +1720,13 @@
             210,
             85,
             255
-          ]
+          ],
+          "art_id": 706,
+          "render_w": 66,
+          "render_h": 54,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 14.0,
+          "y_sort": true
         },
         {
           "id": "cheorwon_escort_goal",
@@ -1529,8 +1735,8 @@
           "label": "고석정 나루터 (호위/방어 거점)",
           "inspect_text": "보부상 호위 목적지이자 거점 방어 구역입니다.",
           "tile": [
-            25,
-            11
+            51,
+            20
           ],
           "quest_target_id": "cheorwon_escort",
           "accent_color": [
@@ -1538,7 +1744,61 @@
             245,
             150,
             255
-          ]
+          ],
+          "art_id": 707,
+          "render_w": 54,
+          "render_h": 68,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 11.0,
+          "y_sort": true
+        },
+        {
+          "id": "cheorwon_prop_cart_aux",
+          "kind": "prop",
+          "label": "김화 역참 행상 수레",
+          "tile": [
+            11,
+            24
+          ],
+          "art_id": 706,
+          "render_w": 62,
+          "render_h": 50,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 13.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "cheorwon_prop_ferry_w",
+          "kind": "prop",
+          "label": "고석정 나루터 서측 초롱 말뚝",
+          "tile": [
+            48,
+            25
+          ],
+          "art_id": 707,
+          "render_w": 48,
+          "render_h": 60,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 10.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "cheorwon_prop_ferry_e",
+          "kind": "prop",
+          "label": "고석정 나루터 동측 초롱 말뚝",
+          "tile": [
+            55,
+            25
+          ],
+          "art_id": 707,
+          "render_w": 48,
+          "render_h": 60,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 10.0,
+          "y_sort": true,
+          "show_label": false
         }
       ],
       "boss_spawn": null,
@@ -1549,7 +1809,60 @@
         "order": 3,
         "province": "강원도 철원·김화",
         "subtitle": "한탄강 고석정 · 보부상 하이브리드 호위"
-      }
+      },
+      "regions": [
+        {
+          "id": "cheorwon_kimhwa",
+          "name": "김화 보부상 역참",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [
+            238,
+            234,
+            220
+          ],
+          "bounds": [
+            0,
+            0,
+            21,
+            40
+          ]
+        },
+        {
+          "id": "cheorwon_canyon",
+          "name": "한탄강 현무암 협곡",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            214,
+            230,
+            238
+          ],
+          "bounds": [
+            21,
+            0,
+            25,
+            40
+          ]
+        },
+        {
+          "id": "cheorwon_goseokjeong",
+          "name": "고석정 나루터 거점",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            218,
+            234,
+            244
+          ],
+          "bounds": [
+            46,
+            0,
+            18,
+            40
+          ]
+        }
+      ]
     },
     {
       "id": "map_cheollyeong",
@@ -1565,28 +1878,28 @@
       "warps": [
         {
           "tile": [
-            1,
-            11
+            2,
+            20
           ],
           "target_map": "map_cheorwon",
           "target_tile": [
-            28,
-            11
+            59,
+            20
           ],
           "label": "철원·김화 고석정 (서쪽)",
           "interact_only": false
         },
         {
           "tile": [
-            30,
-            11
+            61,
+            20
           ],
           "target_map": "map_hamheung",
           "target_tile": [
-            2,
-            11
+            4,
+            20
           ],
-          "label": "안변·함흥·북청 (동쪽)",
+          "label": "안변·함흥·북청 장터 (동쪽)",
           "interact_only": false
         }
       ],
@@ -1594,22 +1907,36 @@
         {
           "monster_id": "mangnyang",
           "tile": [
-            13,
-            16
+            29,
+            29
           ]
         },
         {
           "monster_id": "mangnyang",
           "tile": [
-            21,
-            16
+            37,
+            29
+          ]
+        },
+        {
+          "monster_id": "mangnyang",
+          "tile": [
+            49,
+            20
           ]
         },
         {
           "monster_id": "mountain_wolf",
           "tile": [
-            24,
-            7
+            29,
+            11
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            37,
+            11
           ]
         }
       ],
@@ -1621,8 +1948,8 @@
           "label": "등불 비석 [鐵嶺·雲]",
           "inspect_text": "시구: '철령(鐵嶺) 높은 봉에 쉬어 넘는 저 구름아' — (이항복 〈철령 높은 봉에〉)",
           "tile": [
-            10,
-            7
+            25,
+            13
           ],
           "order_index": 1,
           "total_in_group": 4,
@@ -1633,9 +1960,10 @@
             255,
             255
           ],
-          "art_id": 22,
-          "render_w": 42,
-          "render_h": 54,
+          "art_id": 708,
+          "lit_art_id": 709,
+          "render_w": 52,
+          "render_h": 72,
           "pivot_y_ratio": 0.85,
           "collision_radius": 12.0,
           "y_sort": true
@@ -1647,8 +1975,8 @@
           "label": "등불 비석 [孤臣·雨]",
           "inspect_text": "시구: '고신원루(孤臣寃淚)를 비 삼아 띄어다가' — (이항복 〈철령 높은 봉에〉)",
           "tile": [
-            21,
-            7
+            41,
+            13
           ],
           "order_index": 2,
           "total_in_group": 4,
@@ -1659,9 +1987,10 @@
             255,
             255
           ],
-          "art_id": 22,
-          "render_w": 42,
-          "render_h": 54,
+          "art_id": 717,
+          "lit_art_id": 718,
+          "render_w": 52,
+          "render_h": 72,
           "pivot_y_ratio": 0.85,
           "collision_radius": 12.0,
           "y_sort": true
@@ -1673,8 +2002,8 @@
           "label": "등불 비석 [九重·闕]",
           "inspect_text": "시구: '임 계신 구중심처(九重深處)에' — (이항복 〈철령 높은 봉에〉)",
           "tile": [
-            10,
-            15
+            25,
+            27
           ],
           "order_index": 3,
           "total_in_group": 4,
@@ -1685,9 +2014,10 @@
             255,
             255
           ],
-          "art_id": 22,
-          "render_w": 42,
-          "render_h": 54,
+          "art_id": 717,
+          "lit_art_id": 718,
+          "render_w": 52,
+          "render_h": 72,
           "pivot_y_ratio": 0.85,
           "collision_radius": 12.0,
           "y_sort": true
@@ -1699,8 +2029,8 @@
           "label": "등불 비석 [忠情·燈]",
           "inspect_text": "시구: '뿌려 본들 어떠리' — (이항복 〈철령 높은 봉에〉 완성!)",
           "tile": [
-            21,
-            15
+            41,
+            27
           ],
           "order_index": 4,
           "total_in_group": 4,
@@ -1711,12 +2041,45 @@
             85,
             255
           ],
-          "art_id": 22,
-          "render_w": 42,
-          "render_h": 54,
+          "art_id": 708,
+          "lit_art_id": 709,
+          "render_w": 52,
+          "render_h": 72,
           "pivot_y_ratio": 0.85,
           "collision_radius": 12.0,
           "y_sort": true
+        },
+        {
+          "id": "cheollyeong_prop_gate_n",
+          "kind": "prop",
+          "label": "철령 관문 북측 석등",
+          "tile": [
+            50,
+            17
+          ],
+          "art_id": 709,
+          "render_w": 46,
+          "render_h": 64,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 10.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "cheollyeong_prop_gate_s",
+          "kind": "prop",
+          "label": "철령 관문 남측 석등",
+          "tile": [
+            50,
+            23
+          ],
+          "art_id": 718,
+          "render_w": 46,
+          "render_h": 64,
+          "pivot_y_ratio": 0.85,
+          "collision_radius": 10.0,
+          "y_sort": true,
+          "show_label": false
         }
       ],
       "boss_spawn": null,
@@ -1727,7 +2090,60 @@
         "order": 4,
         "province": "관동·관북 철령",
         "subtitle": "이항복 시조 4등불 추리 · 도력 본격 개안"
-      }
+      },
+      "regions": [
+        {
+          "id": "cheollyeong_approach",
+          "name": "회양 약초 계곡 초입",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [
+            218,
+            224,
+            238
+          ],
+          "bounds": [
+            0,
+            0,
+            18,
+            40
+          ]
+        },
+        {
+          "id": "cheollyeong_sanctum",
+          "name": "철령 팔괘 운무 도당",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            205,
+            220,
+            246
+          ],
+          "bounds": [
+            18,
+            0,
+            30,
+            40
+          ]
+        },
+        {
+          "id": "cheollyeong_gate",
+          "name": "철령 산성 관문 고개",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            214,
+            222,
+            238
+          ],
+          "bounds": [
+            48,
+            0,
+            16,
+            40
+          ]
+        }
+      ]
     },
     {
       "id": "map_hamheung",
@@ -1743,26 +2159,26 @@
       "warps": [
         {
           "tile": [
-            1,
-            11
+            2,
+            20
           ],
           "target_map": "map_cheollyeong",
           "target_tile": [
-            28,
-            11
+            59,
+            20
           ],
           "label": "회양·철령 관문 (서쪽)",
           "interact_only": false
         },
         {
           "tile": [
-            30,
-            11
+            61,
+            20
           ],
           "target_map": "map_gapsan",
           "target_tile": [
-            2,
-            11
+            4,
+            20
           ],
           "label": "갑산부·삼수 설산 (동쪽)",
           "interact_only": false
@@ -1772,22 +2188,36 @@
         {
           "monster_id": "bulgasari",
           "tile": [
-            22,
-            15
+            43,
+            22
+          ]
+        },
+        {
+          "monster_id": "bulgasari",
+          "tile": [
+            56,
+            20
           ]
         },
         {
           "monster_id": "skeleton",
           "tile": [
-            15,
-            16
+            32,
+            28
+          ]
+        },
+        {
+          "monster_id": "skeleton",
+          "tile": [
+            41,
+            12
           ]
         },
         {
           "monster_id": "goblin",
           "tile": [
-            26,
-            8
+            55,
+            25
           ]
         }
       ],
@@ -1799,8 +2229,8 @@
           "label": "북청 벽사 북 ① (청룡)",
           "inspect_text": "북청 사자놀음 벽사 북이 울리며 잡귀의 기운이 흔들린다!",
           "tile": [
-            9,
-            14
+            29,
+            15
           ],
           "order_index": 0,
           "total_in_group": 3,
@@ -1810,7 +2240,14 @@
             95,
             75,
             255
-          ]
+          ],
+          "art_id": 710,
+          "lit_art_id": 711,
+          "render_w": 54,
+          "render_h": 66,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 13.0,
+          "y_sort": true
         },
         {
           "id": "hamheung_drum_2",
@@ -1819,8 +2256,8 @@
           "label": "북청 벽사 북 ② (백호)",
           "inspect_text": "사자탈의 위엄이 장터 가득 퍼져 나간다!",
           "tile": [
-            16,
-            14
+            36,
+            25
           ],
           "order_index": 0,
           "total_in_group": 3,
@@ -1830,7 +2267,14 @@
             95,
             75,
             255
-          ]
+          ],
+          "art_id": 710,
+          "lit_art_id": 711,
+          "render_w": 54,
+          "render_h": 66,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 13.0,
+          "y_sort": true
         },
         {
           "id": "hamheung_drum_3",
@@ -1839,8 +2283,8 @@
           "label": "북청 벽사 북 ③ (주작)",
           "inspect_text": "세 번째 벽사 북이 울리며 함흥차사 실종의 요마 결계가 걷혔다!",
           "tile": [
-            23,
-            14
+            43,
+            15
           ],
           "order_index": 0,
           "total_in_group": 3,
@@ -1850,7 +2294,46 @@
             95,
             75,
             255
-          ]
+          ],
+          "art_id": 710,
+          "lit_art_id": 711,
+          "render_w": 54,
+          "render_h": 66,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 13.0,
+          "y_sort": true
+        },
+        {
+          "id": "hamheung_prop_drum_gov_w",
+          "kind": "prop",
+          "label": "함흥 감영 의식 큰북(서)",
+          "tile": [
+            9,
+            12
+          ],
+          "art_id": 710,
+          "render_w": 48,
+          "render_h": 60,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 11.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "hamheung_prop_drum_gov_e",
+          "kind": "prop",
+          "label": "함흥 감영 의식 큰북(동)",
+          "tile": [
+            16,
+            12
+          ],
+          "art_id": 710,
+          "render_w": 48,
+          "render_h": 60,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 11.0,
+          "y_sort": true,
+          "show_label": false
         }
       ],
       "boss_spawn": null,
@@ -1861,7 +2344,60 @@
         "order": 5,
         "province": "함경도 함흥·북청",
         "subtitle": "함흥차사 추리 · 북청 사자놀음 & 불가사리"
-      }
+      },
+      "regions": [
+        {
+          "id": "hamheung_gamyeong",
+          "name": "함흥 감영 앞거리",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [
+            242,
+            232,
+            214
+          ],
+          "bounds": [
+            0,
+            0,
+            23,
+            40
+          ]
+        },
+        {
+          "id": "hamheung_market",
+          "name": "북청 사자놀음 장터",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            240,
+            224,
+            206
+          ],
+          "bounds": [
+            23,
+            0,
+            25,
+            40
+          ]
+        },
+        {
+          "id": "hamheung_east",
+          "name": "성천강 변 요마 격전지",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            234,
+            218,
+            208
+          ],
+          "bounds": [
+            48,
+            0,
+            16,
+            40
+          ]
+        }
+      ]
     },
     {
       "id": "map_gapsan",
@@ -1877,26 +2413,26 @@
       "warps": [
         {
           "tile": [
-            1,
-            11
+            2,
+            20
           ],
           "target_map": "map_hamheung",
           "target_tile": [
-            28,
-            11
+            59,
+            20
           ],
           "label": "안변·함흥·북청 (서쪽)",
           "interact_only": false
         },
         {
           "tile": [
-            30,
-            11
+            61,
+            20
           ],
           "target_map": "map_hyesan",
           "target_tile": [
-            2,
-            11
+            4,
+            20
           ],
           "label": "혜산진 압록강 진보 (동쪽)",
           "interact_only": false
@@ -1906,22 +2442,36 @@
         {
           "monster_id": "jangsanbeom",
           "tile": [
-            24,
-            14
+            48,
+            22
+          ]
+        },
+        {
+          "monster_id": "jangsanbeom",
+          "tile": [
+            54,
+            17
           ]
         },
         {
           "monster_id": "mountain_wolf",
           "tile": [
-            13,
+            37,
             16
+          ]
+        },
+        {
+          "monster_id": "mountain_wolf",
+          "tile": [
+            37,
+            25
           ]
         },
         {
           "monster_id": "mountain_tiger",
           "tile": [
-            24,
-            7
+            47,
+            14
           ]
         }
       ],
@@ -1933,33 +2483,7 @@
           "label": "삼수 역참 화로 ①",
           "inspect_text": "꺼진 설산 화로에 도술 불씨를 지펴 혹한을 녹였다!",
           "tile": [
-            10,
-            8
-          ],
-          "order_index": 0,
-          "total_in_group": 3,
-          "quest_target_id": "gapsan_braziers",
-          "accent_color": [
-            255,
-            145,
-            55,
-            255
-          ],
-          "art_id": 24,
-          "render_w": 44,
-          "render_h": 48,
-          "pivot_y_ratio": 0.84,
-          "collision_radius": 12.0,
-          "y_sort": true
-        },
-        {
-          "id": "gapsan_brazier_2",
-          "kind": "puzzle_node",
-          "group_id": "gapsan_braziers",
-          "label": "갑산 오두막 화로 ②",
-          "inspect_text": "유배 선비의 오두막 앞 화로가 따뜻하게 타오른다.",
-          "tile": [
-            16,
+            20,
             15
           ],
           "order_index": 0,
@@ -1971,9 +2495,37 @@
             55,
             255
           ],
-          "art_id": 24,
-          "render_w": 44,
-          "render_h": 48,
+          "art_id": 712,
+          "lit_art_id": 713,
+          "render_w": 52,
+          "render_h": 60,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 12.0,
+          "y_sort": true
+        },
+        {
+          "id": "gapsan_brazier_2",
+          "kind": "puzzle_node",
+          "group_id": "gapsan_braziers",
+          "label": "삼수 계곡 화로 ②",
+          "inspect_text": "얼음 계곡 건너편 화로가 따뜻하게 타오른다.",
+          "tile": [
+            36,
+            25
+          ],
+          "order_index": 0,
+          "total_in_group": 3,
+          "quest_target_id": "gapsan_braziers",
+          "accent_color": [
+            255,
+            145,
+            55,
+            255
+          ],
+          "art_id": 712,
+          "lit_art_id": 713,
+          "render_w": 52,
+          "render_h": 60,
           "pivot_y_ratio": 0.84,
           "collision_radius": 12.0,
           "y_sort": true
@@ -1985,8 +2537,8 @@
           "label": "개마고원 관문 화로 ③",
           "inspect_text": "세 화로가 모두 타오르며 설산의 한기가 물러났다!",
           "tile": [
-            25,
-            10
+            51,
+            16
           ],
           "order_index": 0,
           "total_in_group": 3,
@@ -1997,12 +2549,45 @@
             55,
             255
           ],
-          "art_id": 24,
-          "render_w": 44,
-          "render_h": 48,
+          "art_id": 712,
+          "lit_art_id": 713,
+          "render_w": 52,
+          "render_h": 60,
           "pivot_y_ratio": 0.84,
           "collision_radius": 12.0,
           "y_sort": true
+        },
+        {
+          "id": "gapsan_prop_camp_fire",
+          "kind": "prop",
+          "label": "유배 오두막 모닥불 화로",
+          "tile": [
+            9,
+            17
+          ],
+          "art_id": 713,
+          "render_w": 48,
+          "render_h": 56,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 11.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "gapsan_prop_east_brazier",
+          "kind": "prop",
+          "label": "개마고원 동쪽 길목 화로",
+          "tile": [
+            57,
+            22
+          ],
+          "art_id": 712,
+          "render_w": 48,
+          "render_h": 56,
+          "pivot_y_ratio": 0.84,
+          "collision_radius": 11.0,
+          "y_sort": true,
+          "show_label": false
         }
       ],
       "boss_spawn": null,
@@ -2013,7 +2598,60 @@
         "order": 6,
         "province": "함경도 갑산·삼수",
         "subtitle": "개마고원 혹한 화로 · 설산 장산범"
-      }
+      },
+      "regions": [
+        {
+          "id": "gapsan_exile_camp",
+          "name": "삼수갑산 유배 오두막",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [
+            218,
+            232,
+            246
+          ],
+          "bounds": [
+            0,
+            0,
+            21,
+            40
+          ]
+        },
+        {
+          "id": "gapsan_valley",
+          "name": "삼수 얼음 계곡",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            204,
+            224,
+            248
+          ],
+          "bounds": [
+            21,
+            0,
+            22,
+            40
+          ]
+        },
+        {
+          "id": "gapsan_plateau",
+          "name": "개마고원 설산 분지",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            210,
+            228,
+            250
+          ],
+          "bounds": [
+            43,
+            0,
+            21,
+            40
+          ]
+        }
+      ]
     },
     {
       "id": "map_hyesan",
@@ -2029,26 +2667,26 @@
       "warps": [
         {
           "tile": [
-            1,
-            11
+            2,
+            20
           ],
           "target_map": "map_gapsan",
           "target_tile": [
-            28,
-            11
+            59,
+            20
           ],
           "label": "갑산부·삼수 설산 (서쪽)",
           "interact_only": false
         },
         {
           "tile": [
-            30,
-            11
+            61,
+            20
           ],
           "target_map": "town",
           "target_tile": [
-            1,
-            10
+            2,
+            11
           ],
           "label": "고향 운흥촌 (장백산 자락)",
           "interact_only": false
@@ -2058,22 +2696,43 @@
         {
           "monster_id": "dueoksini",
           "tile": [
-            21,
-            15
+            43,
+            20
+          ]
+        },
+        {
+          "monster_id": "dueoksini",
+          "tile": [
+            55,
+            20
           ]
         },
         {
           "monster_id": "club_dokkaebi",
           "tile": [
-            16,
-            8
+            31,
+            20
+          ]
+        },
+        {
+          "monster_id": "club_dokkaebi",
+          "tile": [
+            37,
+            31
           ]
         },
         {
           "monster_id": "bulgae",
           "tile": [
-            26,
-            15
+            50,
+            24
+          ]
+        },
+        {
+          "monster_id": "bulgae",
+          "tile": [
+            57,
+            16
           ]
         }
       ],
@@ -2085,8 +2744,8 @@
           "label": "혜산진 서봉화대 ①",
           "inspect_text": "서쪽 압록강 초소 봉화대에 첫 불길이 치솟았다!",
           "tile": [
-            8,
-            8
+            24,
+            13
           ],
           "order_index": 1,
           "total_in_group": 3,
@@ -2097,9 +2756,10 @@
             45,
             255
           ],
-          "art_id": 25,
-          "render_w": 48,
-          "render_h": 62,
+          "art_id": 714,
+          "lit_art_id": 715,
+          "render_w": 54,
+          "render_h": 80,
           "pivot_y_ratio": 0.86,
           "collision_radius": 14.0,
           "y_sort": true
@@ -2111,8 +2771,8 @@
           "label": "혜산진 중봉화대 ②",
           "inspect_text": "중앙 진보 봉화대가 연기를 이어받아 타오른다!",
           "tile": [
-            17,
-            14
+            37,
+            25
           ],
           "order_index": 2,
           "total_in_group": 3,
@@ -2123,9 +2783,10 @@
             45,
             255
           ],
-          "art_id": 25,
-          "render_w": 48,
-          "render_h": 62,
+          "art_id": 714,
+          "lit_art_id": 715,
+          "render_w": 54,
+          "render_h": 80,
           "pivot_y_ratio": 0.86,
           "collision_radius": 14.0,
           "y_sort": true
@@ -2137,8 +2798,8 @@
           "label": "혜산진 동봉화대 ③",
           "inspect_text": "3연속 국경 봉화 연결 완료! 운흥촌으로 향하는 길목이 열렸다!",
           "tile": [
-            26,
-            8
+            51,
+            13
           ],
           "order_index": 3,
           "total_in_group": 3,
@@ -2149,12 +2810,45 @@
             45,
             255
           ],
-          "art_id": 25,
-          "render_w": 48,
-          "render_h": 62,
+          "art_id": 714,
+          "lit_art_id": 715,
+          "render_w": 54,
+          "render_h": 80,
           "pivot_y_ratio": 0.86,
           "collision_radius": 14.0,
           "y_sort": true
+        },
+        {
+          "id": "hyesan_prop_camp_beacon",
+          "kind": "prop",
+          "label": "혜산진 군영 경계 봉화",
+          "tile": [
+            16,
+            14
+          ],
+          "art_id": 715,
+          "render_w": 48,
+          "render_h": 72,
+          "pivot_y_ratio": 0.86,
+          "collision_radius": 12.0,
+          "y_sort": true,
+          "show_label": false
+        },
+        {
+          "id": "hyesan_prop_gate_beacon",
+          "kind": "prop",
+          "label": "장백산 관문 초소 봉화",
+          "tile": [
+            58,
+            24
+          ],
+          "art_id": 714,
+          "render_w": 48,
+          "render_h": 72,
+          "pivot_y_ratio": 0.86,
+          "collision_radius": 12.0,
+          "y_sort": true,
+          "show_label": false
         }
       ],
       "boss_spawn": null,
@@ -2165,7 +2859,60 @@
         "order": 7,
         "province": "압록강 혜산진",
         "subtitle": "압록강 봉화대 3연속 점화 & 두억시니"
-      }
+      },
+      "regions": [
+        {
+          "id": "hyesan_camp",
+          "name": "혜산진 압록강 군영",
+          "type": "town",
+          "safe_zone": true,
+          "ambient_tint": [
+            232,
+            224,
+            230
+          ],
+          "bounds": [
+            0,
+            0,
+            21,
+            40
+          ]
+        },
+        {
+          "id": "hyesan_beacons_zone",
+          "name": "압록강 3연속 봉화 방어선",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            222,
+            214,
+            232
+          ],
+          "bounds": [
+            21,
+            0,
+            27,
+            40
+          ]
+        },
+        {
+          "id": "hyesan_east_fort",
+          "name": "장백산 운흥촌 어귀 진보",
+          "type": "field",
+          "safe_zone": false,
+          "ambient_tint": [
+            236,
+            226,
+            228
+          ],
+          "bounds": [
+            48,
+            0,
+            16,
+            40
+          ]
+        }
+      ]
     }
   ]
 }
