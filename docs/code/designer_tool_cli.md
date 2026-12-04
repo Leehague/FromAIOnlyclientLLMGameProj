@@ -101,11 +101,18 @@ python tools/designer_tool.py art verify --json
 | 요구사항 수정 / 상태 변경 | 선택 항목 편집 후 `선택 항목 수정 저장` | `art-req update --id REQ-001 [--title ...] [--prompt ...] [--category ...] [--size ...] [--status pending\|fulfilled\|cancelled] [--notes ...] [--json]` |
 | 완료 처리 (Art ID 연결) | 업로드 탭의 `요구사항 완료 연결` 또는 상태 변경 | `art-req fulfill --id REQ-001 --art-id <art_id> [--path <최종경로>] [--json]` |
 | 요구사항 삭제 | `삭제` 버튼 | `art-req delete --id REQ-001 [--json]` |
+| 지원 AI 생성 모델/키 상태 조회 | 하단 `AI 이미지 생성 모델 연동` 패널 드롭다운 | `art-req providers [--json]` |
+| **Pending 요구사항 → AI 시안 자동 생성** | `선택 항목 시안 생성` / `전체 Pending 일괄 생성` (비동기 진행바·중지·로컬 키 설정 저장 `art_staging/.art_gen_config.json`·완료 후 탭 9 바로가기) | `art-req generate [--id REQ-033 \| --all-pending] [--provider gemini_image\|gemini_imagen\|openai\|sd_webui\|dry_run] [--model <ID>] [--api-key <KEY>] [--endpoint <URL>] [--variants 3] [--no-remove-bg] [--style "<지시>"] [--json]` |
 
-### LLM 자동화 워크플로우 (대기중 아트 일괄 생성 시)
-1. `python tools/designer_tool.py art-req list --status pending --json`으로 아직 생성되지 않은(`pending`) 아트 목록과 `prompt`, `category`, `size`, `suggested_art_id`, `target_path` 확인.
-2. 각 항목의 `prompt`와 `size`를 바탕으로 이미지 생성 모델 호출하여 이미지 생성.
-3. `python tools/designer_tool.py art upload --file <생성된이미지> --category <category> --id <suggested_art_id> --resize <size> --concept "<prompt>" --fulfill-request <request_id> --json` 실행 → `assets/` 저장, `data/art_mapping.txt` 등록, `docs/art/art_resources.md` 기록, `REQ-XXX`의 `fulfilled` 전환까지 한 번에 완료.
+### AI 이미지 생성 연동 & 2단계 검토 워크플로우
+1. 지원 프로바이더 5종: `gemini_image`(`gemini-2.5-flash-image`, `GEMINI_API_KEY`), `gemini_imagen`(`imagen-3.0-generate-002`), `openai`(`gpt-image-1`/`dall-e-3`, `OPENAI_API_KEY`), `sd_webui`(로컬 `http://127.0.0.1:7860/sdapi/v1/txt2img`), `dry_run`(API 키 없이 오프라인 파이프라인 검증).
+2. 생성 시 카테고리별 조선 HD-2D 픽셀아트 프롬프트 확장 + 3종 스타일 변주(`v1_A`/`v1_B`/`v1_C`) + 외곽 홍수채움 RGBA 투명 배경 제거·타깃 규격 리사이즈를 자동 수행해 **`art_staging/<session>/` 및 `preview_sheet.png`에 안전하게 등록**합니다. (정식 `assets/`를 즉시 덮어쓰지 않음)
+3. 생성 후 **탭 9 (`9. 아트 시안 검토`)** 또는 `art-stage approve`로 마음에 드는 안을 선택해 정식 `assets/`·`data/art_mapping.txt`·`docs/art/art_resources.md`에 반영합니다.
+```powershell
+python tools/designer_tool.py art-req providers
+python tools/designer_tool.py art-req generate --id REQ-033 --provider gemini_image --variants 3 --json
+python tools/designer_tool.py art-req generate --all-pending --provider dry_run --variants 3 --json
+```
 
 ---
 

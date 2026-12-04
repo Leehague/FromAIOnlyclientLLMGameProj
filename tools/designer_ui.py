@@ -14,6 +14,7 @@ import copy
 import json
 import math
 import os
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import tkinter as tk
@@ -23,6 +24,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 from designer_core import (
     ART_CATEGORIES,
+    ART_GEN_PROVIDERS,
     DESIGN_DOCS,
     MAP_CURVE_FUNCTIONS,
     SKILL_COST_TYPES,
@@ -1768,8 +1770,34 @@ class ArtRequestTab(ttk.Frame):
         self.f_path = tk.StringVar()
         self.f_status = tk.StringVar(value="pending")
 
+        # AI image generation settings (loaded from .gitignore'd art_staging/.art_gen_config.json)
+        cfg = self.core.load_art_gen_config()
+        self._prov_label_to_id = {meta["label"]: pid for pid, meta in ART_GEN_PROVIDERS.items()}
+        self._prov_id_to_label = {pid: meta["label"] for pid, meta in ART_GEN_PROVIDERS.items()}
+        init_pid = cfg.get("provider", "gemini_image")
+        if init_pid not in ART_GEN_PROVIDERS:
+            init_pid = "gemini_image"
+
+        self.gen_provider_label = tk.StringVar(value=self._prov_id_to_label[init_pid])
+        self.gen_model_var = tk.StringVar(value=cfg.get("model") or ART_GEN_PROVIDERS[init_pid]["default_model"])
+        self.gen_api_key_var = tk.StringVar(value=cfg.get("api_keys", {}).get(init_pid, ""))
+        self.gen_show_key_var = tk.BooleanVar(value=False)
+        self.gen_endpoint_var = tk.StringVar(value=cfg.get("endpoint", ""))
+        self.gen_variants_var = tk.IntVar(value=int(cfg.get("variants", 3)))
+        self.gen_remove_bg_var = tk.BooleanVar(value=bool(cfg.get("remove_bg", True)))
+        self.gen_style_var = tk.StringVar(value=cfg.get("extra_style", ""))
+        self.gen_key_status_var = tk.StringVar(value="")
+        self.gen_progress_text = tk.StringVar(value="대기 중 — 생성된 시안은 art_staging/에 저장되어 탭 9에서 검토·승격할 수 있습니다.")
+        self._gen_thread: Optional[threading.Thread] = None
+        self._gen_cancel_event = threading.Event()
+        self._gen_running = False
+
         self._build_ui()
+        self._refresh_gen_key_hint()
         self.refresh_requests()
+
+    def _current_provider_id(self) -> str:
+        return self._prov_label_to_id.get(self.gen_provider_label.get(), "gemini_image")
 
     def _build_ui(self) -> None:
         top = ttk.Frame(self, padding=(8, 6))
@@ -1786,7 +1814,7 @@ class ArtRequestTab(ttk.Frame):
         ttk.Button(top, text="LLM용 Pending JSON 미리보기", command=self.show_pending_json).pack(side="right", padx=4)
 
         paned = ttk.PanedWindow(self, orient="horizontal")
-        paned.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        paned.pack(fill="both", expand=True, padx=8, pady=(0, 6))
 
         # Left Table
         left = ttk.Frame(paned)
@@ -1803,42 +1831,42 @@ class ArtRequestTab(ttk.Frame):
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
 
         # Right Form
-        right = ttk.Frame(paned, padding=12)
+        right = ttk.Frame(paned, padding=10)
         paned.add(right, weight=2)
-        ttk.Label(right, text="아트 리소스 요구사항 등록 / 편집", style="Header.TLabel").pack(anchor="w", pady=(0, 8))
+        ttk.Label(right, text="아트 리소스 요구사항 등록 / 편집", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
         ttk.Label(
             right,
-            text="※ 'pending' 상태로 저장된 항목은 차후 LLM이 CLI로 조회해 이미지 생성 모델을 호출할 수 있습니다.",
+            text="※ 'pending' 항목을 등록한 뒤 아래 AI 이미지 생성 패널에서 시안(A/B/C)을 생성하고 탭 9에서 검토·승격할 수 있습니다.",
             style="Muted.TLabel", wraplength=420
-        ).pack(anchor="w", pady=(0, 8))
+        ).pack(anchor="w", pady=(0, 6))
 
         form = ttk.Frame(right)
         form.pack(fill="x")
         form.columnconfigure(1, weight=1)
 
-        ttk.Label(form, text="제목:").grid(row=0, column=0, sticky="w", pady=4)
-        ttk.Entry(form, textvariable=self.f_title).grid(row=0, column=1, sticky="ew", padx=6, pady=4)
+        ttk.Label(form, text="제목:").grid(row=0, column=0, sticky="w", pady=3)
+        ttk.Entry(form, textvariable=self.f_title).grid(row=0, column=1, sticky="ew", padx=6, pady=3)
 
-        ttk.Label(form, text="카테고리:").grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Label(form, text="카테고리:").grid(row=1, column=0, sticky="w", pady=3)
         cat_cb = ttk.Combobox(form, state="readonly", values=list(ART_CATEGORIES.keys()), textvariable=self.f_cat)
-        cat_cb.grid(row=1, column=1, sticky="ew", padx=6, pady=4)
+        cat_cb.grid(row=1, column=1, sticky="ew", padx=6, pady=3)
         cat_cb.bind("<<ComboboxSelected>>", self._on_cat_change)
 
-        ttk.Label(form, text="권장 규격:").grid(row=2, column=0, sticky="w", pady=4)
-        ttk.Entry(form, textvariable=self.f_size).grid(row=2, column=1, sticky="ew", padx=6, pady=4)
+        ttk.Label(form, text="권장 규격:").grid(row=2, column=0, sticky="w", pady=3)
+        ttk.Entry(form, textvariable=self.f_size).grid(row=2, column=1, sticky="ew", padx=6, pady=3)
 
-        ttk.Label(form, text="권장 Art ID (선택):").grid(row=3, column=0, sticky="w", pady=4)
-        ttk.Entry(form, textvariable=self.f_art_id).grid(row=3, column=1, sticky="ew", padx=6, pady=4)
+        ttk.Label(form, text="권장 Art ID (선택):").grid(row=3, column=0, sticky="w", pady=3)
+        ttk.Entry(form, textvariable=self.f_art_id).grid(row=3, column=1, sticky="ew", padx=6, pady=3)
 
-        ttk.Label(form, text="예정 경로 (선택):").grid(row=4, column=0, sticky="w", pady=4)
-        ttk.Entry(form, textvariable=self.f_path).grid(row=4, column=1, sticky="ew", padx=6, pady=4)
+        ttk.Label(form, text="예정 경로 (선택):").grid(row=4, column=0, sticky="w", pady=3)
+        ttk.Entry(form, textvariable=self.f_path).grid(row=4, column=1, sticky="ew", padx=6, pady=3)
 
-        ttk.Label(form, text="상태:").grid(row=5, column=0, sticky="w", pady=4)
-        ttk.Combobox(form, state="readonly", values=["pending", "fulfilled", "cancelled"], textvariable=self.f_status).grid(row=5, column=1, sticky="ew", padx=6, pady=4)
+        ttk.Label(form, text="상태:").grid(row=5, column=0, sticky="w", pady=3)
+        ttk.Combobox(form, state="readonly", values=["pending", "fulfilled", "cancelled"], textvariable=self.f_status).grid(row=5, column=1, sticky="ew", padx=6, pady=3)
 
-        ttk.Label(right, text="필요한 아트 리소스 설명 (이미지 생성용 짧은 글):").pack(anchor="w", pady=(8, 3))
-        self.prompt_text = tk.Text(right, height=6, bg=BG_INPUT, fg=FG_TEXT, insertbackground=FG_TEXT, font=("Malgun Gothic", 10))
-        self.prompt_text.pack(fill="both", expand=True, pady=(0, 8))
+        ttk.Label(right, text="필요한 아트 리소스 설명 (이미지 생성용 프롬프트):").pack(anchor="w", pady=(6, 2))
+        self.prompt_text = tk.Text(right, height=4, bg=BG_INPUT, fg=FG_TEXT, insertbackground=FG_TEXT, font=("Malgun Gothic", 10))
+        self.prompt_text.pack(fill="both", expand=True, pady=(0, 6))
 
         btns = ttk.Frame(right)
         btns.pack(fill="x")
@@ -1846,6 +1874,225 @@ class ArtRequestTab(ttk.Frame):
         ttk.Button(btns, text="선택 항목 수정 저장", command=self.save_edit).pack(side="left", padx=3)
         ttk.Button(btns, text="입력 초기화", command=self.clear_form).pack(side="left", padx=3)
         ttk.Button(btns, text="삭제", command=self.delete_selected).pack(side="right", padx=3)
+
+        # Bottom Panel: AI Image Generation Model Bridge (Pending -> art_staging/ -> Tab 9 Review)
+        gen_box = ttk.LabelFrame(self, text="  AI 이미지 생성 모델 연동 (Pending 요구사항 → art_staging 시안 자동 생성)  ", padding=(10, 6))
+        gen_box.pack(fill="x", padx=8, pady=(0, 8))
+
+        # Row 1: Provider, Model, Variants, Remove BG
+        r1 = ttk.Frame(gen_box)
+        r1.pack(fill="x", pady=2)
+        ttk.Label(r1, text="생성 모델:").pack(side="left", padx=(0, 4))
+        prov_cb = ttk.Combobox(
+            r1, state="readonly", width=34,
+            values=list(self._prov_label_to_id.keys()),
+            textvariable=self.gen_provider_label,
+        )
+        prov_cb.pack(side="left", padx=(0, 10))
+        prov_cb.bind("<<ComboboxSelected>>", self._on_provider_changed)
+
+        ttk.Label(r1, text="모델 ID:").pack(side="left", padx=(0, 4))
+        ttk.Entry(r1, textvariable=self.gen_model_var, width=26).pack(side="left", padx=(0, 10))
+
+        ttk.Label(r1, text="시안 수(A/B/C):").pack(side="left", padx=(0, 4))
+        ttk.Spinbox(r1, from_=1, to=6, width=4, textvariable=self.gen_variants_var).pack(side="left", padx=(0, 10))
+
+        ttk.Checkbutton(r1, text="투명 배경 자동 제거 (RGBA)", variable=self.gen_remove_bg_var).pack(side="left", padx=4)
+
+        # Row 2: API Key, Endpoint, Save Local Config
+        r2 = ttk.Frame(gen_box)
+        r2.pack(fill="x", pady=2)
+        ttk.Label(r2, text="API 키:").pack(side="left", padx=(0, 4))
+        self.api_key_entry = ttk.Entry(r2, textvariable=self.gen_api_key_var, width=32, show="*")
+        self.api_key_entry.pack(side="left", padx=(0, 4))
+        ttk.Checkbutton(r2, text="보기", variable=self.gen_show_key_var, command=self._toggle_api_key_visibility).pack(side="left", padx=(0, 8))
+
+        ttk.Label(r2, text="엔드포인트(선택):").pack(side="left", padx=(0, 4))
+        ttk.Entry(r2, textvariable=self.gen_endpoint_var, width=34).pack(side="left", padx=(0, 8))
+
+        ttk.Button(r2, text="로컬 설정 저장", command=self._save_gen_config).pack(side="left", padx=3)
+        ttk.Label(r2, textvariable=self.gen_key_status_var, style="Muted.TLabel").pack(side="left", padx=(8, 0))
+
+        # Row 3: Extra Style + Action Buttons
+        r3 = ttk.Frame(gen_box)
+        r3.pack(fill="x", pady=(4, 2))
+        ttk.Label(r3, text="추가 스타일 지시:").pack(side="left", padx=(0, 4))
+        ttk.Entry(r3, textvariable=self.gen_style_var, width=34).pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+        self.btn_gen_selected = ttk.Button(r3, text="선택 항목 시안 생성", style="Accent.TButton", command=self.generate_selected_request)
+        self.btn_gen_selected.pack(side="left", padx=3)
+        self.btn_gen_all = ttk.Button(r3, text="전체 Pending 일괄 생성", command=self.generate_all_pending)
+        self.btn_gen_all.pack(side="left", padx=3)
+        self.btn_gen_cancel = ttk.Button(r3, text="중지", state="disabled", command=self.cancel_generation)
+        self.btn_gen_cancel.pack(side="left", padx=3)
+        ttk.Button(r3, text="시안 검토 탭(탭 9) 열기 ▶", command=self._open_stage_review_tab).pack(side="right", padx=3)
+
+        # Row 4: Progress bar + status
+        r4 = ttk.Frame(gen_box)
+        r4.pack(fill="x", pady=(4, 0))
+        self.gen_pbar = ttk.Progressbar(r4, mode="determinate", length=220)
+        self.gen_pbar.pack(side="left", padx=(0, 10))
+        ttk.Label(r4, textvariable=self.gen_progress_text, foreground="#8cd4ff").pack(side="left", fill="x", expand=True)
+
+    def _toggle_api_key_visibility(self) -> None:
+        self.api_key_entry.configure(show="" if self.gen_show_key_var.get() else "*")
+
+    def _on_provider_changed(self, _e=None) -> None:
+        pid = self._current_provider_id()
+        meta = ART_GEN_PROVIDERS[pid]
+        cfg = self.core.load_art_gen_config()
+        self.gen_model_var.set(meta["default_model"])
+        self.gen_api_key_var.set(cfg.get("api_keys", {}).get(pid, ""))
+        if pid == "sd_webui" and not self.gen_endpoint_var.get().strip():
+            self.gen_endpoint_var.set(meta["default_endpoint"])
+        elif pid != "sd_webui":
+            self.gen_endpoint_var.set("")
+        self._refresh_gen_key_hint()
+
+    def _refresh_gen_key_hint(self) -> None:
+        pid = self._current_provider_id()
+        meta = ART_GEN_PROVIDERS[pid]
+        if not meta["requires_key"]:
+            self.gen_key_status_var.set("API 키 불필요")
+            return
+        resolved = self.core.resolve_art_gen_api_key(pid, self.gen_api_key_var.get())
+        if resolved:
+            self.gen_key_status_var.set("API 키 확인됨 (준비 완료)")
+        else:
+            envs = "/".join(meta["env_keys"])
+            self.gen_key_status_var.set(f"API 키 필요 ({envs} 또는 좌측 입력)")
+
+    def _save_gen_config(self) -> None:
+        pid = self._current_provider_id()
+        self.core.save_art_gen_config({
+            "provider": pid,
+            "model": self.gen_model_var.get().strip(),
+            "endpoint": self.gen_endpoint_var.get().strip(),
+            "variants": max(1, min(6, int(self.gen_variants_var.get()))),
+            "remove_bg": bool(self.gen_remove_bg_var.get()),
+            "extra_style": self.gen_style_var.get().strip(),
+            "api_keys": {pid: self.gen_api_key_var.get().strip()},
+        })
+        self._refresh_gen_key_hint()
+        self.app.set_status("AI 이미지 생성 설정을 로컬(art_staging/.art_gen_config.json)에 저장했습니다.")
+
+    def _set_gen_busy(self, busy: bool) -> None:
+        self._gen_running = busy
+        state_idle = "disabled" if busy else "normal"
+        self.btn_gen_selected.configure(state=state_idle)
+        self.btn_gen_all.configure(state=state_idle)
+        self.btn_gen_cancel.configure(state="normal" if busy else "disabled")
+
+    def _start_generation_job(self, req_ids: Optional[List[str]]) -> None:
+        if self._gen_running:
+            messagebox.showinfo("생성 진행 중", "이미 이미지 생성 작업이 진행 중입니다.")
+            return
+        pid = self._current_provider_id()
+        meta = ART_GEN_PROVIDERS[pid]
+        api_key = self.core.resolve_art_gen_api_key(pid, self.gen_api_key_var.get())
+        if meta["requires_key"] and not api_key:
+            envs = " / ".join(meta["env_keys"])
+            messagebox.showwarning(
+                "API 키 필요",
+                f"선택한 모델({meta['label']})은 API 키가 필요합니다.\n좌측 API 키 칸에 입력하거나 환경변수({envs})를 설정해 주세요.\n(API 없이 테스트하려면 '오프라인 시뮬레이터 (dry_run)'을 선택하세요.)",
+            )
+            return
+
+        targets = req_ids if req_ids else [r["request_id"] for r in self.core.list_art_requests("pending")]
+        if not targets:
+            messagebox.showinfo("대상 없음", "생성할 pending 상태의 아트 요구사항이 없습니다.")
+            return
+
+        variants = max(1, min(6, int(self.gen_variants_var.get())))
+        model = self.gen_model_var.get().strip() or meta["default_model"]
+        endpoint = self.gen_endpoint_var.get().strip()
+        remove_bg = bool(self.gen_remove_bg_var.get())
+        extra_style = self.gen_style_var.get().strip()
+
+        self._gen_cancel_event.clear()
+        self._set_gen_busy(True)
+        self.gen_pbar.configure(maximum=max(1, len(targets) * variants), value=0)
+        self.gen_progress_text.set(f"생성 시작: {len(targets)}건 × {variants}안 ({pid} / {model})...")
+
+        def _worker():
+            def _progress(msg: str, cur: int, tot: int):
+                def _ui_upd():
+                    self.gen_pbar.configure(maximum=max(1, tot), value=cur)
+                    self.gen_progress_text.set(msg)
+                    self.app.set_status(msg)
+                self.after(0, _ui_upd)
+
+            try:
+                res = self.core.generate_pending_art_requests(
+                    request_ids=targets,
+                    provider=pid,
+                    model=model,
+                    api_key=api_key,
+                    endpoint=endpoint,
+                    variants=variants,
+                    remove_bg=remove_bg,
+                    extra_style=extra_style,
+                    progress_callback=_progress,
+                    cancel_event=self._gen_cancel_event,
+                )
+            except Exception as exc:
+                res = {"ok": False, "requested_count": len(targets), "succeeded_count": 0, "failed_count": len(targets), "results": [], "fatal_error": str(exc)}
+
+            def _done():
+                self._set_gen_busy(False)
+                self.refresh_requests()
+                if hasattr(self.app, "tab_stage"):
+                    self.app.tab_stage.reload_all()
+                if res.get("fatal_error"):
+                    self.gen_progress_text.set(f"생성 오류: {res['fatal_error']}")
+                    messagebox.showerror("이미지 생성 오류", res["fatal_error"])
+                    return
+                ok_cnt = res.get("succeeded_count", 0)
+                req_cnt = res.get("requested_count", 0)
+                errs = []
+                for item in res.get("results", []):
+                    for e in item.get("errors", []):
+                        errs.append(f"{item['request_id']}: {e}")
+                summary = f"생성 완료: {ok_cnt}/{req_cnt}건 시안 스테이징 등록 완료 (탭 9 '아트 시안 검토'에서 확인)"
+                self.gen_progress_text.set(summary)
+                self.app.set_status(summary)
+                if errs:
+                    messagebox.showwarning("일부 생성 오류", summary + "\n\n오류 내역:\n" + "\n".join(errs[:8]))
+                elif ok_cnt > 0:
+                    if messagebox.askyesno("시안 생성 완료", f"{ok_cnt}건의 시안(preview_sheet.png)을 생성했습니다!\n지금 '9. 아트 시안 검토' 탭으로 이동해 확인하시겠습니까?"):
+                        self._open_stage_review_tab()
+
+            self.after(0, _done)
+
+        self._gen_thread = threading.Thread(target=_worker, daemon=True)
+        self._gen_thread.start()
+
+    def generate_selected_request(self) -> None:
+        if not self.selected_req_id:
+            messagebox.showwarning("선택 필요", "먼저 왼쪽 목록에서 시안을 생성할 pending 항목을 선택하세요.")
+            return
+        self._start_generation_job([self.selected_req_id])
+
+    def generate_all_pending(self) -> None:
+        pending = self.core.list_art_requests("pending")
+        if not pending:
+            messagebox.showinfo("대상 없음", "현재 pending 상태인 아트 요구사항이 없습니다.")
+            return
+        if not messagebox.askyesno(
+            "전체 Pending 일괄 생성",
+            f"현재 pending 상태인 {len(pending)}건에 대해 각 {self.gen_variants_var.get()}안씩 이미지를 생성할까요?\n(생성된 시안은 정식 assets/를 덮어쓰지 않고 art_staging/에 안전하게 보관됩니다.)",
+        ):
+            return
+        self._start_generation_job([r["request_id"] for r in pending])
+
+    def cancel_generation(self) -> None:
+        self._gen_cancel_event.set()
+        self.gen_progress_text.set("중지 요청됨 — 현재 진행 중인 요청 종료 후 멈춥니다...")
+
+    def _open_stage_review_tab(self) -> None:
+        if hasattr(self.app, "tab_stage"):
+            self.app.tab_stage.reload_all()
+        self.app.notebook.select(8)
 
     def _on_cat_change(self, _e=None) -> None:
         cat = self.f_cat.get()

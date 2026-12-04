@@ -10,14 +10,18 @@ Features:
 """
 from __future__ import annotations
 
+import base64
 import copy
 import datetime
+import io
 import json
 import math
 import os
 import random
 import re
 import shutil
+import urllib.error
+import urllib.request
 from collections import deque
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -64,6 +68,56 @@ MAP_CURVE_FUNCTIONS: Dict[str, Dict[str, str]] = {
         "formula_y": "((x - cx)/rx)² + ((y - cy)/ry)² = 1",
     },
 }
+
+# Supported Image Generation Model Providers for Pending Art Requirements -> art_staging/
+ART_GEN_PROVIDERS: Dict[str, Dict[str, Any]] = {
+    "gemini_image": {
+        "label": "Google Gemini Image (권장)",
+        "default_model": "gemini-2.5-flash-image",
+        "env_keys": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+        "requires_key": True,
+        "default_endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        "description": "Gemini 네이티브 이미지 생성 API (GEMINI_API_KEY 필요)",
+    },
+    "gemini_imagen": {
+        "label": "Google Imagen 3/4",
+        "default_model": "imagen-3.0-generate-002",
+        "env_keys": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+        "requires_key": True,
+        "default_endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{model}:predict",
+        "description": "Google Imagen 전용 REST API (GEMINI_API_KEY 필요)",
+    },
+    "openai": {
+        "label": "OpenAI Images (gpt-image-1 / dall-e-3)",
+        "default_model": "gpt-image-1",
+        "env_keys": ["OPENAI_API_KEY"],
+        "requires_key": True,
+        "default_endpoint": "https://api.openai.com/v1/images/generations",
+        "description": "OpenAI 이미지 생성 API (OPENAI_API_KEY 필요)",
+    },
+    "sd_webui": {
+        "label": "로컬 Stable Diffusion WebUI (무료/오프라인)",
+        "default_model": "sd-local",
+        "env_keys": [],
+        "requires_key": False,
+        "default_endpoint": "http://127.0.0.1:7860/sdapi/v1/txt2img",
+        "description": "로컬 Automatic1111 / Forge WebUI API (--api 플래그 실행 시)",
+    },
+    "dry_run": {
+        "label": "오프라인 시뮬레이터 (dry_run · API 미사용)",
+        "default_model": "local-placeholder",
+        "env_keys": [],
+        "requires_key": False,
+        "default_endpoint": "",
+        "description": "API 키 없이 시안 생성→스테이징→미리보기 시트 파이프라인 검증용",
+    },
+}
+
+ART_GEN_VARIANT_STYLES: List[Tuple[str, str]] = [
+    ("정통 조선 고증 · 선명한 실루엣", "Classic authentic Joseon dynasty historical palette, clean crisp dark pixel outline, well-balanced proportions."),
+    ("중후한 HD-2D 음영 · 디테일 강조", "Rich atmospheric HD-2D shading with strong contrast, intricate traditional Korean textile/armor/woodwork details."),
+    ("선명한 포인트 색감 · 개성 변주", "Vibrant traditional Obangsaek accent highlights, dynamic heroic silhouette and expressive visual focal details."),
+]
 
 # Supported Design JSON documents: doc_key -> metadata
 # mode: "list" (root[collection_key] is list of objects with id_field),
@@ -1450,6 +1504,575 @@ class DesignerCore:
             raise ValueError(f"Art request not found: {request_id}")
         self._write_json(self.art_requests_path, data)
         return {"deleted": request_id}
+
+    # ------------------------------------------------------------------
+    # 3B. AI IMAGE GENERATION PIPELINE (Pending Art Requests -> art_staging/)
+    # ------------------------------------------------------------------
+    def _art_gen_config_path(self) -> Path:
+        return self.staging_dir / ".art_gen_config.json"
+
+    def load_art_gen_config(self) -> Dict[str, Any]:
+        p = self._art_gen_config_path()
+        defaults: Dict[str, Any] = {
+            "provider": "gemini_image",
+            "model": ART_GEN_PROVIDERS["gemini_image"]["default_model"],
+            "endpoint": "",
+            "variants": 3,
+            "remove_bg": True,
+            "extra_style": "",
+            "api_keys": {},
+        }
+        if not p.exists():
+            return defaults
+        try:
+            saved = self._read_json(p)
+            if isinstance(saved, dict):
+                defaults.update({k: v for k, v in saved.items() if k in defaults})
+                if not isinstance(defaults.get("api_keys"), dict):
+                    defaults["api_keys"] = {}
+        except Exception:
+            pass
+        return defaults
+
+    def save_art_gen_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        cur = self.load_art_gen_config()
+        for k in ("provider", "model", "endpoint", "variants", "remove_bg", "extra_style"):
+            if k in config and config[k] is not None:
+                cur[k] = config[k]
+        if isinstance(config.get("api_keys"), dict):
+            merged_keys = dict(cur.get("api_keys", {}))
+            for pk, pv in config["api_keys"].items():
+                if pv is not None:
+                    merged_keys[pk] = str(pv).strip()
+            cur["api_keys"] = merged_keys
+        p = self._art_gen_config_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        self._write_json(p, cur)
+        return cur
+
+    def resolve_art_gen_api_key(self, provider: str, explicit_key: Optional[str] = None) -> str:
+        if explicit_key and explicit_key.strip():
+            return explicit_key.strip()
+        cfg = self.load_art_gen_config()
+        saved_keys = cfg.get("api_keys", {})
+        if isinstance(saved_keys, dict) and saved_keys.get(provider):
+            return str(saved_keys[provider]).strip()
+        # Share Gemini key across gemini_image and gemini_imagen
+        if provider in ("gemini_image", "gemini_imagen") and isinstance(saved_keys, dict):
+            alt = "gemini_imagen" if provider == "gemini_image" else "gemini_image"
+            if saved_keys.get(alt):
+                return str(saved_keys[alt]).strip()
+        meta = ART_GEN_PROVIDERS.get(provider, {})
+        for env_name in meta.get("env_keys", []):
+            val = os.environ.get(env_name, "").strip()
+            if val:
+                return val
+        return ""
+
+    def list_art_gen_providers(self) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for pid, meta in ART_GEN_PROVIDERS.items():
+            key = self.resolve_art_gen_api_key(pid)
+            out.append({
+                "provider": pid,
+                "label": meta["label"],
+                "default_model": meta["default_model"],
+                "requires_key": bool(meta["requires_key"]),
+                "has_key": bool(key),
+                "env_keys": list(meta["env_keys"]),
+                "default_endpoint": meta["default_endpoint"],
+                "description": meta["description"],
+            })
+        return out
+
+    @staticmethod
+    def build_art_generation_prompt(
+        req: Dict[str, Any],
+        variant_index: int = 0,
+        extra_style: str = "",
+    ) -> Tuple[str, str]:
+        """Expand a pending art requirement into a structured HD-2D pixel-art model prompt + short variant note."""
+        category = req.get("category", "items")
+        size = req.get("size", "") or ART_CATEGORIES.get(category, (0, 0, "", "32x32"))[3]
+        base_prompt = str(req.get("prompt", "")).strip()
+        title = str(req.get("title", "")).strip()
+
+        v_label, v_directive = ART_GEN_VARIANT_STYLES[variant_index % len(ART_GEN_VARIANT_STYLES)]
+
+        cat_rules = {
+            "tiles": (
+                f"Seamless top-down 2D RPG terrain tile ({size} target). "
+                "Edge-to-edge full bleed square texture, no borders, no UI text, no watermark."
+            ),
+            "props": (
+                f"Isolated 3/4 top-down 2D RPG map object/prop ({size} target), single centered object, "
+                "solid flat pure white background (#FFFFFF), clean dark pixel outline, no ground shadow clutter, no text."
+            ),
+            "npcs": (
+                f"Horizontal 4-frame idle animation sprite sheet ({size} target, 4 equal columns x 1 row) "
+                "of ONE single Joseon RPG NPC facing forward, identical character size and baseline in all 4 frames, "
+                "solid flat pure white background (#FFFFFF), crisp pixel art, no text or grid lines."
+            ),
+            "monsters": (
+                f"Horizontal 4-frame animation sprite sheet ({size} target, 4 equal columns x 1 row) "
+                "of ONE single Joseon fantasy monster, identical scale and baseline in all 4 frames, "
+                "solid flat pure white background (#FFFFFF), crisp pixel art, no text or grid lines."
+            ),
+            "boss": (
+                f"4-column x 2-row boss monster sprite sheet ({size} target, row 1 normal phase, row 2 enraged phase), "
+                "solid flat pure white background (#FFFFFF), crisp HD-2D pixel art, no text."
+            ),
+            "characters": (
+                f"4-column x 8-row 8-direction RPG character sprite sheet ({size} target), "
+                "solid flat pure white background (#FFFFFF), crisp HD-2D pixel art, no text."
+            ),
+            "items": (
+                f"Centered 2D RPG inventory item icon ({size} target), crisp pixel-art silhouette, "
+                "solid flat pure white background (#FFFFFF), no text or frame."
+            ),
+            "effects": (
+                f"Horizontal 4-frame combat VFX sprite strip ({size} target), glowing stylized Korean brush/elemental energy, "
+                "solid flat black background (#000000), crisp pixel art, no text."
+            ),
+        }
+        rule_text = cat_rules.get(category, f"2D top-down RPG pixel art asset ({size}), solid flat background, no text.")
+
+        parts = [
+            "Joseon dynasty Korean mountain fantasy 2D top-down RPG HD-2D pixel art (Chronicle of Mount Jangbaek).",
+            f"Subject: {title}. {base_prompt}",
+            f"Format & Framing: {rule_text}",
+            f"Variation Direction: {v_directive}",
+        ]
+        if extra_style and extra_style.strip():
+            parts.append(f"Additional Style Note: {extra_style.strip()}")
+        return "\n".join(parts), v_label
+
+    @staticmethod
+    def _remove_border_background(im: Image.Image, tolerance: int = 38) -> Image.Image:
+        """BFS flood-fill from outer border pixels matching corner background colors -> clean alpha 0."""
+        rgba = im.convert("RGBA")
+        w, h = rgba.size
+        if w < 2 or h < 2:
+            return rgba
+        px = rgba.load()
+
+        # If image already has substantial transparency (>15%), keep existing alpha intact
+        alpha_zero = 0
+        sample_step = max(1, (w * h) // 4000)
+        sampled = 0
+        for idx in range(0, w * h, sample_step):
+            sx, sy = idx % w, idx // w
+            sampled += 1
+            if px[sx, sy][3] < 20:
+                alpha_zero += 1
+        if sampled > 0 and (alpha_zero / sampled) > 0.15:
+            return rgba
+
+        corners = [px[0, 0][:3], px[w - 1, 0][:3], px[0, h - 1][:3], px[w - 1, h - 1][:3]]
+        tol_sq = tolerance * tolerance
+
+        def matches_bg(rgb: Tuple[int, int, int]) -> bool:
+            r, g, b = rgb
+            for br, bg, bb in corners:
+                if (r - br) ** 2 + (g - bg) ** 2 + (b - bb) ** 2 <= tol_sq:
+                    return True
+            return False
+
+        visited = bytearray(w * h)
+        q: deque[Tuple[int, int]] = deque()
+        for x in range(w):
+            for y in (0, h - 1):
+                if matches_bg(px[x, y][:3]):
+                    visited[y * w + x] = 1
+                    q.append((x, y))
+        for y in range(1, h - 1):
+            for x in (0, w - 1):
+                if matches_bg(px[x, y][:3]):
+                    visited[y * w + x] = 1
+                    q.append((x, y))
+
+        while q:
+            cx, cy = q.popleft()
+            px[cx, cy] = (0, 0, 0, 0)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = cx + dx, cy + dy
+                if 0 <= nx < w and 0 <= ny < h:
+                    nidx = ny * w + nx
+                    if not visited[nidx] and matches_bg(px[nx, ny][:3]):
+                        visited[nidx] = 1
+                        q.append((nx, ny))
+        return rgba
+
+    @staticmethod
+    def postprocess_generated_art(
+        image: Image.Image,
+        category: str,
+        target_size: str,
+        remove_bg: bool = True,
+    ) -> Image.Image:
+        """Remove flat studio background (when non-tile) and fit/resize sharply to target WxH RGBA."""
+        rgba = image.convert("RGBA")
+        if remove_bg and category != "tiles":
+            rgba = DesignerCore._remove_border_background(rgba, tolerance=38)
+
+        m = re.match(r"^\s*(\d+)\s*[xX]\s*(\d+)\s*$", str(target_size or ""))
+        if not m:
+            return rgba
+        tw, th = int(m.group(1)), int(m.group(2))
+        if tw <= 0 or th <= 0:
+            return rgba
+
+        # Single isolated sprites (props/items): trim empty margin and aspect-fit cleanly
+        if category in ("props", "items") and remove_bg:
+            bbox = rgba.getbbox()
+            if bbox:
+                cropped = rgba.crop(bbox)
+                cw, ch = cropped.size
+                pad = max(1, min(tw, th) // 16)
+                avail_w = max(1, tw - pad * 2)
+                avail_h = max(1, th - pad * 2)
+                scale = min(avail_w / max(1, cw), avail_h / max(1, ch))
+                nw = max(1, int(round(cw * scale)))
+                nh = max(1, int(round(ch * scale)))
+                resample = Image.Resampling.NEAREST if (cw <= tw and ch <= th) else Image.Resampling.LANCZOS
+                resized = cropped.resize((nw, nh), resample)
+                canvas = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+                ox = (tw - nw) // 2
+                # Props ground-align near bottom for Y-Sorting; items center cleanly
+                oy = (th - nh - pad) if category == "props" else ((th - nh) // 2)
+                canvas.paste(resized, (ox, max(0, oy)), resized)
+                return canvas
+
+        resample = Image.Resampling.NEAREST if (rgba.width <= tw and rgba.height <= th) else Image.Resampling.LANCZOS
+        return rgba.resize((tw, th), resample)
+
+    @staticmethod
+    def _generate_dry_run_image(req: Dict[str, Any], variant_index: int) -> Image.Image:
+        """Offline procedural pixel-art placeholder generator for zero-cost pipeline testing."""
+        cat = req.get("category", "items")
+        size = req.get("size", "") or ART_CATEGORIES.get(cat, (0, 0, "", "64x64"))[3]
+        m = re.match(r"^\s*(\d+)\s*[xX]\s*(\d+)\s*$", size)
+        tw, th = (int(m.group(1)), int(m.group(2))) if m else (64, 64)
+        # Render at 2x so postprocess path is exercised realistically
+        w, h = max(32, tw * 2), max(32, th * 2)
+        bg = (44, 58, 48, 255) if cat == "tiles" else (255, 255, 255, 255)
+        img = Image.new("RGBA", (w, h), bg)
+        draw = ImageDraw.Draw(img)
+
+        palettes = [
+            ((176, 56, 48, 255), (235, 198, 92, 255), (42, 68, 108, 255)),
+            ((46, 118, 96, 255), (222, 186, 110, 255), (62, 46, 78, 255)),
+            ((64, 96, 152, 255), (244, 152, 64, 255), (144, 48, 62, 255)),
+        ]
+        c_main, c_acc, c_sub = palettes[variant_index % len(palettes)]
+
+        if cat in ("npcs", "monsters", "effects") and tw >= th * 3:
+            frames = 4
+            fw = w // frames
+            for fi in range(frames):
+                cx = fi * fw + fw // 2
+                bob = (fi % 2) * max(2, h // 24)
+                r = max(6, min(fw, h) // 3)
+                draw.ellipse([cx - r, h // 2 - r - bob, cx + r, h // 2 + r - bob], fill=c_main, outline=(28, 22, 18, 255), width=3)
+                draw.rectangle([cx - r // 2, h // 2 - r - bob - r // 3, cx + r // 2, h // 2 - r - bob], fill=c_acc, outline=(28, 22, 18, 255), width=2)
+                draw.rectangle([cx - r // 3, h // 2 + r // 3 - bob, cx + r // 3, h - max(4, h // 10)], fill=c_sub, outline=(28, 22, 18, 255), width=2)
+        elif cat == "tiles":
+            draw.rectangle([0, 0, w - 1, h - 1], fill=c_sub)
+            step = max(8, w // 6)
+            for y in range(0, h, step):
+                for x in range(0, w, step):
+                    col = c_main if ((x // step + y // step) % 2 == 0) else c_acc
+                    draw.rectangle([x + 2, y + 2, x + step - 3, y + step - 3], fill=col)
+        else:
+            pad_x, pad_y = max(6, w // 6), max(6, h // 6)
+            draw.rounded_rectangle([pad_x, pad_y, w - pad_x, h - pad_y], radius=max(4, min(w, h) // 8), fill=c_main, outline=(28, 22, 18, 255), width=4)
+            draw.ellipse([w // 3, h // 4, 2 * w // 3, h // 2], fill=c_acc, outline=(28, 22, 18, 255), width=3)
+            draw.rectangle([w // 3, h // 2 + 4, 2 * w // 3, h - pad_y - 4], fill=c_sub)
+        return img
+
+    def _call_art_gen_provider(
+        self,
+        provider: str,
+        prompt: str,
+        model: str,
+        api_key: str,
+        endpoint: str,
+        req: Dict[str, Any],
+        variant_index: int = 0,
+        timeout_sec: int = 90,
+    ) -> Image.Image:
+        if provider not in ART_GEN_PROVIDERS:
+            raise ValueError(f"Unsupported provider '{provider}'. Choose from: {', '.join(ART_GEN_PROVIDERS)}")
+
+        if provider == "dry_run":
+            return self._generate_dry_run_image(req, variant_index)
+
+        meta = ART_GEN_PROVIDERS[provider]
+        eff_model = (model or "").strip() or meta["default_model"]
+        eff_key = self.resolve_art_gen_api_key(provider, api_key)
+        if meta["requires_key"] and not eff_key:
+            envs = " / ".join(meta["env_keys"])
+            raise ValueError(f"Provider '{provider}' requires an API key (UI 입력 또는 환경변수 {envs}).")
+
+        def _http_post_json(url: str, payload: Dict[str, Any], headers: Dict[str, str]) -> Dict[str, Any]:
+            body = json.dumps(payload).encode("utf-8")
+            req_obj = urllib.request.Request(url, data=body, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req_obj, timeout=timeout_sec) as resp:
+                    raw = resp.read().decode("utf-8")
+                    return json.loads(raw)
+            except urllib.error.HTTPError as he:
+                err_body = ""
+                try:
+                    err_body = he.read().decode("utf-8", errors="replace")[:400]
+                except Exception:
+                    pass
+                raise RuntimeError(f"HTTP {he.code} from {provider}: {err_body or he.reason}") from he
+            except urllib.error.URLError as ue:
+                raise RuntimeError(f"Network error contacting {provider}: {ue.reason}") from ue
+
+        if provider == "gemini_image":
+            url = (endpoint or meta["default_endpoint"]).format(model=eff_model)
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]},
+            }
+            data = _http_post_json(url, payload, {"Content-Type": "application/json", "x-goog-api-key": eff_key})
+            for cand in data.get("candidates", []):
+                for part in cand.get("content", {}).get("parts", []):
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if inline and inline.get("data"):
+                        img_bytes = base64.b64decode(inline["data"])
+                        return Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+            raise RuntimeError(f"Gemini response contained no image data: {json.dumps(data, ensure_ascii=False)[:300]}")
+
+        if provider == "gemini_imagen":
+            url = (endpoint or meta["default_endpoint"]).format(model=eff_model)
+            payload = {
+                "instances": [{"prompt": prompt}],
+                "parameters": {"sampleCount": 1},
+            }
+            data = _http_post_json(url, payload, {"Content-Type": "application/json", "x-goog-api-key": eff_key})
+            preds = data.get("predictions", [])
+            if preds and preds[0].get("bytesBase64Encoded"):
+                img_bytes = base64.b64decode(preds[0]["bytesBase64Encoded"])
+                return Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+            raise RuntimeError(f"Imagen response contained no image bytes: {json.dumps(data, ensure_ascii=False)[:300]}")
+
+        if provider == "openai":
+            url = (endpoint or "").strip() or meta["default_endpoint"]
+            payload = {
+                "model": eff_model,
+                "prompt": prompt,
+                "n": 1,
+                "size": "1024x1024",
+            }
+            if eff_model.startswith("dall-e"):
+                payload["response_format"] = "b64_json"
+            data = _http_post_json(
+                url,
+                payload,
+                {"Content-Type": "application/json", "Authorization": f"Bearer {eff_key}"},
+            )
+            items = data.get("data", [])
+            if items:
+                if items[0].get("b64_json"):
+                    img_bytes = base64.b64decode(items[0]["b64_json"])
+                    return Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+                if items[0].get("url"):
+                    with urllib.request.urlopen(items[0]["url"], timeout=timeout_sec) as r:
+                        return Image.open(io.BytesIO(r.read())).convert("RGBA")
+            raise RuntimeError(f"OpenAI response contained no image: {json.dumps(data, ensure_ascii=False)[:300]}")
+
+        if provider == "sd_webui":
+            url = (endpoint or "").strip() or meta["default_endpoint"]
+            payload = {
+                "prompt": prompt,
+                "negative_prompt": "blurry, 3d render, photo, watermark, text, logo, frame, messy background",
+                "width": 512,
+                "height": 512,
+                "steps": 24,
+                "cfg_scale": 7.0,
+            }
+            data = _http_post_json(url, payload, {"Content-Type": "application/json"})
+            imgs = data.get("images", [])
+            if imgs:
+                raw_b64 = imgs[0].split(",", 1)[-1]
+                img_bytes = base64.b64decode(raw_b64)
+                return Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+            raise RuntimeError("SD WebUI response contained no images")
+
+        raise ValueError(f"Unhandled provider: {provider}")
+
+    def generate_art_for_request(
+        self,
+        request_id: str,
+        provider: str = "gemini_image",
+        model: str = "",
+        api_key: Optional[str] = None,
+        endpoint: str = "",
+        variants: int = 3,
+        remove_bg: bool = True,
+        extra_style: str = "",
+        session_id: Optional[str] = None,
+        progress_callback=None,
+        cancel_event=None,
+    ) -> Dict[str, Any]:
+        """Generate 1..N art candidates for a pending art_request and register them into art_staging/."""
+        req = next((r for r in self.list_art_requests("all") if r["request_id"] == request_id), None)
+        if req is None:
+            raise ValueError(f"Art request not found: {request_id}")
+
+        v_count = max(1, min(6, int(variants)))
+        category = req["category"]
+        target_size = req.get("size") or ART_CATEGORIES[category][3]
+        art_id = req.get("suggested_art_id")
+        target_path = str(req.get("target_path", "")).strip()
+        target_name = Path(target_path).stem if target_path else f"req_{request_id.lower().replace('-', '_')}"
+
+        sid = session_id or re.sub(r"[^a-zA-Z0-9_\-]", "_", target_name).strip("_") or request_id.lower().replace("-", "_")
+        sdir = self._stage_session_dir(sid)
+        if not (sdir / "manifest.json").exists():
+            self.create_art_stage_session(
+                session_id=sid,
+                category=category,
+                art_id=int(art_id) if art_id is not None else None,
+                target_name=target_name,
+                target_size=target_size,
+                concept=req.get("title", ""),
+                fulfill_request_id=request_id,
+                prompt=req.get("prompt", ""),
+                notes=f"AI 생성 ({provider})",
+            )
+
+        # Determine next round number if session already has candidates
+        _, cur_manifest = self._load_stage_manifest(sid)
+        existing_labels = {c.get("label", "") for c in cur_manifest.get("candidates", [])}
+        rnd = 1
+        while any(lbl.startswith(f"v{rnd}_") for lbl in existing_labels):
+            rnd += 1
+
+        eff_model = (model or "").strip() or ART_GEN_PROVIDERS.get(provider, {}).get("default_model", "")
+        added_candidates: List[Dict[str, Any]] = []
+        errors: List[str] = []
+        preview_sheet = ""
+
+        for vi in range(v_count):
+            if cancel_event is not None and cancel_event.is_set():
+                errors.append("사용자에 의해 취소되었습니다.")
+                break
+            letter = chr(ord("A") + (vi % 26))
+            lbl = f"v{rnd}_{letter}"
+            full_prompt, v_note = self.build_art_generation_prompt(req, variant_index=vi, extra_style=extra_style)
+            if progress_callback:
+                progress_callback(f"[{request_id}] {lbl} 생성 요청 중 ({provider} / {eff_model})...", vi, v_count)
+            try:
+                raw_img = self._call_art_gen_provider(
+                    provider=provider,
+                    prompt=full_prompt,
+                    model=eff_model,
+                    api_key=api_key or "",
+                    endpoint=endpoint,
+                    req=req,
+                    variant_index=vi,
+                )
+                processed = self.postprocess_generated_art(raw_img, category, target_size, remove_bg=remove_bg)
+                tmp_png = sdir / f"_tmp_{lbl}.png"
+                processed.save(tmp_png, format="PNG")
+                try:
+                    res = self.add_art_stage_candidate(
+                        session_id=sid,
+                        source_file=tmp_png,
+                        label=lbl,
+                        prompt=f"{v_note} | {provider}:{eff_model}",
+                        notes=f"Auto-generated for {request_id}",
+                        resize=target_size,
+                    )
+                    preview_sheet = res.get("preview_sheet", preview_sheet)
+                    added_candidates.append(res["candidate"])
+                finally:
+                    if tmp_png.exists():
+                        tmp_png.unlink()
+                if progress_callback:
+                    progress_callback(f"[{request_id}] {lbl} 완료 ({target_size})", vi + 1, v_count)
+            except Exception as e:
+                errors.append(f"{lbl}: {e}")
+                if progress_callback:
+                    progress_callback(f"[{request_id}] {lbl} 실패: {e}", vi + 1, v_count)
+
+        return {
+            "ok": len(added_candidates) > 0 and len(errors) == 0,
+            "request_id": request_id,
+            "title": req.get("title", ""),
+            "session_id": sid,
+            "provider": provider,
+            "model": eff_model,
+            "target_size": target_size,
+            "generated_count": len(added_candidates),
+            "candidates": added_candidates,
+            "preview_sheet": preview_sheet,
+            "errors": errors,
+        }
+
+    def generate_pending_art_requests(
+        self,
+        request_ids: Optional[List[str]] = None,
+        provider: str = "gemini_image",
+        model: str = "",
+        api_key: Optional[str] = None,
+        endpoint: str = "",
+        variants: int = 3,
+        remove_bg: bool = True,
+        extra_style: str = "",
+        progress_callback=None,
+        cancel_event=None,
+    ) -> Dict[str, Any]:
+        """Batch-generate art drafts into art_staging/ for selected or all pending art_requests."""
+        pending = self.list_art_requests("pending")
+        if request_ids:
+            id_set = set(request_ids)
+            targets = [r for r in self.list_art_requests("all") if r["request_id"] in id_set]
+        else:
+            targets = pending
+
+        results: List[Dict[str, Any]] = []
+        total_steps = max(1, len(targets) * max(1, int(variants)))
+        completed_steps = 0
+
+        for idx, req in enumerate(targets):
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            rid = req["request_id"]
+
+            def _sub_cb(msg: str, cur_v: int, _tot_v: int, _base: int = idx * max(1, int(variants))):
+                if progress_callback:
+                    progress_callback(f"({idx + 1}/{len(targets)}) {msg}", _base + cur_v, total_steps)
+
+            r = self.generate_art_for_request(
+                request_id=rid,
+                provider=provider,
+                model=model,
+                api_key=api_key,
+                endpoint=endpoint,
+                variants=variants,
+                remove_bg=remove_bg,
+                extra_style=extra_style,
+                progress_callback=_sub_cb,
+                cancel_event=cancel_event,
+            )
+            results.append(r)
+            completed_steps = (idx + 1) * max(1, int(variants))
+
+        succeeded = sum(1 for r in results if r["generated_count"] > 0)
+        failed = sum(1 for r in results if r["errors"])
+        return {
+            "ok": succeeded == len(targets) and failed == 0,
+            "provider": provider,
+            "requested_count": len(targets),
+            "succeeded_count": succeeded,
+            "failed_count": failed,
+            "results": results,
+        }
 
     # ==================================================================
     # 4. DESIGN DOCUMENT (JSON) VIEWER, SEARCH & EDITOR

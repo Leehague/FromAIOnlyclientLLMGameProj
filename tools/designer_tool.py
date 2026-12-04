@@ -27,6 +27,7 @@ if str(THIS_DIR) not in sys.path:
 
 from designer_core import (
     ART_CATEGORIES,
+    ART_GEN_PROVIDERS,
     DESIGN_DOCS,
     DOC_ROLE_ALIASES,
     MAP_CURVE_FUNCTIONS,
@@ -263,6 +264,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = req_sub.add_parser("delete", help="Delete an art requirement")
     p.add_argument("--id", required=True, dest="request_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = req_sub.add_parser("providers", help="List supported AI image generation providers & API key readiness")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = req_sub.add_parser("generate", help="Call an AI image generation model for pending art requirement(s) and stage drafts into art_staging/")
+    p.add_argument("--id", default=None, dest="request_id", help="Specific REQ-XXX ID (or comma-separated list); omit or use --all-pending for all pending requests")
+    p.add_argument("--all-pending", action="store_true", dest="all_pending", help="Generate drafts for all currently pending art requests")
+    p.add_argument("--provider", default=None, choices=list(ART_GEN_PROVIDERS.keys()), help="Image generation provider (default: saved config or gemini_image)")
+    p.add_argument("--model", default="", help="Optional model ID override")
+    p.add_argument("--api-key", default=None, dest="api_key", help="Optional API key override (otherwise uses local config or env var)")
+    p.add_argument("--endpoint", default="", help="Optional custom HTTP endpoint URL (e.g. local SD WebUI)")
+    p.add_argument("--variants", type=int, default=3, help="Number of draft variants per request (1..6, default: 3 -> v1_A/B/C)")
+    p.add_argument("--no-remove-bg", action="store_true", dest="no_remove_bg", help="Disable automatic RGBA border background removal")
+    p.add_argument("--style", default="", dest="extra_style", help="Optional extra style directive appended to prompt")
     p.add_argument("--json", action="store_true", dest="as_json")
 
     # --- 4. DESIGN DOCUMENT (JSON) EDITOR & SEARCH ---
@@ -944,6 +960,37 @@ def main(argv=None) -> int:
             elif sc == "delete":
                 res = core.delete_art_request(args.request_id)
                 _emit(res, as_json)
+            elif sc == "providers":
+                rows = core.list_art_gen_providers()
+                _emit(rows, as_json, lambda items: [
+                    print(f"{p['provider']:14s} | key={'OK' if (p['has_key'] or not p['requires_key']) else 'MISS':4s} | model={p['default_model']:26s} | {p['label']}")
+                    for p in items
+                ])
+            elif sc == "generate":
+                cfg = core.load_art_gen_config()
+                provider = args.provider or cfg.get("provider", "gemini_image")
+                model = args.model or (cfg.get("model", "") if provider == cfg.get("provider") else "")
+                endpoint = args.endpoint or (cfg.get("endpoint", "") if provider == cfg.get("provider") else "")
+                req_ids = None
+                if args.request_id:
+                    req_ids = [tok.strip() for tok in args.request_id.split(",") if tok.strip()]
+                elif not args.all_pending:
+                    # Default to all pending if neither --id nor --all-pending is passed
+                    req_ids = None
+                cb = None if as_json else (lambda msg, c, t: print(f"[{c}/{t}] {msg}", flush=True))
+                res = core.generate_pending_art_requests(
+                    request_ids=req_ids,
+                    provider=provider,
+                    model=model,
+                    api_key=args.api_key,
+                    endpoint=endpoint,
+                    variants=args.variants,
+                    remove_bg=not args.no_remove_bg,
+                    extra_style=args.extra_style,
+                    progress_callback=cb,
+                )
+                _emit(res, as_json)
+                return 0 if res["ok"] else 1
             return 0
 
         # ---------- DESIGN DOC (JSON) ----------
