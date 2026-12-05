@@ -34,6 +34,7 @@ bool EntityManager::Init() {
 void EntityManager::Shutdown() {
     m_npcs.clear();
     m_monsters.clear();
+    m_defeatedNamedMonsters.clear();
     m_boss = BossEntity{};
     m_mindscapeTrial = MindscapeTrialState{};
     m_mirrorSelf = MirrorSelfEntity{};
@@ -65,6 +66,7 @@ void EntityManager::ResetPlayerFromSpec(const std::string& customName) {
     m_player.energy = static_cast<float>(m_player.maxEnergy);
     m_player.status.Clear();
     m_player.disguise.Clear();
+    m_defeatedNamedMonsters.clear();
     m_boss.defeatedOnce = false;
     m_mindscapeTrial = MindscapeTrialState{};
     m_mirrorSelf = MirrorSelfEntity{};
@@ -457,6 +459,9 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
         for (const auto& sp : ms->monsterSpawns) {
             const MonsterSpec* mspec = data.GetMonsterSpec(sp.monsterId);
             if (!mspec) continue;
+            if (mspec->isNamed && IsNamedMonsterDefeated(mspec->id)) {
+                continue; // Already-defeated named enemy stays permanently defeated
+            }
             MonsterEntity me;
             me.instanceId = m_nextMonsterInstanceId++;
             me.specId = mspec->id;
@@ -608,6 +613,17 @@ const NpcSpec* EntityManager::FindNearestInteractableNpc(float maxRange) const {
         }
     }
     return best;
+}
+
+void EntityManager::MarkNamedMonsterDefeated(const std::string& monsterId) {
+    if (monsterId.empty()) return;
+    if (m_defeatedNamedMonsters.insert(monsterId).second) {
+        GameManager::Get().Save().TriggerAutoSave();
+    }
+}
+
+bool EntityManager::IsNamedMonsterDefeated(const std::string& monsterId) const {
+    return !monsterId.empty() && m_defeatedNamedMonsters.count(monsterId) > 0;
 }
 
 bool EntityManager::ActivatePlayerDisguise(float duration, float searchRadius, float fixedFallbackSpeed) {
@@ -1061,6 +1077,7 @@ void EntityManager::UpdateMonsters(float dt) {
         }
 
         if (!m.alive) {
+            if (spec->isNamed) continue; // Defeated named monsters never respawn
             m.respawnTimer -= dt;
             if (m.respawnTimer <= 0.0f) {
                 m.alive = true;
@@ -1319,7 +1336,7 @@ void EntityManager::PropagateGuardAlert(size_t sourceIdx) {
 void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const MonsterSpec& spec, float dt) {
     auto& combat = GameManager::Get().Combat();
     if (!m.alive) {
-        if (spec.aiRole == "captain") return; // Defeated captain does not respawn during mission
+        if (spec.isNamed || spec.aiRole == "captain") return; // Defeated named/captain never respawns
         m.respawnTimer -= dt;
         if (m.respawnTimer <= 0.0f) {
             m.alive = true;
@@ -3205,14 +3222,27 @@ nlohmann::json EntityManager::SerializePlayer() const {
 }
 
 nlohmann::json EntityManager::SerializeWorld() const {
+    nlohmann::json defeatedNamed = nlohmann::json::array();
+    for (const auto& id : m_defeatedNamedMonsters) {
+        defeatedNamed.push_back(id);
+    }
     return {
-        {"boss_defeated_once", m_boss.defeatedOnce}
+        {"boss_defeated_once", m_boss.defeatedOnce},
+        {"defeated_named_monsters", defeatedNamed}
     };
 }
 
 void EntityManager::DeserializeWorld(const nlohmann::json& j) {
+    m_defeatedNamedMonsters.clear();
     if (!j.is_object()) return;
     m_boss.defeatedOnce = j.value("boss_defeated_once", false);
+    if (j.contains("defeated_named_monsters") && j["defeated_named_monsters"].is_array()) {
+        for (const auto& entry : j["defeated_named_monsters"]) {
+            if (entry.is_string() && !entry.get<std::string>().empty()) {
+                m_defeatedNamedMonsters.insert(entry.get<std::string>());
+            }
+        }
+    }
 }
 
 void EntityManager::DeserializePlayer(const nlohmann::json& j) {

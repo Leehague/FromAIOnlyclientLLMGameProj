@@ -429,6 +429,9 @@ struct MonsterSpec {
     // Preemptive Aggression Disposition (data-driven)
     bool defaultAggressive = true;  // true: preemptively chases/attacks on sight; false: peaceful/non-hostile until triggered or provoked
     std::string aggroTriggerFlag;   // Optional world trigger flag (e.g. "hanyang_curfew_alert") that shifts this monster into Aggressive state
+
+    // Named / Unique Monster Persistence (defeat recorded permanently in world save & retroactively clears quests)
+    bool isNamed = false;
 };
 
 // Discrete RL MDP Action Space & Atomic Boss Behavior Tree definitions

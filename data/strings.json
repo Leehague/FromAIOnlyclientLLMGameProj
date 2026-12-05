@@ -467,6 +467,7 @@
     "npc.choice_quest_offer_fmt": "[의뢰] {0}",
     "npc.choice_quest_ready_fmt": "[보고] {0}",
     "npc.choice_quest_active_fmt": "[진행] {0}",
-    "npc.choice_farewell": "별일 없소. 이만 가보겠소."
+    "npc.choice_farewell": "별일 없소. 이만 가보겠소.",
+    "toast.quest_retroactive_named_clear": "이미 처치한 네임드 적 [{0}] 기록이 반영되었습니다!"
   }
 }

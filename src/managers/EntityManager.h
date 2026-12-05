@@ -62,6 +62,11 @@ public:
     std::string FormatBonusStatsSummary(const std::unordered_map<std::string, float>& bonusStats) const;
     void OnMapChanged(const std::string& mapId, int spawnTileX, int spawnTileY);
 
+    // Named Monster Persistent Defeat State API
+    void MarkNamedMonsterDefeated(const std::string& monsterId);
+    bool IsNamedMonsterDefeated(const std::string& monsterId) const;
+    const std::unordered_set<std::string>& GetDefeatedNamedMonsters() const { return m_defeatedNamedMonsters; }
+
     // Disguise (둔갑술) Runtime Transform API
     bool ActivatePlayerDisguise(float duration = 18.0f, float searchRadius = 240.0f, float fixedFallbackSpeed = 62.0f);
     void CancelPlayerDisguise(bool showToast = true);
@@ -150,6 +155,7 @@ private:
     std::vector<GuardRelayPulse> m_relayPulses;
     bool m_captainAlerted = false;
     std::unordered_set<std::string> m_activatedObjects;
+    std::unordered_set<std::string> m_defeatedNamedMonsters;
     std::unordered_map<std::string, int> m_puzzleGroupProgress;
     EscortMissionState m_escort;
     BossRLPolicyFn m_bossRLPolicy;

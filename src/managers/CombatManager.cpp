@@ -205,6 +205,9 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
         int goldGain = static_cast<int>(std::round(spec->goldReward * (1.0f + player.goldBonusPct * 0.01f)));
         GameManager::Get().Economy().AddGold(goldGain);
         GameManager::Get().Entities().GainExp(spec->expReward);
+        if (spec->isNamed) {
+            GameManager::Get().Entities().MarkNamedMonsterDefeated(spec->id);
+        }
         GameManager::Get().Quests().NotifyTargetKilled(spec->id);
 
         SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 32.0f},

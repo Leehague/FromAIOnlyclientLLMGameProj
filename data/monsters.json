@@ -210,7 +210,8 @@
       "relay_range": 360.0,
       "alert_event_id": "hanyang_podu_spotted",
       "default_aggressive": false,
-      "aggro_trigger_flag": "hanyang_curfew_alert"
+      "aggro_trigger_flag": "hanyang_curfew_alert",
+      "is_named": true
     },
     {
       "id": "eoduksini",

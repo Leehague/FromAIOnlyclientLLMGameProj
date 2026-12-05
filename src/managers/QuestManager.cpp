@@ -198,6 +198,7 @@ bool QuestManager::AcceptQuest(const std::string& questId) {
         SetWorldFlag(spec->onAcceptWorldFlag, spec->worldFlagToastKey);
     }
     SyncItemObjectives();
+    SyncRetroactiveNamedKills(questId);
     GameManager::Get().Save().TriggerAutoSave();
     return true;
 }
@@ -260,6 +261,7 @@ bool QuestManager::CompleteQuest(const std::string& questId, int choiceIndex) {
         SetWorldFlag(spec->onCompleteWorldFlag, spec->worldFlagToastKey);
     }
     SyncItemObjectives();
+    SyncRetroactiveNamedKills(questId);
     GameManager::Get().Save().TriggerAutoSave();
     return true;
 }
@@ -461,6 +463,53 @@ void QuestManager::SyncItemObjectives() {
             MarkQuestReadyOrAutoComplete(qp, *spec);
         } else if (qp.status == QuestStatus::ReadyToTurnIn && !allDone) {
             qp.status = QuestStatus::Active;
+        }
+    }
+}
+
+void QuestManager::SyncRetroactiveNamedKills(const std::string& questId) {
+    const auto& data = GameManager::Get().Data();
+    const auto& ent = GameManager::Get().Entities();
+    for (auto& qp : m_progress) {
+        if (qp.status != QuestStatus::Active) continue;
+        if (!questId.empty() && qp.questId != questId) continue;
+        const QuestSpec* spec = data.GetQuestSpec(qp.questId);
+        if (!spec) continue;
+
+        bool changed = false;
+        bool allDone = true;
+        std::string matchedNamedName;
+        for (size_t i = 0; i < spec->objectives.size() && i < qp.counts.size(); ++i) {
+            const auto& obj = spec->objectives[i];
+            if (qp.counts[i] < obj.requiredCount) {
+                std::string matchedId;
+                if (obj.type == "kill" && ent.IsNamedMonsterDefeated(obj.targetId)) {
+                    matchedId = obj.targetId;
+                } else if (obj.type == "stealth" && !obj.altKillTargetId.empty() &&
+                           ent.IsNamedMonsterDefeated(obj.altKillTargetId)) {
+                    matchedId = obj.altKillTargetId;
+                }
+                if (!matchedId.empty()) {
+                    qp.counts[i] = obj.requiredCount;
+                    changed = true;
+                    if (const MonsterSpec* msp = data.GetMonsterSpec(matchedId)) {
+                        matchedNamedName = msp->name;
+                    } else {
+                        matchedNamedName = obj.targetName;
+                    }
+                }
+            }
+            if (qp.counts[i] < obj.requiredCount) {
+                allDone = false;
+            }
+        }
+        if (changed) {
+            GameManager::Get().AddToast(
+                data.FormatText("toast.quest_retroactive_named_clear", {matchedNamedName}),
+                GOLD, 3.4f);
+            if (allDone) {
+                MarkQuestReadyOrAutoComplete(qp, *spec);
+            }
         }
     }
 }

@@ -1905,6 +1905,66 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Interactive NPC dialogue topic hub & branching reply choices (sq_karma_hanyang_grain -> Yoon Seo-jin) verified\n";
     }
 
+    // Test Named Monster Persistent Defeat State & Retroactive Quest Auto-Clear on Accept (hanyang_podu_captain)
+    {
+        constexpr int kNamedSlot = 93;
+        m_saveManager->DeleteSave(kNamedSlot);
+        StartNewGame("NamedKillTester");
+
+        // 1. Kill named enemy (hanyang_podu_captain) BEFORE accepting ms1_ch1_hanyang_stealth
+        auto& monsters = m_entityManager->GetMonsters();
+        bool killedCaptain = false;
+        for (auto& mon : monsters) {
+            if (mon.alive && mon.specId == "hanyang_podu_captain") {
+                m_combatManager->ApplyDamageToMonster(mon, 9999, m_entityManager->GetPlayer().pos, 0.0f);
+                killedCaptain = !mon.alive;
+                break;
+            }
+        }
+        if (!killedCaptain || !m_entityManager->IsNamedMonsterDefeated("hanyang_podu_captain")) {
+            std::cerr << "[SmokeTest] FAIL: Defeating named hanyang_podu_captain did not record persistent defeat\n";
+            return 169;
+        }
+
+        // 2. Map transition & Save/Load MUST preserve defeated named enemy (never respawns!)
+        ChangeMap("map_pocheon", 4, 20, false);
+        ChangeMap("map_hanyang", 12, 27, false);
+        for (const auto& mon : m_entityManager->GetMonsters()) {
+            if (mon.specId == "hanyang_podu_captain") {
+                std::cerr << "[SmokeTest] FAIL: Defeated named hanyang_podu_captain respawned on map re-entry\n";
+                return 170;
+            }
+        }
+        if (!m_saveManager->SaveGame(kNamedSlot, true)) return 171;
+        StartNewGame("NamedResetTester");
+        if (m_entityManager->IsNamedMonsterDefeated("hanyang_podu_captain")) return 171;
+        if (!ContinueSavedGame(kNamedSlot, true) ||
+            !m_entityManager->IsNamedMonsterDefeated("hanyang_podu_captain")) {
+            m_saveManager->DeleteSave(kNamedSlot);
+            std::cerr << "[SmokeTest] FAIL: SaveManager failed to restore defeated_named_monsters\n";
+            return 172;
+        }
+        for (const auto& mon : m_entityManager->GetMonsters()) {
+            if (mon.specId == "hanyang_podu_captain") {
+                m_saveManager->DeleteSave(kNamedSlot);
+                std::cerr << "[SmokeTest] FAIL: Defeated named hanyang_podu_captain respawned after Save/Load\n";
+                return 173;
+            }
+        }
+        m_saveManager->DeleteSave(kNamedSlot);
+
+        // 3. Accepting ms1_ch1_hanyang_stealth AFTER captain is already dead MUST retroactively auto-complete immediately!
+        int goldBefore = m_economyManager->GetGold();
+        if (!m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth") ||
+            m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::Completed ||
+            m_economyManager->GetGold() <= goldBefore ||
+            !m_questManager->NpcHasAvailableOffer("npc_pocheon_monk")) {
+            std::cerr << "[SmokeTest] FAIL: Accepting ms1_ch1_hanyang_stealth did not retroactively clear from defeated named captain\n";
+            return 174;
+        }
+        std::cout << "[SmokeTest] Named monster persistent defeat (Save/Load + no respawn) & retroactive quest clear on accept verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

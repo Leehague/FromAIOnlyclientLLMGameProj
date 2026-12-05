@@ -442,6 +442,7 @@ bool DataManager::LoadMonsters() {
             spec.alertEventId = m.value("alert_event_id", "");
             spec.defaultAggressive = m.value("default_aggressive", true);
             spec.aggroTriggerFlag = m.value("aggro_trigger_flag", "");
+            spec.isNamed = m.value("is_named", spec.aiRole == "captain");
             m_monsterMap[spec.id] = spec;
         }
         return true;

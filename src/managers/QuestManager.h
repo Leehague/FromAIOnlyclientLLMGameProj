@@ -56,6 +56,7 @@ public:
     void NotifyStealthAlerted(const std::string& alertEventId);
     bool IsStealthAlertTriggered(const std::string& alertEventId) const;
     void SyncItemObjectives();
+    void SyncRetroactiveNamedKills(const std::string& questId = "");
 
     // Memento / Snapshot serialization (ID-keyed for forward compatibility)
     nlohmann::json Serialize() const;

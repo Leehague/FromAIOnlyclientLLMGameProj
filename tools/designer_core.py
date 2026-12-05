@@ -2368,6 +2368,8 @@ class DesignerCore:
                 issues.append(f"[monsters.json] Monster '{m['id']}' must explicitly define boolean 'default_aggressive'")
             if "aggro_trigger_flag" in m and not isinstance(m.get("aggro_trigger_flag"), str):
                 issues.append(f"[monsters.json] Monster '{m['id']}' aggro_trigger_flag must be string")
+            if "is_named" in m and not isinstance(m.get("is_named"), bool):
+                issues.append(f"[monsters.json] Monster '{m['id']}' is_named must be boolean")
         for b in bosses.values():
             if b.get("art_id") not in art_ids:
                 issues.append(f"[bosses.json] Boss '{b['id']}' references missing art_id {b.get('art_id')}")

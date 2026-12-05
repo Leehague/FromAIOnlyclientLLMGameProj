@@ -560,7 +560,21 @@ bool MapManager::IsWarpBlocked(const WarpSpec& warp, std::string* outReason) con
         if (quests.IsStealthAlertTriggered(warp.blockOnAlertEvent)) {
             bool questDone = !warp.blockUntilQuestCompleted.empty() &&
                              quests.GetQuestStatus(warp.blockUntilQuestCompleted) == QuestStatus::Completed;
-            if (!questDone) {
+            // Also unseal if the quest's named alt-kill target (e.g. Podu Captain) is already permanently defeated
+            bool namedAltAlreadyDead = false;
+            if (!questDone && !warp.blockUntilQuestCompleted.empty()) {
+                if (const QuestSpec* qSpec = data.GetQuestSpec(warp.blockUntilQuestCompleted)) {
+                    const auto& ent = GameManager::Get().Entities();
+                    for (const auto& obj : qSpec->objectives) {
+                        if (obj.type == "stealth" && !obj.altKillTargetId.empty() &&
+                            ent.IsNamedMonsterDefeated(obj.altKillTargetId)) {
+                            namedAltAlreadyDead = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!questDone && !namedAltAlreadyDead) {
                 blocked = true;
             }
         }
