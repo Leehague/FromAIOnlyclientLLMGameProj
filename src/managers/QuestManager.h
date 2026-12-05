@@ -22,12 +22,18 @@ public:
     const QuestProgress* GetQuestProgress(const std::string& questId) const;
     const std::vector<QuestProgress>& GetAllProgress() const { return m_progress; }
 
+    struct ActiveTalkObjectiveRef {
+        std::string questId;
+        size_t objectiveIndex = 0;
+    };
+
     // Finds the most relevant quest to display when talking to an NPC
     std::string FindRelevantQuestForNpc(const std::string& npcId) const;
     bool NpcHasReadyTurnIn(const std::string& npcId) const;
     bool NpcHasAvailableOffer(const std::string& npcId) const;
     bool NpcIsActiveTalkTarget(const std::string& npcId) const;
     bool FindActiveTalkObjective(const std::string& npcId, std::string& outQuestId, size_t& outObjIdx) const;
+    std::vector<ActiveTalkObjectiveRef> FindAllActiveTalkObjectives(const std::string& npcId) const;
     bool HasActiveGatherObjective(const std::string& gatherKey) const;
     bool HasActiveStealthObjective(const std::string& stealthTargetId) const;
 
@@ -41,6 +47,7 @@ public:
     bool CompleteQuest(const std::string& questId, int choiceIndex = -1);
     void NotifyTargetKilled(const std::string& targetId);
     void NotifyNpcTalked(const std::string& npcId);
+    void NotifyNpcTalkedForQuest(const std::string& questId, const std::string& npcId);
     void NotifyGathered(const std::string& gatherKey);
     void NotifyPuzzleSolved(const std::string& puzzleTargetId);
     void NotifyClueFound(const std::string& clueTargetId);

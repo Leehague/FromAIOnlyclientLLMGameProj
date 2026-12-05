@@ -1844,6 +1844,67 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Multi-turn dialogue sequencer, Innkeeper Service+Dialogue UI, Talk gifts (rice_cake & talisman_disguise), and Disguise speed inheritance verified\n";
     }
 
+    // Test Interactive NPC Dialogue Response Choices & Topic Hub (Innkeeper Sub-Quest sq_karma_hanyang_grain -> Yoon Seo-jin)
+    {
+        StartNewGame("DialogueChoiceTester");
+        const NpcSpec* npcYoon = m_dataManager->GetNpcSpec("npc_hanyang_official");
+        const QuestSpec* qGrain = m_dataManager->GetQuestSpec("sq_karma_hanyang_grain");
+        if (!npcYoon || !qGrain || qGrain->objectives.empty() ||
+            qGrain->objectives[0].talkPrompt.empty() ||
+            qGrain->objectives[0].talkTurns.size() < 2 ||
+            qGrain->objectives[0].talkTurns[1].choices.size() < 3) {
+            std::cerr << "[SmokeTest] FAIL: sq_karma_hanyang_grain talk_prompt or reply choices missing\n";
+            return 161;
+        }
+        if (!m_questManager->AcceptQuest("sq_karma_hanyang_grain")) {
+            std::cerr << "[SmokeTest] FAIL: Could not accept sq_karma_hanyang_grain\n";
+            return 162;
+        }
+        // Talking to Yoon Seo-jin opens Topic Choice Hub with grain inquiry + Yoon's own quest + farewell
+        m_uiManager->InteractWithNpc(*npcYoon);
+        if (!m_uiManager->IsDialogueOpen() || !m_uiManager->IsDialogueWaitingForChoice() ||
+            m_uiManager->GetDialogueChoiceCount() < 3) {
+            std::cerr << "[SmokeTest] FAIL: Yoon Seo-jin did not open NPC topic choice hub for sq_karma_hanyang_grain\n";
+            return 163;
+        }
+        RenderFrame();
+        // AdvanceDialogueTurn must NOT bypass an active choice prompt
+        size_t beforeCount = m_uiManager->GetDialogueChoiceCount();
+        m_uiManager->AdvanceDialogueTurn();
+        if (!m_uiManager->IsDialogueWaitingForChoice() || m_uiManager->GetDialogueChoiceCount() != beforeCount) {
+            std::cerr << "[SmokeTest] FAIL: AdvanceDialogueTurn wrongly bypassed dialogue choice prompt\n";
+            return 164;
+        }
+        // Select choice 0 (Ask about Jongno alley military grain)
+        if (!m_uiManager->SelectDialogueChoice(0) || m_uiManager->IsDialogueWaitingForChoice() ||
+            m_uiManager->GetDialogueTurnCount() != 2) {
+            std::cerr << "[SmokeTest] FAIL: Selecting grain inquiry topic did not launch talk_turns\n";
+            return 165;
+        }
+        // Advance Turn 0 (Yi-do asks) -> Turn 1 (Yoon answers & offers 3 reply choices)
+        m_uiManager->AdvanceDialogueTurn();
+        if (!m_uiManager->IsDialogueWaitingForChoice() || m_uiManager->GetDialogueChoiceCount() != 3) {
+            std::cerr << "[SmokeTest] FAIL: Turn 1 did not present 3 interactive player reply choices\n";
+            return 166;
+        }
+        RenderFrame();
+        // Pick reply choice 0 -> splices 2 follow-up reply_turns (total turns = 4) and advances to turn 2
+        if (!m_uiManager->SelectDialogueChoice(0) || m_uiManager->IsDialogueWaitingForChoice() ||
+            m_uiManager->GetDialogueTurnCount() != 4 || m_uiManager->GetDialogueTurnIndex() != 2) {
+            std::cerr << "[SmokeTest] FAIL: Selecting reply choice 0 did not splice reply_turns cleanly\n";
+            return 167;
+        }
+        while (m_uiManager->IsDialogueOpen()) {
+            m_uiManager->AdvanceDialogueTurn();
+        }
+        if (m_questManager->GetQuestStatus("sq_karma_hanyang_grain") != QuestStatus::ReadyToTurnIn ||
+            m_questManager->GetQuestStatus("ms1_ch0a_hanyang_farewell") != QuestStatus::NotStarted) {
+            std::cerr << "[SmokeTest] FAIL: Grain inquiry did not mark sq_karma_hanyang_grain ReadyToTurnIn cleanly\n";
+            return 168;
+        }
+        std::cout << "[SmokeTest] Interactive NPC dialogue topic hub & branching reply choices (sq_karma_hanyang_grain -> Yoon Seo-jin) verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

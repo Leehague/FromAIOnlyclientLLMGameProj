@@ -26,6 +26,10 @@ public:
     void InteractWithNpc(const NpcSpec& npc);
     void OpenTalkObjectiveDialogue(const NpcSpec& npc, const std::string& questId, size_t objIdx, bool returnToService = false);
     void AdvanceDialogueTurn();
+    bool SelectDialogueChoice(size_t idx);
+    bool IsDialogueWaitingForChoice() const;
+    size_t GetDialogueChoiceCount() const;
+    std::string GetDialogueChoiceLabel(size_t idx) const;
     void CloseAllPanels();
     bool IsBlockingGameplayInput() const;
     bool IsDialogueOpen() const { return m_dialogueOpen; }
@@ -78,8 +82,25 @@ private:
     void RenderGameOverOverlay() const;
     void RenderVictoryOverlay() const;
 
+    enum class DialogueChoiceKind {
+        ReplyBranch,
+        QuestTalkTopic,
+        QuestGiverMain,
+        CloseDialogue
+    };
+    struct RuntimeDialogueChoice {
+        DialogueChoiceKind kind = DialogueChoiceKind::ReplyBranch;
+        std::string label;
+        std::string questId;
+        size_t objectiveIndex = 0;
+        std::vector<DialogueLineSpec> replyTurns;
+    };
+
     void OpenQuestDialogueForNpc(const NpcSpec& npc, bool returnToService = false);
     void OpenSimpleNpcDialogue(const NpcSpec& npc, bool returnToService = false);
+    void OpenNpcChoiceHub(const NpcSpec& npc, const std::string& ownQuestId,
+                          const std::vector<std::pair<std::string, size_t>>& talkTopics,
+                          bool returnToService = false);
     void DrawDialoguePortrait(Rectangle frame, int artId) const;
     void DrawHanjiPanel(Rectangle rect, Color bg, Color border, bool scrollEnds = false) const;
     void DrawHanjiCard(Rectangle rect, bool highlighted = false, Color borderColor = Color{148, 124, 92, 220}) const;
@@ -135,6 +156,8 @@ private:
     std::vector<DialogueTurnSpec> m_dialogueTurns;
     size_t m_dialogueTurnIdx = 0;
     int m_dialogueDefaultPortraitArtId = 0;
+    std::string m_dialogueNpcId;
+    std::vector<RuntimeDialogueChoice> m_activeHubChoices;
     std::string m_pendingTalkNpcId;
     bool m_dialogueReturnToService = false;
     std::string m_dialogueReturnNpcId;

@@ -462,6 +462,11 @@
     "hud.quest_turnin_npc_fmt": "▶ [{0}]에게 임무 보고",
     "world.warp_blocked_fmt": "{0} [봉쇄됨]",
     "toast.warp_blocked_default": "현재 이 관문은 봉쇄되어 이동할 수 없습니다.",
-    "toast.warp_blocked_podu": "포두 대장 강철수가 성문을 봉쇄했습니다! 대장을 격파해야 빠져나갈 수 있습니다."
+    "toast.warp_blocked_podu": "포두 대장 강철수가 성문을 봉쇄했습니다! 대장을 격파해야 빠져나갈 수 있습니다.",
+    "npc.choice_ask_fmt": "[질문] {0}",
+    "npc.choice_quest_offer_fmt": "[의뢰] {0}",
+    "npc.choice_quest_ready_fmt": "[보고] {0}",
+    "npc.choice_quest_active_fmt": "[진행] {0}",
+    "npc.choice_farewell": "별일 없소. 이만 가보겠소."
   }
 }

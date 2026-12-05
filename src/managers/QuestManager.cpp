@@ -77,6 +77,15 @@ bool QuestManager::NpcIsActiveTalkTarget(const std::string& npcId) const {
 }
 
 bool QuestManager::FindActiveTalkObjective(const std::string& npcId, std::string& outQuestId, size_t& outObjIdx) const {
+    auto list = FindAllActiveTalkObjectives(npcId);
+    if (list.empty()) return false;
+    outQuestId = list[0].questId;
+    outObjIdx = list[0].objectiveIndex;
+    return true;
+}
+
+std::vector<QuestManager::ActiveTalkObjectiveRef> QuestManager::FindAllActiveTalkObjectives(const std::string& npcId) const {
+    std::vector<ActiveTalkObjectiveRef> out;
     const auto& data = GameManager::Get().Data();
     for (const auto& qp : m_progress) {
         if (qp.status != QuestStatus::Active) continue;
@@ -86,13 +95,11 @@ bool QuestManager::FindActiveTalkObjective(const std::string& npcId, std::string
             if (spec->objectives[i].type == "talk" &&
                 spec->objectives[i].targetId == npcId &&
                 qp.counts[i] < spec->objectives[i].requiredCount) {
-                outQuestId = qp.questId;
-                outObjIdx = i;
-                return true;
+                out.push_back(ActiveTalkObjectiveRef{qp.questId, i});
             }
         }
     }
-    return false;
+    return out;
 }
 
 bool QuestManager::HasActiveGatherObjective(const std::string& gatherKey) const {
@@ -345,6 +352,44 @@ void QuestManager::NotifyTargetKilled(const std::string& targetId) {
 
 void QuestManager::NotifyNpcTalked(const std::string& npcId) {
     NotifyObjectiveProgress("talk", npcId, 1);
+}
+
+void QuestManager::NotifyNpcTalkedForQuest(const std::string& questId, const std::string& npcId) {
+    if (questId.empty()) {
+        NotifyNpcTalked(npcId);
+        return;
+    }
+    const auto& data = GameManager::Get().Data();
+    QuestProgress* qp = FindProgressMutable(questId);
+    if (!qp || qp->status != QuestStatus::Active) return;
+    const QuestSpec* spec = data.GetQuestSpec(questId);
+    if (!spec) return;
+
+    bool changed = false;
+    bool allDone = true;
+    for (size_t i = 0; i < spec->objectives.size() && i < qp->counts.size(); ++i) {
+        const auto& obj = spec->objectives[i];
+        if (obj.type == "talk" && obj.targetId == npcId && qp->counts[i] < obj.requiredCount) {
+            qp->counts[i] = std::min(obj.requiredCount, qp->counts[i] + 1);
+            changed = true;
+            GameManager::Get().AddToast(
+                data.FormatText("toast.quest_talk_progress", {obj.targetName}), SKYBLUE, 2.4f);
+            if (qp->counts[i] >= obj.requiredCount && !obj.rewardItemId.empty() && obj.rewardItemCount > 0) {
+                GameManager::Get().Economy().AddItem(obj.rewardItemId, obj.rewardItemCount);
+                const ItemSpec* rItem = data.GetItemSpec(obj.rewardItemId);
+                std::string itemName = rItem ? rItem->name : obj.rewardItemId;
+                GameManager::Get().AddToast(
+                    data.FormatText("toast.quest_obj_item_gift", {itemName, std::to_string(obj.rewardItemCount)}),
+                    GOLD, 3.0f);
+            }
+        }
+        if (qp->counts[i] < obj.requiredCount) {
+            allDone = false;
+        }
+    }
+    if (changed && allDone) {
+        MarkQuestReadyOrAutoComplete(*qp, *spec);
+    }
 }
 
 void QuestManager::NotifyGathered(const std::string& gatherKey) {

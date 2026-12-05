@@ -576,6 +576,28 @@ static std::vector<DialogueTurnSpec> ParseDialogueTurns(const json& obj, const c
         dt.speaker = t.value("speaker", "");
         dt.portraitArtId = t.value("portrait_art_id", 0);
         dt.text = t.value("text", "");
+        if (t.contains("choices") && t.at("choices").is_array()) {
+            for (const auto& ch : t.at("choices")) {
+                if (!ch.is_object()) continue;
+                DialogueReplyChoiceSpec rc;
+                rc.label = ch.value("label", "");
+                if (ch.contains("reply_turns") && ch.at("reply_turns").is_array()) {
+                    for (const auto& rt : ch.at("reply_turns")) {
+                        if (!rt.is_object()) continue;
+                        DialogueLineSpec dl;
+                        dl.speaker = rt.value("speaker", "");
+                        dl.portraitArtId = rt.value("portrait_art_id", 0);
+                        dl.text = rt.value("text", "");
+                        if (!dl.text.empty()) {
+                            rc.replyTurns.push_back(std::move(dl));
+                        }
+                    }
+                }
+                if (!rc.label.empty()) {
+                    dt.choices.push_back(std::move(rc));
+                }
+            }
+        }
         if (!dt.text.empty()) {
             out.push_back(std::move(dt));
         }
@@ -608,6 +630,7 @@ bool DataManager::LoadQuests() {
                 os.requiredCount = obj.value("required_count", 1);
                 os.altKillTargetId = obj.value("alt_kill_target_id", "");
                 os.alertEventId = obj.value("alert_event_id", "");
+                os.talkPrompt = obj.value("talk_prompt", "");
                 os.talkTurns = ParseDialogueTurns(obj, "talk_turns");
                 os.rewardItemId = obj.value("reward_item_id", "");
                 os.rewardItemCount = obj.value("reward_item_count", 0);

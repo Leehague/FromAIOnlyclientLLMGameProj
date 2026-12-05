@@ -515,10 +515,22 @@ struct NpcSpec {
     std::vector<std::string> shopItems;
 };
 
-struct DialogueTurnSpec {
-    std::string speaker;     // Speaker display name (e.g. "윤서진", "이도")
+struct DialogueLineSpec {
+    std::string speaker;     // Speaker display name (e.g. "윤서진", "$PLAYER")
     int portraitArtId = 0;   // Art ID for portrait (0 = auto-resolve: player 101 or NPC artId)
     std::string text;        // Dialogue line text
+};
+
+struct DialogueReplyChoiceSpec {
+    std::string label;                       // Player response choice text
+    std::vector<DialogueLineSpec> replyTurns; // Follow-up lines inserted when chosen
+};
+
+struct DialogueTurnSpec {
+    std::string speaker;     // Speaker display name (e.g. "윤서진", "$PLAYER")
+    int portraitArtId = 0;   // Art ID for portrait (0 = auto-resolve: player 101 or NPC artId)
+    std::string text;        // Dialogue line text
+    std::vector<DialogueReplyChoiceSpec> choices; // Optional interactive player response choices
 };
 
 struct QuestObjectiveSpec {
@@ -528,6 +540,7 @@ struct QuestObjectiveSpec {
     int requiredCount = 1;
     std::string altKillTargetId; // For "stealth": if spotted & relayed to captain, defeating this ID completes the branch
     std::string alertEventId;    // Links "stealth" objective to a captain alert event
+    std::string talkPrompt;      // Optional selectable topic question shown in NPC dialogue choice hub
     std::vector<DialogueTurnSpec> talkTurns; // Optional multi-turn dialogue played when interacting with a "talk" target NPC
     std::string rewardItemId;    // Optional immediate item gift awarded upon completing this objective
     int rewardItemCount = 0;
