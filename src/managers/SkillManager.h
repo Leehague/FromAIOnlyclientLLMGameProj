@@ -56,6 +56,7 @@ public:
     bool CanPayCost(const SkillSpec& spec) const;
     bool TryCastSlot(int slotIdx);
     bool TryCastSkillById(const std::string& skillId, bool ignoreCooldown = false);
+    bool CastSkillFromItem(const std::string& skillId);
     bool ExecuteMirrorSkill(const std::string& skillId, Vector2 origin, Vector2 dir, int mirrorAtk, float mirrorDosulMult);
     std::string FormatSkillCostText(const SkillSpec& spec) const;
 
@@ -101,6 +102,7 @@ private:
     void HandleSpawnZone(const SkillEffectSpec& ef, const SkillExecContext& ctx);
     void HandleVfx(const SkillEffectSpec& ef, const SkillExecContext& ctx);
     void HandleRestoreResource(const SkillEffectSpec& ef, const SkillExecContext& ctx);
+    void HandleDisguise(const SkillEffectSpec& ef, const SkillExecContext& ctx);
 
     std::unordered_map<std::string, SkillEffectHandler> m_effectRegistry;
     int m_unlockedSlotCount = 3;

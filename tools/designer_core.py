@@ -314,6 +314,19 @@ SKILL_EFFECT_CATALOG: Dict[str, Dict[str, Any]] = {
             ("flat_amount", "회복량", "int"),
         ],
     },
+    "disguise": {
+        "label": "둔갑 변신 (disguise)",
+        "color": "#52c4a8",
+        "description": "주변 사물·인물·몬스터로 둔갑하며 대상 이동속도(고정 사물은 느린 지정 속도)를 계승합니다.",
+        "child_branch": None,
+        "defaults": {"type": "disguise", "target": "self", "duration": 18.0, "radius": 240.0, "speed": 62.0},
+        "fields": [
+            ("target", "타겟", "target"),
+            ("duration", "둔갑 지속시간 (초)", "float"),
+            ("radius", "주변 대상 탐색 반경 (px)", "float"),
+            ("speed", "고정 사물/NPC 기본 이동속도 (px/s)", "float"),
+        ],
+    },
 }
 
 

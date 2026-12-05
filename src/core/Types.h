@@ -306,6 +306,7 @@ struct ItemSpec {
     bool passiveRelic = false;
     std::unordered_map<std::string, float> bonusStats;
     int artId = 0;
+    std::string useSkillId; // Optional: consumable item casts this skill (e.g. "dosul_disguise") without needing unlock/cost
     std::string description;
     ItemVisualSpec visual;
 };
@@ -514,6 +515,12 @@ struct NpcSpec {
     std::vector<std::string> shopItems;
 };
 
+struct DialogueTurnSpec {
+    std::string speaker;     // Speaker display name (e.g. "윤서진", "이도")
+    int portraitArtId = 0;   // Art ID for portrait (0 = auto-resolve: player 101 or NPC artId)
+    std::string text;        // Dialogue line text
+};
+
 struct QuestObjectiveSpec {
     std::string type = "kill"; // "kill", "talk", "gather", "deliver", "stealth", "puzzle", "escort", "clue"
     std::string targetId;
@@ -521,6 +528,9 @@ struct QuestObjectiveSpec {
     int requiredCount = 1;
     std::string altKillTargetId; // For "stealth": if spotted & relayed to captain, defeating this ID completes the branch
     std::string alertEventId;    // Links "stealth" objective to a captain alert event
+    std::vector<DialogueTurnSpec> talkTurns; // Optional multi-turn dialogue played when interacting with a "talk" target NPC
+    std::string rewardItemId;    // Optional immediate item gift awarded upon completing this objective
+    int rewardItemCount = 0;
 };
 
 struct QuestChoiceSpec {
@@ -550,6 +560,9 @@ struct QuestSpec {
     std::string dialogueOffer;
     std::string dialogueProgress;
     std::string dialogueComplete;
+    std::vector<DialogueTurnSpec> dialogueOfferTurns;
+    std::vector<DialogueTurnSpec> dialogueProgressTurns;
+    std::vector<DialogueTurnSpec> dialogueCompleteTurns;
     std::string onAcceptWorldFlag;   // Optional world trigger flag activated when accepting this quest
     std::string onCompleteWorldFlag; // Optional world trigger flag activated when completing this quest
     std::string worldFlagToastKey;   // Optional strings.json toast key shown when world flag is newly triggered
@@ -703,6 +716,29 @@ struct UILayoutSpec {
 
 // ---------------- Runtime Entity & Effect Structs ----------------
 
+struct PlayerDisguiseState {
+    bool active = false;
+    std::string targetName;
+    std::string sourceKind; // "monster", "npc", "prop"
+    int artId = 0;
+    int frameW = 48;
+    int frameH = 48;
+    int frames = 1;
+    float renderW = 48.0f;
+    float renderH = 48.0f;
+    float pivotYRatio = 0.72f;
+    float moveSpeed = 62.0f; // Inherits target's moveSpeed, or slow fallback speed for stationary objects
+    float timer = 0.0f;
+    float duration = 18.0f;
+    float animTimer = 0.0f;
+    int animFrame = 0;
+    bool facingLeft = false;
+
+    void Clear() {
+        *this = PlayerDisguiseState{};
+    }
+};
+
 struct PlayerEntity {
     std::string name;
     Vector2 pos{0.0f, 0.0f};
@@ -790,6 +826,7 @@ struct PlayerEntity {
     float warpCooldownTimer = 0.0f;
     float fountainHealTimer = 0.0f;
     float radius = 11.0f;
+    PlayerDisguiseState disguise;
 };
 
 struct NpcEntity {

@@ -680,7 +680,7 @@
     {
       "id": "ms1_ch0a_hanyang_farewell",
       "title": "[여정 1장-① · 한양] 낙향 전날 밤 — 종로의 작별",
-      "description": "상관에게 사직서를 제출하고 병조를 나온 이도. 갑산 운흥촌으로 낙향하기 전, 종로 국밥 주모와 고서점 묵객 노인에게 작별 인사를 나누고 옛 동료 윤서진에게 돌아오세요. (추포령 발령 전 — 포졸 비선제 상태)",
+      "description": "상관에게 사직서를 제출하고 병조를 나온 이도. 갑산 운흥촌으로 낙향하기 전, 종로 국밥 주모(쑥떡 선물)와 고서점 묵객 노인(둔갑술 부적 선물)에게 작별 인사를 나누고 옛 동료 윤서진에게 돌아오세요. (추포령 발령 전 — 포졸 비선제 상태)",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_hanyang_official",
       "objectives": [
@@ -688,24 +688,123 @@
           "type": "talk",
           "target_id": "npc_hanyang_innkeeper",
           "target_name": "종로 국밥 주모에게 작별 인사",
-          "required_count": 1
+          "required_count": 1,
+          "reward_item_id": "rice_cake",
+          "reward_item_count": 1,
+          "talk_turns": [
+            {
+              "speaker": "종로 국밥 주모",
+              "portrait_art_id": 408,
+              "text": "어머, 이도 나리! 정말 벼슬을 내려놓고 저 먼 장백산 운흥촌까지 내려가신다고요?"
+            },
+            {
+              "speaker": "$PLAYER",
+              "portrait_art_id": 101,
+              "text": "그동안 매일같이 따끈한 국밥을 대접해 주셔서 큰 신세를 졌습니다, 주모. 떠나기 전에 꼭 인사를 올리고 싶었습니다."
+            },
+            {
+              "speaker": "종로 국밥 주모",
+              "portrait_art_id": 408,
+              "text": "에구, 야속하기도 하시지... 그래도 마음 굳히신 거면 어쩔 수 없지요. 자, 갓 쪄 둔 도깨비 쑥떡을 행낭에 챙겨 넣으세요. 먼 산길 배 곯지 마시고 부디 무사히 다녀오세요!"
+            },
+            {
+              "speaker": "$PLAYER",
+              "portrait_art_id": 101,
+              "text": "귀한 떡까지 챙겨 주시다니 감사합니다. 주모님도 부디 강녕하십시오."
+            }
+          ]
         },
         {
           "type": "talk",
           "target_id": "npc_hanyang_scholar",
           "target_name": "고서점 묵객 노인 방문",
-          "required_count": 1
+          "required_count": 1,
+          "reward_item_id": "talisman_disguise",
+          "reward_item_count": 1,
+          "talk_turns": [
+            {
+              "speaker": "고서점 묵객 노인",
+              "portrait_art_id": 409,
+              "text": "허허, 사직서를 올리고 낙향한다는 이도 나리가 맞으신가? 마침 자네 옛 스승 청운도사께서 남기신 서찰을 보관하고 있었소."
+            },
+            {
+              "speaker": "$PLAYER",
+              "portrait_art_id": 101,
+              "text": "청운 스승님의 서찰을 보관하고 계셨습니까? 어서 살피고 싶습니다, 어르신!"
+            },
+            {
+              "speaker": "고서점 묵객 노인",
+              "portrait_art_id": 409,
+              "text": "서찰은 잠시 뒤 곁의 청동 화로 불빛에 비추어 보시게. 그 전에... 요즘 도성 밤공기가 영 심상치 않구려. 혹여 위급할 때 몸을 숨길 수 있도록 스승님께 받아 둔 '둔갑술 부적'을 한 장 드리겠소."
+            },
+            {
+              "speaker": "$PLAYER",
+              "portrait_art_id": 101,
+              "text": "주변 사물이나 사람의 모습으로 몸을 감추는 둔갑술 부적이라니...! 귀한 물건, 감사히 받아 간직하겠습니다."
+            }
+          ]
         }
       ],
       "reward_gold": 50,
       "reward_exp": 45,
-      "reward_item_id": "rice_cake",
+      "reward_item_id": "potion_hp",
       "reward_item_count": 1,
       "reward_stat_points": 1,
       "reward_bonus_stats": {},
-      "dialogue_offer": "윤서진: \"이도 자네, 끝내 상관께 사직서를 올리고 나왔군. 정말 운흥촌으로 내려갈 텐가?\"\n이도: \"더는 탁한 병조 안에 남아 있을 수 없네. 고향으로 돌아가 옛 스승님 소식도 찾으려 하네.\"\n윤서진: \"아쉽네만 뜻이 그렇다면 말리지 않겠네. 떠나기 전 종로 국밥 주모와 고서점 묵객 노인께 작별 인사부터 나누고 오게.\"",
-      "dialogue_progress": "이도: \"종로 국밥 주모와 고서점 묵객 노인께 작별 인사를 드리고 곧 돌아오겠네.\"\n윤서진: \"그래, 아직 도성엔 별다른 소동이 없으니 천천히 다녀오게. 묵객 노인이 자네 스승님 서찰을 보관하고 있다더군.\"",
-      "dialogue_complete": "이도: \"두 분께 작별 인사를 마쳤네. 그런데 자네 안색이 왜 그리 굳어 있는가?\"\n윤서진: \"방금 병조 안에 뒤숭숭한 소문이 돌더군. 판서 대감이 어젯밤 귀한 장부를 잃어버려 노발대발하셨다네... 일단 묵객 노인의 스승님 서찰부터 확인해 보고 오게.\""
+      "dialogue_offer": "이도 자네, 끝내 상관께 사직서를 올리고 나왔군. 떠나기 전 종로 국밥 주모와 고서점 묵객 노인께 작별 인사부터 나누고 오게.",
+      "dialogue_progress": "종로 국밥 주모와 고서점 묵객 노인께 작별 인사를 마치고 돌아오게. 아직 도성엔 별다른 소동이 없으니 천천히 다녀와도 좋네.",
+      "dialogue_complete": "두 분께 작별 인사를 마쳤군. 방금 병조 안에 뒤숭숭한 소문이 돌더군... 일단 묵객 노인의 스승님 서찰부터 확인해 보고 오게.",
+      "dialogue_offer_turns": [
+        {
+          "speaker": "병조 동료 무관 윤서진",
+          "portrait_art_id": 410,
+          "text": "이도 자네, 끝내 상관께 사직서를 올리고 나왔군. 정말 고향 운흥촌으로 내려갈 텐가?"
+        },
+        {
+          "speaker": "$PLAYER",
+          "portrait_art_id": 101,
+          "text": "더는 탁한 병조 안에 남아 있을 수 없네. 고향으로 돌아가 소식이 끊긴 옛 스승님 행방도 찾으려 하네."
+        },
+        {
+          "speaker": "병조 동료 무관 윤서진",
+          "portrait_art_id": 410,
+          "text": "아쉽네만 뜻이 그렇다면 말리지 않겠네. 떠나기 전 종로 국밥 주모와 고서점 묵객 노인께 작별 인사부터 나누고 오게. 묵객 노인이 자네 스승님 서찰을 맡아 두고 있다더군."
+        },
+        {
+          "speaker": "$PLAYER",
+          "portrait_art_id": 101,
+          "text": "알겠네, 서진. 두 분께 인사드리고 곧 돌아오겠네."
+        }
+      ],
+      "dialogue_progress_turns": [
+        {
+          "speaker": "$PLAYER",
+          "portrait_art_id": 101,
+          "text": "종로 국밥 주모와 고서점 묵객 노인께 작별 인사를 드리고 곧 돌아오겠네."
+        },
+        {
+          "speaker": "병조 동료 무관 윤서진",
+          "portrait_art_id": 410,
+          "text": "그래, 국밥 주모는 서쪽 주막에, 묵객 노인은 북서쪽 고서점에 계실 걸세. 아직 도성엔 별 소동이 없으니 천천히 다녀오게."
+        }
+      ],
+      "dialogue_complete_turns": [
+        {
+          "speaker": "$PLAYER",
+          "portrait_art_id": 101,
+          "text": "두 분께 작별 인사를 마쳤네. 주모님께선 쑥떡을, 묵객 노인께선 둔갑술 부적까지 챙겨 주셨지. 그런데 자네 안색이 왜 그리 굳어 있는가?"
+        },
+        {
+          "speaker": "병조 동료 무관 윤서진",
+          "portrait_art_id": 410,
+          "text": "방금 병조 안에 뒤숭숭한 소문이 돌더군. 판서 대감이 어젯밤 본인의 치부가 적힌 장부를 잃어버려 노발대발하셨다네..."
+        },
+        {
+          "speaker": "병조 동료 무관 윤서진",
+          "portrait_art_id": 410,
+          "text": "아직 확실치 않으니 내가 병조 동향을 더 살펴보겠네. 자네는 먼저 고서점 묵객 노인께 돌아가 청운도사님의 서찰부터 확인해 보고 오게!"
+        }
+      ]
     },
     {
       "id": "ms1_ch0b_hanyang_curfew",
@@ -724,7 +823,24 @@
           "type": "talk",
           "target_id": "npc_hanyang_official",
           "target_name": "옛 동료 윤서진의 긴급 경고 청취",
-          "required_count": 1
+          "required_count": 1,
+          "talk_turns": [
+            {
+              "speaker": "병조 동료 무관 윤서진",
+              "portrait_art_id": 410,
+              "text": "이도 자네, 큰일 났네! 방금 병조 판서께서 까닭도 밝히지 않은 채 자네를 즉각 추포하라는 비밀 추포령을 내리셨네!"
+            },
+            {
+              "speaker": "$PLAYER",
+              "portrait_art_id": 101,
+              "text": "뭐라고? 나는 그저 사직서를 올리고 나왔을 뿐인데, 대체 무슨 죄목으로 추포령을 내린단 말인가?"
+            },
+            {
+              "speaker": "병조 동료 무관 윤서진",
+              "portrait_art_id": 410,
+              "text": "판서 대감 본인 외엔 아무도 이유를 모르네만, 치부 장부가 사라진 바로 그날 젊은 무관이 이유 없이 사직했다니 자네를 정적의 첩자나 임금의 밀사로 확신한 모양이야! 어서 묵객 노인께 돌아가 도성 탈출을 서두르게!"
+            }
+          ]
         }
       ],
       "reward_gold": 70,

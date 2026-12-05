@@ -76,6 +76,7 @@ void SkillManager::RegisterBuiltinEffects() {
     RegisterEffectHandler("spawn_zone",       [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleSpawnZone(e, c); });
     RegisterEffectHandler("vfx",              [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleVfx(e, c); });
     RegisterEffectHandler("restore_resource", [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleRestoreResource(e, c); });
+    RegisterEffectHandler("disguise",         [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleDisguise(e, c); });
 }
 
 void SkillManager::Reset() {
@@ -588,6 +589,13 @@ bool SkillManager::ExecuteMirrorSkill(const std::string& skillId, Vector2 origin
     return true;
 }
 
+static bool SkillHasDisguiseEffect(const SkillSpec& spec) {
+    for (const auto& ef : spec.effects) {
+        if (ef.type == "disguise") return true;
+    }
+    return false;
+}
+
 bool SkillManager::TryCastSlot(int slotIdx) {
     if (slotIdx < 0 || slotIdx >= m_unlockedSlotCount) return false;
     const std::string& sid = m_equippedSlots[static_cast<size_t>(slotIdx)];
@@ -610,6 +618,10 @@ bool SkillManager::TryCastSlot(int slotIdx) {
     }
 
     if (!DeductCost(*spec, true)) return false;
+
+    if (!SkillHasDisguiseEffect(*spec) && ent.IsPlayerDisguised()) {
+        ent.CancelPlayerDisguise(false);
+    }
 
     m_slotCooldowns[static_cast<size_t>(slotIdx)] = spec->cooldown;
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
@@ -650,6 +662,10 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
     if (player.hp <= 0 || player.status.IsStunned()) return false;
     if (!DeductCost(*spec, true)) return false;
 
+    if (!SkillHasDisguiseEffect(*spec) && ent.IsPlayerDisguised()) {
+        ent.CancelPlayerDisguise(false);
+    }
+
     if (slotIdx >= 0) {
         m_slotCooldowns[static_cast<size_t>(slotIdx)] = spec->cooldown;
     }
@@ -660,6 +676,35 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
     SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
     ExecuteEffects(spec->effects, ctx);
     RecordSkillCastMastery(*spec);
+    return true;
+}
+
+bool SkillManager::CastSkillFromItem(const std::string& skillId) {
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
+    if (!spec || spec->effects.empty()) return false;
+
+    auto& ent = GameManager::Get().Entities();
+    if (spec->school == SkillSchool::Dosul && ent.IsPlayerDosulBanned()) {
+        GameManager::Get().AddToast(GameManager::Get().Data().GetText("toast.mindscape_dosul_banned"), RED, 2.2f);
+        return false;
+    }
+    auto& player = ent.GetPlayerMutable();
+    if (player.hp <= 0) return false;
+    if (player.status.IsStunned()) {
+        GameManager::Get().AddToast(GameManager::Get().Data().GetText("toast.skill_stunned"), ORANGE, 1.6f);
+        return false;
+    }
+
+    bool isDisguise = SkillHasDisguiseEffect(*spec);
+    if (!isDisguise && ent.IsPlayerDisguised()) {
+        ent.CancelPlayerDisguise(false);
+    }
+
+    const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
+    TriggerSkillCastVisuals(player, pSpec, *spec, !isDisguise);
+
+    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
+    ExecuteEffects(spec->effects, ctx);
     return true;
 }
 
@@ -1131,6 +1176,14 @@ void SkillManager::HandleRestoreResource(const SkillEffectSpec& ef, const SkillE
                                  data.FormatText("combat.hp_heal_float", {std::to_string(amt)}),
                                  LIME, 14.0f);
     }
+}
+
+void SkillManager::HandleDisguise(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
+    if (!ctx.fromPlayer) return;
+    float dur = (ef.duration > 0.5f) ? ef.duration : 18.0f;
+    float rad = (ef.radius > 10.0f) ? ef.radius : 240.0f;
+    float fallbackSpeed = (ef.speed > 5.0f) ? ef.speed : 62.0f;
+    GameManager::Get().Entities().ActivatePlayerDisguise(dur, rad, fallbackSpeed);
 }
 
 nlohmann::json SkillManager::Serialize() const {

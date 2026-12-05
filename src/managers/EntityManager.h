@@ -62,6 +62,11 @@ public:
     std::string FormatBonusStatsSummary(const std::unordered_map<std::string, float>& bonusStats) const;
     void OnMapChanged(const std::string& mapId, int spawnTileX, int spawnTileY);
 
+    // Disguise (둔갑술) Runtime Transform API
+    bool ActivatePlayerDisguise(float duration = 18.0f, float searchRadius = 240.0f, float fixedFallbackSpeed = 62.0f);
+    void CancelPlayerDisguise(bool showToast = true);
+    bool IsPlayerDisguised() const { return m_player.disguise.active; }
+
     // Mindscape Skill Breakthrough Trial & RL-Ready Mirror-Self API
     using MirrorRLPolicyFn = std::function<MirrorSelfActionId(const MirrorSelfObservation&)>;
     static MirrorRLModelProfile ComputeMirrorRLProfile(int stage);

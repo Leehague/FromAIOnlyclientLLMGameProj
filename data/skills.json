@@ -868,6 +868,57 @@
       "base_passive_id": "blue_cloud_breath",
       "mastery_gain_per_cast": 10.0,
       "passive_mastery_gain_per_cast": 2.5
+    },
+    {
+      "id": "dosul_disguise",
+      "name": "둔갑술",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "주변의 사물·인물·병사의 모습으로 18초간 둔갑합니다. 변신한 대상의 이동속도를 그대로 따르며(고정 사물은 느린 이동속도), 둔갑 중에는 포졸의 일반 시야에 발각되지 않습니다.",
+      "icon_art_id": 513,
+      "cost_type": "energy",
+      "cost_amount": 25,
+      "cooldown": 12.0,
+      "unlock_level": 99,
+      "effects": [
+        {
+          "type": "vfx",
+          "art_id": 602,
+          "scale": 2.4,
+          "duration": 0.36,
+          "tint": [
+            125,
+            245,
+            205,
+            235
+          ]
+        },
+        {
+          "type": "disguise",
+          "target": "self",
+          "duration": 18.0,
+          "radius": 240.0,
+          "speed": 62.0
+        }
+      ],
+      "cast_glyph": "化",
+      "cast_halo_color": [
+        214,
+        186,
+        92,
+        255
+      ],
+      "cast_glyph_color": [
+        120,
+        245,
+        200,
+        255
+      ],
+      "cast_halo_duration": 0.85,
+      "base_passive_id": "blue_cloud_breath",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     }
   ]
 }

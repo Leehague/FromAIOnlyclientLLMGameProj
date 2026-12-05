@@ -359,6 +359,7 @@ bool DataManager::LoadItems() {
                 }
             }
             spec.artId = it.value("art_id", 501);
+            spec.useSkillId = it.value("use_skill_id", "");
             spec.description = it.value("description", "");
             if (it.contains("visual") && it.at("visual").is_object()) {
                 const auto& v = it.at("visual");
@@ -566,6 +567,22 @@ bool DataManager::LoadNpcs() {
     }
 }
 
+static std::vector<DialogueTurnSpec> ParseDialogueTurns(const json& obj, const char* key) {
+    std::vector<DialogueTurnSpec> out;
+    if (!obj.contains(key) || !obj.at(key).is_array()) return out;
+    for (const auto& t : obj.at(key)) {
+        if (!t.is_object()) continue;
+        DialogueTurnSpec dt;
+        dt.speaker = t.value("speaker", "");
+        dt.portraitArtId = t.value("portrait_art_id", 0);
+        dt.text = t.value("text", "");
+        if (!dt.text.empty()) {
+            out.push_back(std::move(dt));
+        }
+    }
+    return out;
+}
+
 bool DataManager::LoadQuests() {
     std::string text;
     if (!ReadFileText("data/quests.json", text)) return false;
@@ -589,6 +606,9 @@ bool DataManager::LoadQuests() {
                 os.requiredCount = obj.value("required_count", 1);
                 os.altKillTargetId = obj.value("alt_kill_target_id", "");
                 os.alertEventId = obj.value("alert_event_id", "");
+                os.talkTurns = ParseDialogueTurns(obj, "talk_turns");
+                os.rewardItemId = obj.value("reward_item_id", "");
+                os.rewardItemCount = obj.value("reward_item_count", 0);
                 spec.objectives.push_back(os);
             }
             spec.rewardGold = q.value("reward_gold", 0);
@@ -616,6 +636,9 @@ bool DataManager::LoadQuests() {
             spec.dialogueOffer = q.value("dialogue_offer", "");
             spec.dialogueProgress = q.value("dialogue_progress", "");
             spec.dialogueComplete = q.value("dialogue_complete", "");
+            spec.dialogueOfferTurns = ParseDialogueTurns(q, "dialogue_offer_turns");
+            spec.dialogueProgressTurns = ParseDialogueTurns(q, "dialogue_progress_turns");
+            spec.dialogueCompleteTurns = ParseDialogueTurns(q, "dialogue_complete_turns");
             spec.onAcceptWorldFlag = q.value("on_accept_world_flag", "");
             spec.onCompleteWorldFlag = q.value("on_complete_world_flag", "");
             spec.worldFlagToastKey = q.value("world_flag_toast_key", "");

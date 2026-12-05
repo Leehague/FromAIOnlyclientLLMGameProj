@@ -24,8 +24,17 @@ public:
     void Shutdown() override;
 
     void InteractWithNpc(const NpcSpec& npc);
+    void OpenTalkObjectiveDialogue(const NpcSpec& npc, const std::string& questId, size_t objIdx, bool returnToService = false);
+    void AdvanceDialogueTurn();
     void CloseAllPanels();
     bool IsBlockingGameplayInput() const;
+    bool IsDialogueOpen() const { return m_dialogueOpen; }
+    bool IsServicePanelOpen() const { return m_serviceOpen; }
+    bool IsDialogueOnLastTurn() const { return m_dialogueTurns.empty() || (m_dialogueTurnIdx + 1 >= m_dialogueTurns.size()); }
+    size_t GetDialogueTurnCount() const { return m_dialogueTurns.size(); }
+    size_t GetDialogueTurnIndex() const { return m_dialogueTurnIdx; }
+    std::string GetCurrentDialogueSpeaker() const;
+    int GetCurrentDialoguePortraitArtId() const;
     void PushToast(const std::string& text, Color color = GOLD, float duration = 2.5f);
 
     void OpenWorldMap(bool fullFieldMode = false);
@@ -69,7 +78,9 @@ private:
     void RenderGameOverOverlay() const;
     void RenderVictoryOverlay() const;
 
-    void OpenQuestDialogueForNpc(const NpcSpec& npc);
+    void OpenQuestDialogueForNpc(const NpcSpec& npc, bool returnToService = false);
+    void OpenSimpleNpcDialogue(const NpcSpec& npc, bool returnToService = false);
+    void DrawDialoguePortrait(Rectangle frame, int artId) const;
     void DrawHanjiPanel(Rectangle rect, Color bg, Color border, bool scrollEnds = false) const;
     void DrawHanjiCard(Rectangle rect, bool highlighted = false, Color borderColor = Color{148, 124, 92, 220}) const;
     void DrawSealBadge(Rectangle rect, const std::string& label, Color sealColor = Color{174, 48, 40, 255}, float fontSize = 13.0f) const;
@@ -118,8 +129,16 @@ private:
 
     std::string m_dialogueNpcName;
     std::string m_dialogueText;
+    std::string m_dialogueSubtitle;
     std::string m_dialogueQuestId;
-    int m_dialogueQuestAction = 0; // 0=none, 1=accept, 2=complete
+    int m_dialogueQuestAction = 0; // 0=none, 1=accept, 2=complete, 3=finish talk objective
+    std::vector<DialogueTurnSpec> m_dialogueTurns;
+    size_t m_dialogueTurnIdx = 0;
+    int m_dialogueDefaultPortraitArtId = 0;
+    std::string m_pendingTalkNpcId;
+    bool m_dialogueReturnToService = false;
+    std::string m_dialogueReturnNpcId;
+    bool m_dialogueOpenedThisFrame = false;
     std::string m_activeShopNpcId;
     std::string m_activeServiceNpcId;
 

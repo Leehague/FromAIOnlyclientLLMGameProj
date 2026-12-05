@@ -27,6 +27,7 @@ public:
     bool NpcHasReadyTurnIn(const std::string& npcId) const;
     bool NpcHasAvailableOffer(const std::string& npcId) const;
     bool NpcIsActiveTalkTarget(const std::string& npcId) const;
+    bool FindActiveTalkObjective(const std::string& npcId, std::string& outQuestId, size_t& outObjIdx) const;
     bool HasActiveGatherObjective(const std::string& gatherKey) const;
     bool HasActiveStealthObjective(const std::string& stealthTargetId) const;
 

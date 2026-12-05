@@ -64,6 +64,7 @@ void EntityManager::ResetPlayerFromSpec(const std::string& customName) {
     m_player.mp = static_cast<float>(m_player.maxMp);
     m_player.energy = static_cast<float>(m_player.maxEnergy);
     m_player.status.Clear();
+    m_player.disguise.Clear();
     m_boss.defeatedOnce = false;
     m_mindscapeTrial = MindscapeTrialState{};
     m_mirrorSelf = MirrorSelfEntity{};
@@ -82,6 +83,7 @@ void EntityManager::RevivePlayerFull() {
     m_player.mp = static_cast<float>(m_player.maxMp);
     m_player.energy = static_cast<float>(m_player.maxEnergy);
     m_player.status.Clear();
+    m_player.disguise.Clear();
     m_player.invulnTimer = 1.5f;
     m_player.attackTimer = 0.0f;
     m_player.dashTimer = 0.0f;
@@ -600,6 +602,166 @@ const NpcSpec* EntityManager::FindNearestInteractableNpc(float maxRange) const {
     return best;
 }
 
+bool EntityManager::ActivatePlayerDisguise(float duration, float searchRadius, float fixedFallbackSpeed) {
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+    const auto& mapMgr = GameManager::Get().Map();
+    auto& combat = GameManager::Get().Combat();
+
+    float dur = std::max(1.0f, duration);
+    float rad = std::max(32.0f, searchRadius);
+    float fallbackSpd = std::max(20.0f, fixedFallbackSpeed);
+
+    struct DisguiseCandidate {
+        bool valid = false;
+        float distSq = 1e30f;
+        PlayerDisguiseState state;
+    };
+
+    DisguiseCandidate bestInRange;
+    DisguiseCandidate bestAny;
+
+    auto consider = [&](float d2, const PlayerDisguiseState& st) {
+        if (d2 < bestAny.distSq) {
+            bestAny.valid = true;
+            bestAny.distSq = d2;
+            bestAny.state = st;
+        }
+        if (d2 <= rad * rad && d2 < bestInRange.distSq) {
+            bestInRange.valid = true;
+            bestInRange.distSq = d2;
+            bestInRange.state = st;
+        }
+    };
+
+    // 1. Live monsters on current map (inherit monster's actual moveSpeed)
+    for (const auto& m : m_monsters) {
+        if (!m.alive) continue;
+        const MonsterSpec* mSpec = data.GetMonsterSpec(m.specId);
+        if (!mSpec || mSpec->artId <= 0) continue;
+        float dx = m.pos.x - m_player.pos.x;
+        float dy = m.pos.y - m_player.pos.y;
+        float d2 = dx * dx + dy * dy;
+
+        PlayerDisguiseState st;
+        st.active = true;
+        st.targetName = mSpec->name;
+        st.sourceKind = "monster";
+        st.artId = mSpec->artId;
+        st.frameW = std::max(1, mSpec->frameSize);
+        st.frameH = std::max(1, mSpec->frameSize);
+        st.frames = std::max(1, mSpec->frames);
+        float rs = (mSpec->renderSize > 1.0f) ? mSpec->renderSize : static_cast<float>(st.frameW);
+        st.renderW = rs;
+        st.renderH = rs;
+        st.pivotYRatio = 0.62f;
+        st.moveSpeed = (mSpec->moveSpeed > 0.1f) ? mSpec->moveSpeed : fallbackSpd;
+        consider(d2, st);
+    }
+
+    // 2. NPCs on current map (stationary -> assign slow fallback speed)
+    for (const auto& npc : m_npcs) {
+        const NpcSpec* nSpec = data.GetNpcSpec(npc.specId);
+        if (!nSpec || nSpec->artId <= 0) continue;
+        float dx = npc.pos.x - m_player.pos.x;
+        float dy = npc.pos.y - m_player.pos.y;
+        float d2 = dx * dx + dy * dy;
+
+        PlayerDisguiseState st;
+        st.active = true;
+        st.targetName = nSpec->name;
+        st.sourceKind = "npc";
+        st.artId = nSpec->artId;
+        st.frameW = std::max(1, nSpec->frameSize);
+        st.frameH = std::max(1, nSpec->frameSize);
+        st.frames = std::max(1, nSpec->frames);
+        float rs = (nSpec->renderSize > 1.0f) ? nSpec->renderSize : static_cast<float>(st.frameW);
+        st.renderW = rs;
+        st.renderH = rs;
+        st.pivotYRatio = 0.65f;
+        st.moveSpeed = fallbackSpd;
+        consider(d2, st);
+    }
+
+    // 3. Map Objects / Props on current map (fixed objects -> assign slow fallback speed)
+    if (const MapSpec* ms = data.GetMapSpec(mapMgr.GetCurrentMapId())) {
+        for (const auto& obj : ms->interactables) {
+            if (obj.artId <= 0) continue;
+            Vector2 pos = mapMgr.TileToWorldCenter(obj.tileX, obj.tileY);
+            float dx = pos.x - m_player.pos.x;
+            float dy = pos.y - m_player.pos.y;
+            float d2 = dx * dx + dy * dy;
+
+            const Texture2D& tex = res.GetTexture(obj.artId);
+            int fCount = std::max(1, obj.frames);
+
+            PlayerDisguiseState st;
+            st.active = true;
+            st.targetName = !obj.label.empty() ? obj.label : data.GetText("world.disguise_default_prop");
+            st.sourceKind = "prop";
+            st.artId = obj.artId;
+            st.frameW = (tex.width > 0) ? std::max(1, tex.width / fCount) : 64;
+            st.frameH = (tex.height > 0) ? std::max(1, tex.height) : 64;
+            st.frames = fCount;
+            st.renderW = (obj.renderW > 1.0f) ? obj.renderW : 40.0f;
+            st.renderH = (obj.renderH > 1.0f) ? obj.renderH : 40.0f;
+            st.pivotYRatio = obj.pivotYRatio;
+            st.moveSpeed = fallbackSpd;
+            consider(d2, st);
+        }
+    }
+
+    PlayerDisguiseState chosen;
+    if (bestInRange.valid) {
+        chosen = bestInRange.state;
+    } else if (bestAny.valid) {
+        chosen = bestAny.state;
+    } else {
+        // Fallback default prop (Joseon brazier, art_id 701)
+        const Texture2D& tex = res.GetTexture(701);
+        chosen.active = true;
+        chosen.targetName = data.GetText("world.disguise_default_prop");
+        chosen.sourceKind = "prop";
+        chosen.artId = 701;
+        chosen.frameW = (tex.width > 0) ? tex.width : 64;
+        chosen.frameH = (tex.height > 0) ? tex.height : 64;
+        chosen.frames = 1;
+        chosen.renderW = 42.0f;
+        chosen.renderH = 42.0f;
+        chosen.pivotYRatio = 0.72f;
+        chosen.moveSpeed = fallbackSpd;
+    }
+
+    chosen.timer = dur;
+    chosen.duration = dur;
+    chosen.animTimer = 0.0f;
+    chosen.animFrame = 0;
+    chosen.facingLeft = (m_player.facingVec.x < 0.0f);
+    m_player.disguise = chosen;
+
+    GameManager::Get().Resources().EnsureGlyphsForText(m_player.disguise.targetName);
+    combat.SpawnVisualEffect(m_player.pos, 0.0f, 1.3f, 602, 0.35f, Color{140, 245, 210, 235});
+    GameManager::Get().AddToast(
+        data.FormatText("toast.disguise_activated", {
+            m_player.disguise.targetName,
+            std::to_string(static_cast<int>(std::round(m_player.disguise.moveSpeed))),
+            std::to_string(static_cast<int>(std::round(dur)))
+        }),
+        Color{120, 245, 205, 255}, 3.2f);
+    return true;
+}
+
+void EntityManager::CancelPlayerDisguise(bool showToast) {
+    if (!m_player.disguise.active) return;
+    m_player.disguise.Clear();
+    GameManager::Get().Combat().SpawnVisualEffect(m_player.pos, 0.0f, 1.0f, 602, 0.28f, Color{190, 225, 215, 200});
+    if (showToast) {
+        GameManager::Get().AddToast(
+            GameManager::Get().Data().GetText("toast.disguise_ended"),
+            Color{200, 220, 210, 255}, 2.2f);
+    }
+}
+
 void EntityManager::Update(float dt) {
     for (auto it = m_relayPulses.begin(); it != m_relayPulses.end();) {
         it->timer -= dt;
@@ -627,6 +789,12 @@ void EntityManager::UpdatePlayer(float dt) {
     if (m_player.warpCooldownTimer > 0.0f) m_player.warpCooldownTimer -= dt;
     if (m_player.dosulHaloTimer > 0.0f) {
         m_player.dosulHaloTimer = std::max(0.0f, m_player.dosulHaloTimer - dt);
+    }
+    if (m_player.disguise.active) {
+        m_player.disguise.timer -= dt;
+        if (m_player.disguise.timer <= 0.0f) {
+            CancelPlayerDisguise(true);
+        }
     }
     if (m_player.attackComboWindowTimer > 0.0f) {
         m_player.attackComboWindowTimer = std::max(0.0f, m_player.attackComboWindowTimer - dt);
@@ -713,6 +881,9 @@ void EntityManager::UpdatePlayer(float dt) {
     bool attackPressed = !uiBlocking && !stunned && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll) &&
         (input.IsActionPressed(InputAction::Attack) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
     if (attackPressed && m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) {
+        if (m_player.disguise.active) {
+            CancelPlayerDisguise(false);
+        }
         // 3-style attack combo: 0=순수 동작(103), 1=검기 포함(105), 2=발도 검기(106; also triggered out of Gyeonggong dash!)
         if (m_player.dashTimer > 0.0f && !m_player.dashIsRoll) {
             m_player.attackComboStep = 2;
@@ -743,9 +914,26 @@ void EntityManager::UpdatePlayer(float dt) {
         }
     } else if (moving) {
         Vector2 moveDir = VecNorm(Vector2{ix, iy});
-        float speedScale = ((m_player.attackTimer > 0.0f || m_player.dosulCastTimer > 0.0f) ? 0.55f : 1.0f) * m_player.moveSpeedMult * m_player.status.speedBuffMult;
-        Vector2 delta{moveDir.x * spec.moveSpeed * speedScale * dt, moveDir.y * spec.moveSpeed * speedScale * dt};
+        float moveSpeed = spec.moveSpeed;
+        if (m_player.disguise.active) {
+            // While disguised, inherit the disguised object's own movement speed (or slow fallback for stationary props/NPCs)
+            moveSpeed = m_player.disguise.moveSpeed;
+            m_player.disguise.facingLeft = (moveDir.x < -0.05f) ? true : ((moveDir.x > 0.05f) ? false : m_player.disguise.facingLeft);
+        } else {
+            float speedScale = ((m_player.attackTimer > 0.0f || m_player.dosulCastTimer > 0.0f) ? 0.55f : 1.0f) * m_player.moveSpeedMult * m_player.status.speedBuffMult;
+            moveSpeed = spec.moveSpeed * speedScale;
+        }
+        Vector2 delta{moveDir.x * moveSpeed * dt, moveDir.y * moveSpeed * dt};
         MoveEntityWithCollision(m_player.pos, m_player.radius, delta);
+    }
+
+    if (m_player.disguise.active && m_player.disguise.frames > 1) {
+        float dFps = moving ? 6.0f : 3.0f;
+        m_player.disguise.animTimer += dt * dFps;
+        if (m_player.disguise.animTimer >= 1.0f) {
+            m_player.disguise.animTimer -= 1.0f;
+            m_player.disguise.animFrame = (m_player.disguise.animFrame + 1) % m_player.disguise.frames;
+        }
     }
 
     // Action timers & AnimState priority: Roll > DosulCast > Attack > Walk/Idle
@@ -1151,8 +1339,14 @@ void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const Monst
     float dist = VecLen(toPlayer);
 
     // Vision Cone check ONLY runs while guard is in Aggressive (preemptive alert/curfew) state!
+    // Disguised players evade normal guard vision cones unless colliding right into the guard.
     bool spottedInVision = false;
-    if (m.IsAggressive() && dist <= spec.visionRange) {
+    if (m_player.disguise.active) {
+        if (m.IsAggressive() && dist <= 18.0f && HasLineOfSight(m.pos, m_player.pos)) {
+            CancelPlayerDisguise(true);
+            spottedInVision = true;
+        }
+    } else if (m.IsAggressive() && dist <= spec.visionRange) {
         if (dist <= 28.0f) {
             spottedInVision = HasLineOfSight(m.pos, m_player.pos);
         } else {
@@ -2384,6 +2578,54 @@ void EntityManager::RenderPlayer() const {
     const auto& spec = data.GetPlayerSpec();
     const auto& res = GameManager::Get().Resources();
     const auto& eco = GameManager::Get().Economy();
+
+    if (m_player.disguise.active) {
+        const auto& d = m_player.disguise;
+        float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 4.5f);
+
+        // Ground shadow & subtle jade transformation aura
+        DrawEllipse(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 6.0f),
+                    std::max(10.0f, d.renderW * 0.34f), std::max(4.5f, d.renderW * 0.14f), Color{0, 0, 0, 115});
+        DrawCircleGradient(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 2.0f),
+                           std::max(18.0f, d.renderW * 0.45f) + pulse * 3.0f,
+                           Color{110, 240, 200, static_cast<unsigned char>(42 + static_cast<int>(pulse * 22.0f))},
+                           Color{110, 240, 200, 0});
+
+        if (m_player.dosulHaloTimer > 0.0f) {
+            RenderPlayerDosulHalo();
+        }
+
+        const Texture2D& dTex = res.GetTexture(d.artId);
+        int fCount = std::max(1, d.frames);
+        int fi = std::clamp(d.animFrame, 0, fCount - 1);
+        float fw = static_cast<float>(std::max(1, d.frameW));
+        float fh = static_cast<float>(std::max(1, d.frameH));
+        bool flipX = (d.facingLeft && d.sourceKind == "monster");
+        Rectangle dSrc{fi * fw, 0.0f, flipX ? -fw : fw, fh};
+        Rectangle dDst{
+            m_player.pos.x - d.renderW * 0.5f,
+            m_player.pos.y - d.renderH * d.pivotYRatio,
+            d.renderW,
+            d.renderH
+        };
+        Color dTint = (m_player.hitFlashTimer > 0.0f) ? Color{255, 110, 110, 255} : Color{238, 255, 248, 245};
+        DrawTexturePro(dTex, dSrc, dDst, Vector2{0, 0}, 0.0f, dTint);
+
+        if (m_player.dosulHaloTimer > 0.0f) {
+            RenderPlayerDosulGlyphOverlay();
+        }
+
+        int secLeft = std::max(1, static_cast<int>(std::ceil(d.timer)));
+        std::string tag = data.FormatText("world.disguise_tag_fmt", {d.targetName, std::to_string(secLeft)});
+        float tw = res.MeasureTextKR(tag, 10.0f);
+        float ty = dDst.y - 16.0f;
+        DrawRectangleRounded(Rectangle{m_player.pos.x - tw * 0.5f - 5.0f, ty - 2.0f, tw + 10.0f, 14.5f},
+                             0.35f, 4, Color{10, 24, 22, 210});
+        DrawRectangleRoundedLinesEx(Rectangle{m_player.pos.x - tw * 0.5f - 5.0f, ty - 2.0f, tw + 10.0f, 14.5f},
+                                    0.35f, 4, 1.0f, Color{110, 235, 195, 200});
+        res.DrawTextKR(tag, m_player.pos.x - tw * 0.5f, ty, 10.0f, Color{140, 250, 215, 255});
+        return;
+    }
 
     const ItemSpec* eqWeapon = eco.GetEquippedWeaponId().empty() ? nullptr : data.GetItemSpec(eco.GetEquippedWeaponId());
     const ItemSpec* eqArmor  = eco.GetEquippedArmorId().empty()  ? nullptr : data.GetItemSpec(eco.GetEquippedArmorId());

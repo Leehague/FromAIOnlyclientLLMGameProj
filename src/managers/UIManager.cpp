@@ -118,6 +118,12 @@ void UIManager::CloseWorldMap() {
 
 void UIManager::CloseAllPanels() {
     m_dialogueOpen = false;
+    m_dialogueTurns.clear();
+    m_dialogueTurnIdx = 0;
+    m_dialogueSubtitle.clear();
+    m_pendingTalkNpcId.clear();
+    m_dialogueReturnToService = false;
+    m_dialogueReturnNpcId.clear();
     m_shopOpen = false;
     m_serviceOpen = false;
     m_inventoryOpen = false;
@@ -153,19 +159,108 @@ void UIManager::PushToast(const std::string& text, Color color, float duration) 
     }
 }
 
-void UIManager::OpenQuestDialogueForNpc(const NpcSpec& npc) {
+std::string UIManager::GetCurrentDialogueSpeaker() const {
+    if (!m_dialogueTurns.empty() && m_dialogueTurnIdx < m_dialogueTurns.size()) {
+        const std::string& sp = m_dialogueTurns[m_dialogueTurnIdx].speaker;
+        if (sp == "$PLAYER") {
+            return GameManager::Get().Entities().GetPlayer().name;
+        }
+        if (!sp.empty()) return sp;
+    }
+    return m_dialogueNpcName;
+}
+
+int UIManager::GetCurrentDialoguePortraitArtId() const {
+    if (!m_dialogueTurns.empty() && m_dialogueTurnIdx < m_dialogueTurns.size()) {
+        const auto& turn = m_dialogueTurns[m_dialogueTurnIdx];
+        if (turn.portraitArtId > 0) return turn.portraitArtId;
+        const auto& p = GameManager::Get().Entities().GetPlayer();
+        const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
+        if (turn.speaker == "$PLAYER" || turn.speaker == p.name || turn.speaker == pSpec.name) {
+            return pSpec.anim.idleArtId;
+        }
+    }
+    return m_dialogueDefaultPortraitArtId;
+}
+
+void UIManager::OpenSimpleNpcDialogue(const NpcSpec& npc, bool returnToService) {
+    m_serviceOpen = false;
+    m_shopOpen = false;
+    m_dialogueOpen = true;
+    m_dialogueOpenedThisFrame = true;
+    m_dialogueNpcName = npc.name;
+    m_dialogueDefaultPortraitArtId = npc.artId;
+    m_dialogueText = npc.greeting;
+    m_dialogueSubtitle.clear();
+    m_dialogueQuestId.clear();
+    m_dialogueQuestAction = 0;
+    m_pendingTalkNpcId.clear();
+    m_dialogueReturnToService = returnToService;
+    m_dialogueReturnNpcId = returnToService ? npc.id : "";
+    m_dialogueTurns.clear();
+    m_dialogueTurns.push_back(DialogueTurnSpec{npc.name, npc.artId, npc.greeting});
+    m_dialogueTurnIdx = 0;
+}
+
+void UIManager::OpenTalkObjectiveDialogue(const NpcSpec& npc, const std::string& questId, size_t objIdx, bool returnToService) {
+    const auto& data = GameManager::Get().Data();
+    const QuestSpec* qSpec = data.GetQuestSpec(questId);
+    m_serviceOpen = false;
+    m_shopOpen = false;
+    m_dialogueOpen = true;
+    m_dialogueOpenedThisFrame = true;
+    m_dialogueNpcName = npc.name;
+    m_dialogueDefaultPortraitArtId = npc.artId;
+    m_dialogueQuestId = questId;
+    m_dialogueQuestAction = 3; // Finish talk objective on last turn
+    m_pendingTalkNpcId = npc.id;
+    m_dialogueReturnToService = returnToService;
+    m_dialogueReturnNpcId = returnToService ? npc.id : "";
+    m_dialogueTurns.clear();
+    m_dialogueTurnIdx = 0;
+    m_dialogueSubtitle.clear();
+
+    if (qSpec && objIdx < qSpec->objectives.size()) {
+        const auto& obj = qSpec->objectives[objIdx];
+        if (!obj.talkTurns.empty()) {
+            m_dialogueTurns = obj.talkTurns;
+        }
+        if (!obj.rewardItemId.empty()) {
+            if (const ItemSpec* gift = data.GetItemSpec(obj.rewardItemId)) {
+                m_dialogueSubtitle = data.FormatText("npc.talk_gift_preview_fmt", {
+                    gift->name, std::to_string(std::max(1, obj.rewardItemCount))
+                });
+            }
+        }
+    }
+    if (m_dialogueTurns.empty()) {
+        m_dialogueTurns.push_back(DialogueTurnSpec{npc.name, npc.artId, npc.greeting});
+    }
+    m_dialogueText = m_dialogueTurns[0].text;
+}
+
+void UIManager::OpenQuestDialogueForNpc(const NpcSpec& npc, bool returnToService) {
     const auto& data = GameManager::Get().Data();
     m_serviceOpen = false;
     m_shopOpen = false;
     m_dialogueOpen = true;
+    m_dialogueOpenedThisFrame = true;
     m_dialogueNpcName = npc.name;
+    m_dialogueDefaultPortraitArtId = npc.artId;
     m_dialogueQuestId.clear();
     m_dialogueQuestAction = 0;
+    m_dialogueSubtitle.clear();
+    m_pendingTalkNpcId.clear();
+    m_dialogueReturnToService = returnToService;
+    m_dialogueReturnNpcId = returnToService ? npc.id : "";
+    m_dialogueTurns.clear();
+    m_dialogueTurnIdx = 0;
 
     auto& quests = GameManager::Get().Quests();
     std::string qid = quests.FindRelevantQuestForNpc(npc.id);
     if (qid.empty()) {
         m_dialogueText = data.FormatText("npc.all_quests_done", {npc.greeting});
+        m_dialogueTurns.push_back(DialogueTurnSpec{npc.name, npc.artId, m_dialogueText});
         return;
     }
 
@@ -175,17 +270,96 @@ void UIManager::OpenQuestDialogueForNpc(const NpcSpec& npc) {
     m_dialogueQuestId = qid;
     QuestStatus st = quests.GetQuestStatus(qid);
     if (st == QuestStatus::NotStarted) {
-        m_dialogueText = data.FormatText("npc.quest_offer_fmt", {
-            qSpec->title, qSpec->dialogueOffer,
-            std::to_string(qSpec->rewardGold), std::to_string(qSpec->rewardExp)
-        });
         m_dialogueQuestAction = 1;
+        if (!qSpec->dialogueOfferTurns.empty()) {
+            m_dialogueTurns = qSpec->dialogueOfferTurns;
+            m_dialogueSubtitle = data.FormatText("npc.quest_offer_reward_fmt", {
+                qSpec->title, std::to_string(qSpec->rewardGold), std::to_string(qSpec->rewardExp)
+            });
+        } else {
+            m_dialogueText = data.FormatText("npc.quest_offer_fmt", {
+                qSpec->title, qSpec->dialogueOffer,
+                std::to_string(qSpec->rewardGold), std::to_string(qSpec->rewardExp)
+            });
+            m_dialogueTurns.push_back(DialogueTurnSpec{npc.name, npc.artId, m_dialogueText});
+        }
     } else if (st == QuestStatus::Active) {
-        m_dialogueText = data.FormatText("npc.quest_active_fmt", {qSpec->title, qSpec->dialogueProgress});
         m_dialogueQuestAction = 0;
+        if (!qSpec->dialogueProgressTurns.empty()) {
+            m_dialogueTurns = qSpec->dialogueProgressTurns;
+            m_dialogueSubtitle = qSpec->title;
+        } else {
+            m_dialogueText = data.FormatText("npc.quest_active_fmt", {qSpec->title, qSpec->dialogueProgress});
+            m_dialogueTurns.push_back(DialogueTurnSpec{npc.name, npc.artId, m_dialogueText});
+        }
     } else if (st == QuestStatus::ReadyToTurnIn) {
-        m_dialogueText = data.FormatText("npc.quest_ready_fmt", {qSpec->title, qSpec->dialogueComplete});
         m_dialogueQuestAction = 2;
+        if (!qSpec->dialogueCompleteTurns.empty()) {
+            m_dialogueTurns = qSpec->dialogueCompleteTurns;
+            m_dialogueSubtitle = qSpec->title;
+        } else {
+            m_dialogueText = data.FormatText("npc.quest_ready_fmt", {qSpec->title, qSpec->dialogueComplete});
+            m_dialogueTurns.push_back(DialogueTurnSpec{npc.name, npc.artId, m_dialogueText});
+        }
+    }
+    if (!m_dialogueTurns.empty()) {
+        m_dialogueText = m_dialogueTurns[0].text;
+    }
+}
+
+void UIManager::AdvanceDialogueTurn() {
+    if (!m_dialogueOpen) return;
+    auto& gm = GameManager::Get();
+
+    if (!IsDialogueOnLastTurn()) {
+        ++m_dialogueTurnIdx;
+        if (m_dialogueTurnIdx < m_dialogueTurns.size()) {
+            m_dialogueText = m_dialogueTurns[m_dialogueTurnIdx].text;
+        }
+        return;
+    }
+
+    auto finishAndClose = [&]() {
+        bool retSvc = m_dialogueReturnToService;
+        std::string retNpcId = m_dialogueReturnNpcId;
+        m_dialogueOpen = false;
+        m_dialogueTurns.clear();
+        m_dialogueTurnIdx = 0;
+        m_dialogueSubtitle.clear();
+        m_pendingTalkNpcId.clear();
+        m_dialogueReturnToService = false;
+        m_dialogueReturnNpcId.clear();
+        if (retSvc && !retNpcId.empty()) {
+            if (const NpcSpec* npc = gm.Data().GetNpcSpec(retNpcId)) {
+                if (npc->role == "shop") {
+                    m_shopOpen = true;
+                    m_activeShopNpcId = npc->id;
+                } else if (npc->role == "innkeeper" || npc->role == "blacksmith" || npc->role == "dosa") {
+                    m_serviceOpen = true;
+                    m_activeServiceNpcId = npc->id;
+                }
+            }
+        }
+    };
+
+    if (m_dialogueQuestAction == 1) {
+        gm.Quests().AcceptQuest(m_dialogueQuestId);
+        finishAndClose();
+    } else if (m_dialogueQuestAction == 2) {
+        const QuestSpec* qSpec = gm.Data().GetQuestSpec(m_dialogueQuestId);
+        if (qSpec && qSpec->choices.size() >= 2) {
+            // Require explicit click on moral choice buttons
+            return;
+        }
+        gm.Quests().CompleteQuest(m_dialogueQuestId);
+        finishAndClose();
+    } else if (m_dialogueQuestAction == 3) {
+        if (!m_pendingTalkNpcId.empty()) {
+            gm.Quests().NotifyNpcTalked(m_pendingTalkNpcId);
+        }
+        finishAndClose();
+    } else {
+        finishAndClose();
     }
 }
 
@@ -194,8 +368,22 @@ void UIManager::InteractWithNpc(const NpcSpec& npc) {
     const auto& data = GameManager::Get().Data();
     auto& quests = GameManager::Get().Quests();
 
-    // Advance any active non-combat "talk" objectives targeting this NPC
-    quests.NotifyNpcTalked(npc.id);
+    // Check if this NPC is an active quest "talk" target with dedicated multi-turn dialogue
+    std::string talkQuestId;
+    size_t talkObjIdx = 0;
+    bool hasActiveTalkTarget = quests.FindActiveTalkObjective(npc.id, talkQuestId, talkObjIdx);
+    bool hasDedicatedTalkTurns = false;
+    if (hasActiveTalkTarget) {
+        const QuestSpec* tq = data.GetQuestSpec(talkQuestId);
+        if (tq && talkObjIdx < tq->objectives.size() && !tq->objectives[talkObjIdx].talkTurns.empty()) {
+            hasDedicatedTalkTurns = true;
+        }
+    }
+
+    // Legacy "talk" targets without talk_turns advance immediately upon interaction
+    if (!hasDedicatedTalkTurns) {
+        quests.NotifyNpcTalked(npc.id);
+    }
 
     if (npc.role == "healer") {
         auto& player = GameManager::Get().Entities().GetPlayerMutable();
@@ -205,32 +393,38 @@ void UIManager::InteractWithNpc(const NpcSpec& npc) {
         PushToast(data.FormatText("toast.healer_blessing", {npc.name}), LIME, 2.4f);
         GameManager::Get().Save().TriggerAutoSave();
 
-        if (!quests.FindRelevantQuestForNpc(npc.id).empty()) {
-            OpenQuestDialogueForNpc(npc);
+        if (hasDedicatedTalkTurns) {
+            OpenTalkObjectiveDialogue(npc, talkQuestId, talkObjIdx, false);
+        } else if (!quests.FindRelevantQuestForNpc(npc.id).empty()) {
+            OpenQuestDialogueForNpc(npc, false);
         } else {
-            m_dialogueOpen = true;
-            m_dialogueNpcName = npc.name;
-            m_dialogueText = npc.greeting;
-            m_dialogueQuestId.clear();
-            m_dialogueQuestAction = 0;
+            OpenSimpleNpcDialogue(npc, false);
         }
         return;
     }
 
     if (npc.role == "shop") {
+        // Shop NPC opens Shop UI (which also provides an inline [의뢰 대화하기] / [대화하기] button)
         m_shopOpen = true;
         m_activeShopNpcId = npc.id;
         return;
     }
 
     if (npc.role == "blacksmith" || npc.role == "innkeeper" || npc.role == "dosa") {
+        // Service/Innkeeper NPC opens Service UI (which ALSO provides [의뢰 대화하기 (!)] / [대화하기] button!)
         m_serviceOpen = true;
         m_activeServiceNpcId = npc.id;
         return;
     }
 
-    // Quest NPC dialogue flow
-    OpenQuestDialogueForNpc(npc);
+    // Quest NPC: prioritize dedicated multi-turn talk objective dialogue if active
+    if (hasDedicatedTalkTurns) {
+        OpenTalkObjectiveDialogue(npc, talkQuestId, talkObjIdx, false);
+        return;
+    }
+
+    // Standard Quest NPC dialogue flow
+    OpenQuestDialogueForNpc(npc, false);
 }
 
 void UIManager::UpdateLobbyNameInput(float dt) {
@@ -345,14 +539,12 @@ void UIManager::Update(float dt) {
         }
     }
 
-    // Quick keyboard confirm inside dialogue
-    if (m_dialogueOpen && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) {
-        if (m_dialogueQuestAction == 1) {
-            gm.Quests().AcceptQuest(m_dialogueQuestId);
-        } else if (m_dialogueQuestAction == 2) {
-            gm.Quests().CompleteQuest(m_dialogueQuestId);
-        }
-        m_dialogueOpen = false;
+    // Quick keyboard advance / confirm inside multi-turn dialogue
+    bool openedJustNow = m_dialogueOpenedThisFrame;
+    m_dialogueOpenedThisFrame = false;
+    if (m_dialogueOpen && !openedJustNow &&
+        (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || input.IsActionPressed(InputAction::Interact))) {
+        AdvanceDialogueTurn();
     }
 }
 
@@ -1181,6 +1373,33 @@ void UIManager::RenderToasts() const {
     }
 }
 
+void UIManager::DrawDialoguePortrait(Rectangle frame, int artId) const {
+    const auto& res = GameManager::Get().Resources();
+    DrawRectangleRounded(frame, 0.10f, 6, Color{234, 224, 200, 255});
+    DrawRectangleRoundedLinesEx(frame, 0.10f, 6, 2.0f, HanjiTheme::kBronze);
+    Rectangle inner{frame.x + 3.0f, frame.y + 3.0f, frame.width - 6.0f, frame.height - 6.0f};
+    DrawRectangleRounded(inner, 0.08f, 4, Color{245, 238, 222, 255});
+
+    if (artId <= 0) return;
+    const Texture2D& tex = res.GetTexture(artId);
+    if (tex.id == 0 || tex.width <= 0 || tex.height <= 0) return;
+
+    Rectangle src{0.0f, 0.0f, static_cast<float>(tex.width), static_cast<float>(tex.height)};
+    if (artId >= 101 && artId <= 107) {
+        // Player 8-dir 4-frame sheet (384x768, 96x96 per frame): crop front-facing row 0 frame 0
+        float fw = static_cast<float>(tex.width) / 4.0f;
+        float fh = static_cast<float>(tex.height) / 8.0f;
+        src = Rectangle{fw * 0.10f, fh * 0.06f, fw * 0.80f, fh * 0.80f};
+    } else if (tex.width >= tex.height * 2) {
+        // Horizontal 4-frame NPC/Monster sheet (e.g. 320x80): crop frame 0 cleanly
+        float fs = static_cast<float>(tex.height);
+        src = Rectangle{fs * 0.06f, fs * 0.04f, fs * 0.88f, fs * 0.88f};
+    }
+
+    Rectangle dst{inner.x + 2.0f, inner.y + 2.0f, inner.width - 4.0f, inner.height - 4.0f};
+    DrawTexturePro(tex, src, dst, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+}
+
 void UIManager::RenderDialoguePanel() {
     if (!m_dialogueOpen) return;
     auto& gm = GameManager::Get();
@@ -1188,24 +1407,70 @@ void UIManager::RenderDialoguePanel() {
     const auto& res = gm.Resources();
     const HudWidgetSpec* spec = data.GetHudWidget("dialogue_panel");
 
-    Rectangle box = WidgetRect(spec, Rectangle{286.0f, 476.0f, 708.0f, 166.0f});
+    Rectangle box = WidgetRect(spec, Rectangle{286.0f, 436.0f, 708.0f, 206.0f});
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(box, bg, border, true);
 
-    res.DrawTextKRFit(m_dialogueNpcName, box.x + 22, box.y + 13, std::max(80.0f, box.width - 44.0f), 19.5f, accent, 13.0f, 0);
-    DrawLineEx(Vector2{box.x + 20, box.y + 37}, Vector2{box.x + box.width - 20, box.y + 37}, 1.0f, HanjiTheme::kCardBorder);
-    res.DrawTextKRWrapped(m_dialogueText,
-                          Rectangle{box.x + 22, box.y + 44, std::max(80.0f, box.width - 44.0f), std::max(40.0f, box.height - 96.0f)},
-                          15.5f, HanjiTheme::kInkDark, 1.32f);
+    std::string speaker = GetCurrentDialogueSpeaker();
+    int portraitArtId = GetCurrentDialoguePortraitArtId();
+    const auto& player = gm.Entities().GetPlayer();
+    const auto& pSpec = data.GetPlayerSpec();
+    bool isPlayerSpeaker = (speaker == player.name || speaker == pSpec.name);
+    Color speakerCol = isPlayerSpeaker ? HanjiTheme::kIndigo : accent;
 
-    if (m_dialogueQuestAction == 1) {
-        if (DrawButton(Rectangle{box.x + box.width - 255, box.y + box.height - 46, 115, 34},
+    // Header: Speaker Name + Turn Progress Counter (e.g. 1 / 4)
+    float counterW = (m_dialogueTurns.size() > 1) ? 72.0f : 0.0f;
+    res.DrawTextKRFit(speaker, box.x + 22.0f, box.y + 12.0f, std::max(80.0f, box.width - 44.0f - counterW), 19.5f, speakerCol, 13.0f, 0);
+    if (m_dialogueTurns.size() > 1) {
+        std::string turnProg = std::to_string(m_dialogueTurnIdx + 1) + " / " + std::to_string(m_dialogueTurns.size());
+        float pw = res.MeasureTextKR(turnProg, 13.5f);
+        res.DrawTextKR(turnProg, box.x + box.width - 22.0f - pw, box.y + 16.0f, 13.5f, HanjiTheme::kBronze);
+    }
+    DrawLineEx(Vector2{box.x + 20.0f, box.y + 38.0f}, Vector2{box.x + box.width - 20.0f, box.y + 38.0f}, 1.0f, HanjiTheme::kCardBorder);
+
+    // Portrait on the left + current turn text on the right
+    float textLeftX = box.x + 22.0f;
+    if (portraitArtId > 0) {
+        Rectangle portraitRect{box.x + 20.0f, box.y + 48.0f, 88.0f, 88.0f};
+        DrawDialoguePortrait(portraitRect, portraitArtId);
+        textLeftX = portraitRect.x + portraitRect.width + 16.0f;
+    }
+
+    std::string bodyText = m_dialogueText;
+    if (!m_dialogueTurns.empty() && m_dialogueTurnIdx < m_dialogueTurns.size()) {
+        bodyText = m_dialogueTurns[m_dialogueTurnIdx].text;
+    }
+
+    bool onLastTurn = IsDialogueOnLastTurn();
+    float subtitleH = (onLastTurn && !m_dialogueSubtitle.empty()) ? 22.0f : 0.0f;
+    Rectangle textBox{
+        textLeftX,
+        box.y + 46.0f,
+        std::max(120.0f, (box.x + box.width - 22.0f) - textLeftX),
+        std::max(40.0f, box.height - 98.0f - subtitleH)
+    };
+    res.DrawTextKRWrapped(bodyText, textBox, 15.5f, HanjiTheme::kInkDark, 1.34f);
+
+    if (onLastTurn && !m_dialogueSubtitle.empty()) {
+        res.DrawTextKRFit(m_dialogueSubtitle, textLeftX, box.y + box.height - 68.0f,
+                          textBox.width, 13.0f, HanjiTheme::kBronze, 10.0f, 0);
+    }
+
+    // Bottom Action Buttons: [다음 ▶] while more turns remain, or final action button on last turn
+    if (!onLastTurn) {
+        if (DrawButton(Rectangle{box.x + box.width - 255.0f, box.y + box.height - 46.0f, 115.0f, 34.0f},
+                       data.GetText("ui.btn_next_dialogue"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
+            AdvanceDialogueTurn();
+            return;
+        }
+    } else if (m_dialogueQuestAction == 1) {
+        if (DrawButton(Rectangle{box.x + box.width - 255.0f, box.y + box.height - 46.0f, 115.0f, 34.0f},
                        data.GetText("ui.btn_accept_quest"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
-            gm.Quests().AcceptQuest(m_dialogueQuestId);
-            m_dialogueOpen = false;
+            AdvanceDialogueTurn();
+            return;
         }
     } else if (m_dialogueQuestAction == 2) {
         const QuestSpec* qSpec = data.GetQuestSpec(m_dialogueQuestId);
@@ -1218,24 +1483,34 @@ void UIManager::RenderDialoguePanel() {
                            c0.label, HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
                 gm.Quests().CompleteQuest(m_dialogueQuestId, 0);
                 m_dialogueOpen = false;
+                return;
             }
             if (DrawButton(Rectangle{box.x + 32.0f + btnW, box.y + box.height - 46.0f, btnW, 34.0f},
                            c1.label, HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
                 gm.Quests().CompleteQuest(m_dialogueQuestId, 1);
                 m_dialogueOpen = false;
+                return;
             }
         } else {
-            if (DrawButton(Rectangle{box.x + box.width - 255, box.y + box.height - 46, 115, 34},
+            if (DrawButton(Rectangle{box.x + box.width - 255.0f, box.y + box.height - 46.0f, 115.0f, 34.0f},
                            data.GetText("ui.btn_claim_reward"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
-                gm.Quests().CompleteQuest(m_dialogueQuestId);
-                m_dialogueOpen = false;
+                AdvanceDialogueTurn();
+                return;
             }
+        }
+    } else if (m_dialogueQuestAction == 3) {
+        if (DrawButton(Rectangle{box.x + box.width - 255.0f, box.y + box.height - 46.0f, 115.0f, 34.0f},
+                       data.GetText("ui.btn_finish_dialogue"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
+            AdvanceDialogueTurn();
+            return;
         }
     }
 
-    if (DrawButton(Rectangle{box.x + box.width - 130, box.y + box.height - 46, 110, 34},
+    if (DrawButton(Rectangle{box.x + box.width - 130.0f, box.y + box.height - 46.0f, 110.0f, 34.0f},
                    data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
         m_dialogueOpen = false;
+        m_dialogueTurns.clear();
+        m_pendingTalkNpcId.clear();
     }
 }
 
@@ -1291,6 +1566,32 @@ void UIManager::RenderShopPanel() {
         }
         y += 49.0f;
         if (y > panel.y + panel.height - 62.0f) break;
+    }
+
+    // Allow Quest / Talk Dialogue directly from Shop UI
+    {
+        auto& quests = gm.Quests();
+        std::string talkQid;
+        size_t talkObjIdx = 0;
+        if (quests.FindActiveTalkObjective(npc->id, talkQid, talkObjIdx)) {
+            if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 195, 32},
+                           data.GetText("npc.service_btn_talk_quest"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
+                OpenTalkObjectiveDialogue(*npc, talkQid, talkObjIdx, true);
+                return;
+            }
+        } else if (!quests.FindRelevantQuestForNpc(npc->id).empty()) {
+            if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 195, 32},
+                           data.GetText("npc.service_btn_quest_offer"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
+                OpenQuestDialogueForNpc(*npc, true);
+                return;
+            }
+        } else {
+            if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 130, 32},
+                           data.GetText("npc.service_btn_talk"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
+                OpenSimpleNpcDialogue(*npc, true);
+                return;
+            }
+        }
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 44, 110, 32},
@@ -1417,7 +1718,20 @@ void UIManager::RenderNpcServicePanel() {
         }
     }
 
-    // Optional Quest switch button if this specialized NPC also gives quests
+    // Dialogue & Quest buttons on specialized Service / Innkeeper / Shop NPC panels
+    float leftBtnX = panel.x + 20.0f;
+    std::string talkQid;
+    size_t talkObjIdx = 0;
+    bool hasTalkObj = quests.FindActiveTalkObjective(npc->id, talkQid, talkObjIdx);
+    if (hasTalkObj) {
+        if (DrawButton(Rectangle{leftBtnX, panel.y + panel.height - 46, 198, 34},
+                       data.GetText("npc.service_btn_talk_quest"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
+            OpenTalkObjectiveDialogue(*npc, talkQid, talkObjIdx, true);
+            return;
+        }
+        leftBtnX += 208.0f;
+    }
+
     std::string qid = quests.FindRelevantQuestForNpc(npc->id);
     if (!qid.empty()) {
         QuestStatus qst = quests.GetQuestStatus(qid);
@@ -1433,9 +1747,15 @@ void UIManager::RenderNpcServicePanel() {
             qBg = HanjiTheme::kJade;
             qHv = HanjiTheme::kJadeHover;
         }
-        if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 46, 210, 34},
+        if (DrawButton(Rectangle{leftBtnX, panel.y + panel.height - 46, 198, 34},
                        data.GetText(qBtnKey), qBg, qHv)) {
-            OpenQuestDialogueForNpc(*npc);
+            OpenQuestDialogueForNpc(*npc, true);
+            return;
+        }
+    } else if (!hasTalkObj) {
+        if (DrawButton(Rectangle{leftBtnX, panel.y + panel.height - 46, 132, 34},
+                       data.GetText("npc.service_btn_talk"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
+            OpenSimpleNpcDialogue(*npc, true);
             return;
         }
     }

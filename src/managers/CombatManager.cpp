@@ -392,6 +392,9 @@ void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
 
     if (dmg > 0) {
         player.hp = std::max(0, player.hp - dmg);
+        if (player.disguise.active) {
+            GameManager::Get().Entities().CancelPlayerDisguise(true);
+        }
         SpawnFloatingText(Vector2{player.pos.x, player.pos.y - 24.0f}, "-" + std::to_string(dmg), RED, 16.0f);
     }
     player.invulnTimer = 0.55f;

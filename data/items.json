@@ -390,6 +390,19 @@
           95
         ]
       }
+    },
+    {
+      "id": "talisman_disguise",
+      "name": "둔갑술 부적",
+      "type": "consumable",
+      "price": 80,
+      "heal_hp": 0,
+      "atk_bonus": 0,
+      "def_bonus": 0,
+      "hp_bonus": 0,
+      "art_id": 513,
+      "use_skill_id": "dosul_disguise",
+      "description": "고서점 묵객 노인이 건넨 청운 도술 부적. 1회 소모하여 주변 사물·인물로 변신하는 둔갑술을 발동합니다."
     }
   ]
 }

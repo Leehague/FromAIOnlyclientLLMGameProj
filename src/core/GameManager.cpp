@@ -1670,6 +1670,131 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Skill Mastery (1성~12성 대성/극성), Base Passive Linkage, Mindscape RL Mirror-Self Gauntlet & Karma System verified\n";
     }
 
+    // Test Multi-Turn Dialogue Sequencer, Innkeeper Service+Dialogue Integration, Talk Gifts (rice_cake & talisman_disguise),
+    // and Disguise (둔갑술) Object-Transform & Speed Inheritance
+    {
+        StartNewGame("DisguiseDialogueTester");
+        const QuestSpec* qFarewell = m_dataManager->GetQuestSpec("ms1_ch0a_hanyang_farewell");
+        const NpcSpec* npcYoon = m_dataManager->GetNpcSpec("npc_hanyang_official");
+        const NpcSpec* npcInn = m_dataManager->GetNpcSpec("npc_hanyang_innkeeper");
+        const NpcSpec* npcSch = m_dataManager->GetNpcSpec("npc_hanyang_scholar");
+        if (!qFarewell || !npcYoon || !npcInn || !npcSch ||
+            qFarewell->dialogueOfferTurns.size() < 3 ||
+            qFarewell->objectives.size() < 2 ||
+            qFarewell->objectives[0].talkTurns.size() < 3 ||
+            qFarewell->objectives[1].talkTurns.size() < 3) {
+            std::cerr << "[SmokeTest] FAIL: Multi-turn dialogue specs missing on ms1_ch0a_hanyang_farewell\n";
+            return 141;
+        }
+
+        // 1. Yoon Seo-jin multi-turn offer dialogue: portrait switches 410 -> 101 and accepts quest on last turn
+        m_uiManager->InteractWithNpc(*npcYoon);
+        if (!m_uiManager->IsDialogueOpen() || m_uiManager->GetDialogueTurnCount() != qFarewell->dialogueOfferTurns.size() ||
+            m_uiManager->GetCurrentDialoguePortraitArtId() != 410) {
+            std::cerr << "[SmokeTest] FAIL: Yoon Seo-jin multi-turn offer dialogue failed to open\n";
+            return 142;
+        }
+        RenderFrame();
+        m_uiManager->AdvanceDialogueTurn();
+        if (m_uiManager->GetDialogueTurnIndex() != 1 || m_uiManager->GetCurrentDialoguePortraitArtId() != 101) {
+            std::cerr << "[SmokeTest] FAIL: Multi-turn dialogue did not advance turn or switch to player portrait\n";
+            return 143;
+        }
+        while (m_uiManager->IsDialogueOpen()) {
+            m_uiManager->AdvanceDialogueTurn();
+        }
+        if (m_questManager->GetQuestStatus("ms1_ch0a_hanyang_farewell") != QuestStatus::Active) {
+            std::cerr << "[SmokeTest] FAIL: Completing multi-turn offer did not accept ms1_ch0a_hanyang_farewell\n";
+            return 144;
+        }
+
+        // 2. Innkeeper opens Service UI first (allowing BOTH food service & quest dialogue!) without prematurely completing talk objective
+        int riceBefore = m_economyManager->GetItemCount("rice_cake");
+        m_uiManager->InteractWithNpc(*npcInn);
+        if (!m_uiManager->IsServicePanelOpen() || m_uiManager->IsDialogueOpen()) {
+            std::cerr << "[SmokeTest] FAIL: Innkeeper should open Service UI with dialogue button\n";
+            return 145;
+        }
+        RenderFrame();
+        std::string talkQid;
+        size_t talkObjIdx = 99;
+        if (!m_questManager->FindActiveTalkObjective(npcInn->id, talkQid, talkObjIdx) ||
+            talkQid != "ms1_ch0a_hanyang_farewell" || talkObjIdx != 0) {
+            std::cerr << "[SmokeTest] FAIL: Active talk objective for innkeeper missing or prematurely completed\n";
+            return 146;
+        }
+        m_uiManager->OpenTalkObjectiveDialogue(*npcInn, talkQid, talkObjIdx, true);
+        if (!m_uiManager->IsDialogueOpen() || m_uiManager->GetCurrentDialoguePortraitArtId() != 408) {
+            std::cerr << "[SmokeTest] FAIL: Innkeeper talk objective dialogue failed to open\n";
+            return 147;
+        }
+        RenderFrame();
+        while (m_uiManager->IsDialogueOpen()) {
+            m_uiManager->AdvanceDialogueTurn();
+        }
+        if (m_economyManager->GetItemCount("rice_cake") != riceBefore + 1 || !m_uiManager->IsServicePanelOpen()) {
+            std::cerr << "[SmokeTest] FAIL: Innkeeper talk dialogue did not grant rice_cake or return to Service UI\n";
+            return 148;
+        }
+
+        // 3. Old Bookstore Scholar multi-turn farewell dialogue grants consumable talisman_disguise
+        int talismanBefore = m_economyManager->GetItemCount("talisman_disguise");
+        m_uiManager->InteractWithNpc(*npcSch);
+        if (!m_uiManager->IsDialogueOpen() || m_uiManager->GetCurrentDialoguePortraitArtId() != 409) {
+            std::cerr << "[SmokeTest] FAIL: Scholar talk objective dialogue failed to open\n";
+            return 149;
+        }
+        while (m_uiManager->IsDialogueOpen()) {
+            m_uiManager->AdvanceDialogueTurn();
+        }
+        if (m_economyManager->GetItemCount("talisman_disguise") != talismanBefore + 1 ||
+            m_questManager->GetQuestStatus("ms1_ch0a_hanyang_farewell") != QuestStatus::ReadyToTurnIn) {
+            std::cerr << "[SmokeTest] FAIL: Scholar talk dialogue did not grant talisman_disguise or mark quest ReadyToTurnIn\n";
+            return 150;
+        }
+
+        // 4. Consumable talisman_disguise casts locked Dosul skill dosul_disguise (stationary target -> fallback slow speed 62)
+        if (m_skillManager->IsSkillUnlocked("dosul_disguise")) {
+            std::cerr << "[SmokeTest] FAIL: dosul_disguise should remain locked at level 1 until future learn content\n";
+            return 151;
+        }
+        // Position player right next to stationary prop/NPC (scholar at tile 10,18)
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(10, 18);
+        if (!m_economyManager->UseOrEquipItem("talisman_disguise") ||
+            m_economyManager->GetItemCount("talisman_disguise") != talismanBefore ||
+            !m_entityManager->IsPlayerDisguised() ||
+            std::fabs(m_entityManager->GetPlayer().disguise.moveSpeed - 62.0f) > 0.5f) {
+            std::cerr << "[SmokeTest] FAIL: Consumable talisman_disguise failed to trigger stationary disguise (speed 62)\n";
+            return 152;
+        }
+        RenderFrame();
+
+        // 5. Disguising near a moving monster (hanyang_guard, moveSpeed=68) inherits the monster's exact moveSpeed!
+        const auto& monsters = m_entityManager->GetMonsters();
+        bool foundGuard = false;
+        for (const auto& mon : monsters) {
+            if (mon.alive && mon.specId == "hanyang_guard") {
+                m_entityManager->GetPlayerMutable().pos = Vector2{mon.pos.x + 8.0f, mon.pos.y};
+                foundGuard = true;
+                break;
+            }
+        }
+        const MonsterSpec* gSpec = m_dataManager->GetMonsterSpec("hanyang_guard");
+        if (!foundGuard || !gSpec || !m_entityManager->ActivatePlayerDisguise(18.0f, 240.0f, 62.0f) ||
+            m_entityManager->GetPlayer().disguise.sourceKind != "monster" ||
+            std::fabs(m_entityManager->GetPlayer().disguise.moveSpeed - gSpec->moveSpeed) > 0.5f) {
+            std::cerr << "[SmokeTest] FAIL: Monster disguise did not inherit target monster moveSpeed\n";
+            return 153;
+        }
+        RenderFrame();
+        m_entityManager->CancelPlayerDisguise(false);
+        if (m_entityManager->IsPlayerDisguised()) {
+            std::cerr << "[SmokeTest] FAIL: CancelPlayerDisguise did not clear active disguise\n";
+            return 154;
+        }
+        std::cout << "[SmokeTest] Multi-turn dialogue sequencer, Innkeeper Service+Dialogue UI, Talk gifts (rice_cake & talisman_disguise), and Disguise speed inheritance verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

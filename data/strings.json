@@ -283,6 +283,7 @@
     "skill.tag.spawn_projectile": "투사체",
     "skill.tag.spawn_zone": "장판",
     "skill.tag.restore_resource": "자원회복",
+    "skill.tag.disguise": "둔갑",
     "hud.shield_fmt": "보호막 {0}",
     "hud.level_fmt": "경지 {0}",
     "hud.hp_label": "생명력",
@@ -335,6 +336,8 @@
     "key.action.settings": "설정창 열기/닫기",
     "ui.btn_accept_quest": "의뢰 수락",
     "ui.btn_claim_reward": "보상 받기",
+    "ui.btn_next_dialogue": "다음 ▶",
+    "ui.btn_finish_dialogue": "대화 마침",
     "ui.btn_close": "닫기 (ESC)",
     "ui.shop_header_fmt": "{0}의 상점   |   보유 엽전: {1} 냥",
     "ui.shop_owned": "보유중",
@@ -445,6 +448,16 @@
     "mindscape.btn_finish_fmt": "{0}단계로 돌파 완료 & 귀환",
     "stats.karma_name": "업 (業 · 선업 / 악업)",
     "stats.karma_badge": "도술 업",
-    "stats.karma_values_fmt": "선업 {0}  /  악업 {1}   |   합계 {2} / {3} (도술 극성 조건)"
+    "stats.karma_values_fmt": "선업 {0}  /  악업 {1}   |   합계 {2} / {3} (도술 극성 조건)",
+    "npc.service_btn_talk_quest": "의뢰 대화하기 (!)",
+    "npc.service_btn_talk": "대화하기",
+    "npc.quest_offer_reward_fmt": "【{0}】  보상: {1}냥 · 수련치 {2}",
+    "npc.talk_gift_preview_fmt": "대화 선물: [{0}] x{1}",
+    "toast.quest_obj_item_gift": "선물 획득: [{0}] x{1}!",
+    "toast.item_skill_used": "[{0}] 사용 — 도술 [{1}] 발동!",
+    "toast.disguise_activated": "둔갑술 발동! [{0}](으)로 변신했습니다 (이동속도 {1}, {2}초)",
+    "toast.disguise_ended": "둔갑술이 해제되어 본래 모습으로 돌아왔습니다.",
+    "world.disguise_tag_fmt": "둔갑: {0} ({1}s)",
+    "world.disguise_default_prop": "청동 화로"
   }
 }

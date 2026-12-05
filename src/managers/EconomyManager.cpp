@@ -2,6 +2,7 @@
 #include "managers/DataManager.h"
 #include "managers/EntityManager.h"
 #include "managers/QuestManager.h"
+#include "managers/SkillManager.h"
 #include "managers/SaveManager.h"
 #include "core/GameManager.h"
 
@@ -124,6 +125,15 @@ bool EconomyManager::UseOrEquipItem(const std::string& itemId) {
     auto& player = entities.GetPlayerMutable();
 
     if (spec->type == ItemType::Consumable) {
+        if (!spec->useSkillId.empty()) {
+            if (!GameManager::Get().Skills().CastSkillFromItem(spec->useSkillId)) {
+                return false;
+            }
+            RemoveItem(itemId, 1);
+            GameManager::Get().AddToast(data.FormatText("toast.item_skill_used", {spec->name}), Color{130, 238, 205, 255}, 2.4f);
+            GameManager::Get().Save().TriggerAutoSave();
+            return true;
+        }
         if (player.hp >= player.maxHp) {
             GameManager::Get().AddToast(data.GetText("toast.hp_already_full"), SKYBLUE, 1.8f);
             return false;

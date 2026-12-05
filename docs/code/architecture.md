@@ -84,7 +84,10 @@ Shutdown (11 → 1):
 4. `CMakeLists.txt`의 소스 목록에 `.cpp` 추가.
 
 ### 3.2 스킬 시스템 확장 (Data-Driven Composite + Atomic Effect Registry)
-* **공용 원자 효과 추가**: `Types.h`(`SkillEffectSpec` 파라미터) → `DataManager.cpp`(`ParseSkillEffect`) → `SkillManager::RegisterBuiltinEffects()` 핸들러 등록 → `tools/designer_core.py`(`SKILL_EFFECT_CATALOG`) → `data/strings.json`(`skill.tag.<type>`).
+* **공용 원자 효과 추가**: `Types.h`(`SkillEffectSpec` 파라미터) → `DataManager.cpp`(`ParseSkillEffect`) → `SkillManager::RegisterBuiltinEffects()` 핸들러 등록(현재 12종: `damage_aoe`, `damage_target`, `stun`, `heal`, `shield`, `buff_stat`, `dash_impulse`, `spawn_projectile`, `spawn_zone`, `vfx`, `restore_resource`, **`disguise`**) → `tools/designer_core.py`(`SKILL_EFFECT_CATALOG`) → `data/strings.json`(`skill.tag.<type>`).
+* **소모성 아이템 스킬 발동 (`use_skill_id`) & 둔갑술 (`disguise`)**:
+  1. `ItemSpec::useSkillId`가 지정된 소비 아이템(예: `talisman_disguise` → `dosul_disguise`)은 `EconomyManager::UseOrEquipItem()`에서 `SkillManager::CastSkillFromItem()`을 호출해 미해금 상태·자원 소모 없이 1회 소모성 시전을 수행한다.
+  2. `EntityManager::ActivatePlayerDisguise()`는 주변 탐색 반경 내 최인접 **생존 몬스터(대상 `moveSpeed` 그대로 계승)** / **NPC·맵 프롭(이동속도 없는 고정 대상 → `SkillEffectSpec::speed` 느린 지정 속도 `62px/s` 적용)** 형태로 `PlayerDisguiseState`를 활성화하며, 포졸 시야 은신 연동 및 공격/피격/스킬 시전 시 자동 해제를 처리한다.
 * **패시브(심법) 트리거 추가**:
   1. `Types.h`(`PassiveTrigger` enum) 및 `DataManager.cpp`(`ParsePassiveTrigger`) 확장.
   2. `SkillManager::FormatPassiveTriggerText()` 및 `data/strings.json`(`skill.trigger.*`) 라벨 추가.
@@ -92,9 +95,10 @@ Shutdown (11 → 1):
   4. `tools/designer_core.py`(`PASSIVE_TRIGGERS`) 동기화.
 * **상시 능력치 키 추가**: `EntityManager::RecalculatePlayerStats()`와 `FormatBonusStatsSummary()`(`kOrder`)에 키 추가 + `data/strings.json`(`stats.extra.<key>`) 등록.
 
-### 3.3 비전투 퀘스트 목표 / NPC 역할 확장
-* **퀘스트 목표(`type`)**: `QuestManager`에 `Notify*()` 메서드 추가 → `EntityManager`/`UIManager`에서 트리거 → `designer_core.py`(`validate_all`)에 목표 검증 분기 추가.
-* **NPC 역할(`role`)**: `EntityManager::RenderNpc()`(근접 힌트 키) → `UIManager::InteractWithNpc()` 분기 → `UIManager::RenderNpcServicePanel()` 카드 추가 → `data/strings.json` 라벨 등록.
+### 3.3 비전투 퀘스트 목표 / NPC 역할 / 멀티턴 대화 확장
+* **퀘스트 목표(`type`)**: `QuestManager`에 `Notify*()` 메서드 추가 → `EntityManager`/`UIManager`에서 트리거 → `designer_core.py`(`validate_all`)에 목표 검증 분기 추가. 목표 완료 시 개별 아이템 선물이 필요하면 목표 JSON에 `reward_item_id` / `reward_item_count`를 지정한다(`QuestManager::NotifyObjectiveProgress()`에서 자동 지급).
+* **멀티턴 대화 시퀀서 (`dialogue_*_turns[]`, `talk_turns[]`)**: `QuestSpec`의 `dialogue_offer_turns`·`dialogue_progress_turns`·`dialogue_complete_turns` 및 `talk` 목표의 `talk_turns`에 `{speaker, portrait_art_id, text}` 배열을 작성하면 `UIManager::RenderDialoguePanel()`이 화자 이름·초상화(`DrawDialoguePortrait`, `$PLAYER` 자동 해석)·턴 진행도(`1 / N`)·`[다음 ▶]`(`Space`/`Enter`/`E`) 흐름으로 1줄씩 재생한다.
+* **NPC 역할(`role`)**: `EntityManager::RenderNpc()`(근접 힌트 키) → `UIManager::InteractWithNpc()` 분기 → `UIManager::RenderNpcServicePanel()` / `RenderShopPanel()` 카드 및 인라인 `[의뢰 대화하기 (!)]`/`[대화하기]` 버튼 추가 → `data/strings.json` 라벨 등록.
 
 ### 3.4 UI 패널 추가 / 개편 (조선 한지 & 수묵화 두루마리 테마)
 * **테마 헬퍼 재사용**: `UIManager`의 `DrawHanjiPanel`, `DrawHanjiCard`, `DrawSealBadge`, `DrawInkMeter`, `DrawButton` 및 `HanjiTheme` 팔레트 사용.
