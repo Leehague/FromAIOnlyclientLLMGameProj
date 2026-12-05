@@ -4,6 +4,7 @@
 #include "core/Types.h"
 #include <nlohmann/json.hpp>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 // [Requirement 6] Quest state machine: Accept, track kill objectives, turn in & grant rewards.
@@ -27,6 +28,13 @@ public:
     bool NpcHasAvailableOffer(const std::string& npcId) const;
     bool NpcIsActiveTalkTarget(const std::string& npcId) const;
     bool HasActiveGatherObjective(const std::string& gatherKey) const;
+    bool HasActiveStealthObjective(const std::string& stealthTargetId) const;
+
+    // World Trigger Flags (data-driven state shifts such as "hanyang_curfew_alert")
+    bool SetWorldFlag(const std::string& flag, const std::string& toastKey = "");
+    void ClearWorldFlag(const std::string& flag);
+    bool HasWorldFlag(const std::string& flag) const;
+    const std::unordered_set<std::string>& GetWorldFlags() const { return m_worldFlags; }
 
     bool AcceptQuest(const std::string& questId);
     bool CompleteQuest(const std::string& questId);
@@ -50,4 +58,5 @@ private:
     QuestProgress* FindProgressMutable(const std::string& questId);
     std::vector<QuestProgress> m_progress;
     std::vector<std::string> m_triggeredAlertEvents;
+    std::unordered_set<std::string> m_worldFlags;
 };

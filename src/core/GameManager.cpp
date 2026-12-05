@@ -1238,7 +1238,7 @@ int GameManager::RunSmokeTestVerification() {
 
     // Test Guard Vision/Alert Relay, Branching Stealth, Real Joseon Poem Puzzle, Hybrid Escort & RL-Ready Boss BT
     {
-        // 1. Stealth Guard Alert Relay + Undetected vs Spotted-Captain Branching in map_hanyang
+        // 1. Pre-Curfew Peaceful Guard Disposition -> Story Quest Chain -> "경계령" Aggro Trigger -> Branching Stealth in map_hanyang
         StartNewGame("StealthTester");
         if (m_mapManager->GetCurrentMapId() != "map_hanyang") {
             std::cerr << "[SmokeTest] FAIL: StartNewGame did not land on map_hanyang\n";
@@ -1249,16 +1249,101 @@ int GameManager::RunSmokeTestVerification() {
             std::cerr << "[SmokeTest] FAIL: Quest Log exposed unaccepted quests on fresh start\n";
             return 112;
         }
+        // Verify default_aggressive disposition on fresh start (no curfew alert yet!):
+        // Hanyang guards must be Passive (!IsAggressive), while eoduksini must be Aggressive!
+        int passiveGuards = 0, aggressiveEoduksini = 0;
+        for (const auto& mon : m_entityManager->GetMonsters()) {
+            const MonsterSpec* msp = m_dataManager->GetMonsterSpec(mon.specId);
+            if (!msp) continue;
+            if (msp->aiRole == "guard" || msp->aiRole == "captain") {
+                if (mon.IsAggressive() || msp->defaultAggressive) {
+                    std::cerr << "[SmokeTest] FAIL: Hanyang guard '" << mon.specId << "' was wrongly aggressive before curfew alert\n";
+                    return 114;
+                }
+                ++passiveGuards;
+            } else if (mon.specId == "eoduksini") {
+                if (!mon.IsAggressive() || !msp->defaultAggressive) {
+                    std::cerr << "[SmokeTest] FAIL: Monster 'eoduksini' should be default_aggressive=true\n";
+                    return 115;
+                }
+                ++aggressiveEoduksini;
+            }
+        }
+        if (passiveGuards < 6 || aggressiveEoduksini < 1 || m_questManager->HasWorldFlag("hanyang_curfew_alert")) {
+            std::cerr << "[SmokeTest] FAIL: Initial Hanyang peaceful guard count or curfew flag mismatch\n";
+            return 116;
+        }
+        // Verify peacetime guard does NOT spot or alert even when player stands right in front of them
+        {
+            const auto& g0 = m_entityManager->GetMonsters()[0];
+            m_entityManager->GetPlayerMutable().pos = Vector2{g0.pos.x - 16.0f, g0.pos.y};
+            for (int step = 0; step < 10; ++step) UpdateFrame(1.0f / 60.0f);
+            if (m_entityManager->GetAlertedGuardCount() != 0 || m_entityManager->WasCaptainAlerted()) {
+                std::cerr << "[SmokeTest] FAIL: Passive peacetime guard wrongly triggered alert before curfew\n";
+                return 117;
+            }
+            // Return player to safe Jongno start tile
+            const auto& pSpecH = m_dataManager->GetPlayerSpec();
+            m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(pSpecH.startTileX, pSpecH.startTileY);
+        }
+        // Verify Hanyang intro progression: only ms1_ch0a_hanyang_farewell is offered first (stealth locked behind curfew!)
+        if (!m_questManager->NpcHasAvailableOffer("npc_hanyang_official") ||
+            m_questManager->NpcHasAvailableOffer("npc_hanyang_scholar")) {
+            std::cerr << "[SmokeTest] FAIL: Initial Hanyang NPC quest gating mismatch\n";
+            return 118;
+        }
+        // Step 1-①: Complete farewell quest -> curfew still OFF, guards stay Passive
+        if (!m_questManager->AcceptQuest("ms1_ch0a_hanyang_farewell")) return 119;
+        m_questManager->NotifyNpcTalked("npc_hanyang_innkeeper");
+        m_questManager->NotifyNpcTalked("npc_hanyang_scholar");
+        if (!m_questManager->CompleteQuest("ms1_ch0a_hanyang_farewell") ||
+            m_questManager->HasWorldFlag("hanyang_curfew_alert")) {
+            std::cerr << "[SmokeTest] FAIL: Farewell quest completion failed or prematurely triggered curfew\n";
+            return 119;
+        }
+        // Step 1-②: Complete red-ink letter quest -> MUST trigger "hanyang_curfew_alert" & shift all live guards to Aggressive!
+        if (!m_questManager->AcceptQuest("ms1_ch0b_hanyang_curfew")) return 120;
+        m_entityManager->InteractMapObjectById("hanyang_letter_clue");
+        m_questManager->NotifyNpcTalked("npc_hanyang_official");
+        if (!m_questManager->CompleteQuest("ms1_ch0b_hanyang_curfew") ||
+            !m_questManager->HasWorldFlag("hanyang_curfew_alert")) {
+            std::cerr << "[SmokeTest] FAIL: Completing ms1_ch0b_hanyang_curfew did not activate hanyang_curfew_alert\n";
+            return 120;
+        }
+        for (const auto& mon : m_entityManager->GetMonsters()) {
+            const MonsterSpec* msp = m_dataManager->GetMonsterSpec(mon.specId);
+            if (msp && (msp->aiRole == "guard" || msp->aiRole == "captain") && !mon.IsAggressive()) {
+                std::cerr << "[SmokeTest] FAIL: Live Hanyang guard did not shift to Aggressive after curfew alert\n";
+                return 121;
+            }
+        }
+        // Verify Save/Load persistence of world_flags ("hanyang_curfew_alert")
+        {
+            constexpr int kCurfewSlot = 95;
+            m_saveManager->DeleteSave(kCurfewSlot);
+            if (!m_saveManager->SaveGame(kCurfewSlot, true)) return 122;
+            StartNewGame("CurfewResetTester");
+            if (m_questManager->HasWorldFlag("hanyang_curfew_alert")) {
+                m_saveManager->DeleteSave(kCurfewSlot);
+                return 122;
+            }
+            if (!ContinueSavedGame(kCurfewSlot, true) || !m_questManager->HasWorldFlag("hanyang_curfew_alert") ||
+                !m_entityManager->GetMonsters()[0].IsAggressive()) {
+                m_saveManager->DeleteSave(kCurfewSlot);
+                std::cerr << "[SmokeTest] FAIL: SaveManager failed to persist world_flags / aggressive guard state\n";
+                return 122;
+            }
+            m_saveManager->DeleteSave(kCurfewSlot);
+        }
+        // Step 1-③: Accept ms1_ch1_hanyang_stealth & test Branch A (Undetected clear)
         if (!m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth")) {
             std::cerr << "[SmokeTest] FAIL: Could not accept ms1_ch1_hanyang_stealth\n";
             return 93;
         }
-        if (m_uiManager->GetVisibleQuestLogCount(false) != 1 || m_uiManager->GetVisibleQuestLogCount(true) != 0) {
-            std::cerr << "[SmokeTest] FAIL: Quest Log should show exactly 1 accepted quest\n";
+        if (m_uiManager->GetVisibleQuestLogCount(false) != 1 || m_uiManager->GetVisibleQuestLogCount(true) != 2) {
+            std::cerr << "[SmokeTest] FAIL: Quest Log active/completed count mismatch (expected 1 active, 2 completed)\n";
             return 113;
         }
-        // Branch A: Undetected clear
-        m_entityManager->InteractMapObjectById("hanyang_letter_clue");
         m_entityManager->InteractMapObjectById("hanyang_east_gate");
         if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::ReadyToTurnIn) {
             std::cerr << "[SmokeTest] FAIL: Undetected stealth branch did not reach ReadyToTurnIn\n";
@@ -1267,7 +1352,6 @@ int GameManager::RunSmokeTestVerification() {
         // Branch B: Spotted guard relays alert across chain -> Captain alerted -> must defeat Captain!
         StartNewGame("StealthAlertTester");
         m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth");
-        m_entityManager->InteractMapObjectById("hanyang_letter_clue");
         m_entityManager->PropagateGuardAlert(0);
         if (!m_entityManager->WasCaptainAlerted() ||
             m_entityManager->GetAlertedGuardCount() < 3 ||

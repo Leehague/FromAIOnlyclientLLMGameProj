@@ -157,6 +157,10 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
 
     m.hp -= dmg;
     m.hitFlashTimer = 0.14f;
+    if (!m.IsAggressive()) {
+        m.provokedByPlayer = true;
+        m.aggroState = MonsterAggroState::Aggressive;
+    }
 
     Vector2 kb{m.pos.x - fromPos.x, m.pos.y - fromPos.y};
     float len = std::sqrt(kb.x * kb.x + kb.y * kb.y);

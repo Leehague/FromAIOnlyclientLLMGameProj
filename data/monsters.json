@@ -17,7 +17,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": false,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "goblin",
@@ -36,7 +37,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": false,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "skeleton",
@@ -55,7 +57,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": true,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "ember_wraith",
@@ -74,7 +77,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": true,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "pheasant",
@@ -93,7 +97,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": false,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "mountain_wolf",
@@ -112,7 +117,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": false,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "mountain_tiger",
@@ -131,7 +137,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": false,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "club_dokkaebi",
@@ -150,7 +157,8 @@
       "frame_size": 80,
       "frames": 4,
       "ranged": false,
-      "render_size": 40
+      "render_size": 40,
+      "default_aggressive": true
     },
     {
       "id": "hanyang_guard",
@@ -174,7 +182,9 @@
       "vision_range": 135.0,
       "vision_angle_deg": 72.0,
       "relay_range": 350.0,
-      "alert_event_id": "hanyang_podu_spotted"
+      "alert_event_id": "hanyang_podu_spotted",
+      "default_aggressive": false,
+      "aggro_trigger_flag": "hanyang_curfew_alert"
     },
     {
       "id": "hanyang_podu_captain",
@@ -198,7 +208,9 @@
       "vision_range": 145.0,
       "vision_angle_deg": 80.0,
       "relay_range": 360.0,
-      "alert_event_id": "hanyang_podu_spotted"
+      "alert_event_id": "hanyang_podu_spotted",
+      "default_aggressive": false,
+      "aggro_trigger_flag": "hanyang_curfew_alert"
     },
     {
       "id": "eoduksini",
@@ -217,7 +229,8 @@
       "frame_size": 80,
       "render_size": 44,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "default_aggressive": true
     },
     {
       "id": "geuseundae",
@@ -236,7 +249,8 @@
       "frame_size": 80,
       "render_size": 42,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "default_aggressive": true
     },
     {
       "id": "susalgwi",
@@ -255,7 +269,8 @@
       "frame_size": 80,
       "render_size": 42,
       "frames": 4,
-      "ranged": true
+      "ranged": true,
+      "default_aggressive": true
     },
     {
       "id": "mangnyang",
@@ -274,7 +289,8 @@
       "frame_size": 80,
       "render_size": 42,
       "frames": 4,
-      "ranged": true
+      "ranged": true,
+      "default_aggressive": true
     },
     {
       "id": "bulgasari",
@@ -293,7 +309,8 @@
       "frame_size": 80,
       "render_size": 46,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "default_aggressive": true
     },
     {
       "id": "jangsanbeom",
@@ -312,7 +329,8 @@
       "frame_size": 80,
       "render_size": 44,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "default_aggressive": true
     },
     {
       "id": "dueoksini",
@@ -331,7 +349,8 @@
       "frame_size": 80,
       "render_size": 46,
       "frames": 4,
-      "ranged": false
+      "ranged": false,
+      "default_aggressive": true
     },
     {
       "id": "bulgae",
@@ -350,7 +369,8 @@
       "frame_size": 80,
       "render_size": 42,
       "frames": 4,
-      "ranged": true
+      "ranged": true,
+      "default_aggressive": true
     },
     {
       "id": "hanyang_guard_lantern",
@@ -374,7 +394,9 @@
       "vision_range": 155.0,
       "vision_angle_deg": 82.0,
       "relay_range": 360.0,
-      "alert_event_id": "hanyang_podu_spotted"
+      "alert_event_id": "hanyang_podu_spotted",
+      "default_aggressive": false,
+      "aggro_trigger_flag": "hanyang_curfew_alert"
     },
     {
       "id": "hanyang_guard_spear",
@@ -398,7 +420,9 @@
       "vision_range": 130.0,
       "vision_angle_deg": 70.0,
       "relay_range": 350.0,
-      "alert_event_id": "hanyang_podu_spotted"
+      "alert_event_id": "hanyang_podu_spotted",
+      "default_aggressive": false,
+      "aggro_trigger_flag": "hanyang_curfew_alert"
     }
   ]
 }

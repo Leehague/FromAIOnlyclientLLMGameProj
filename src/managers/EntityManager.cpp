@@ -426,6 +426,8 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
             me.hp = mspec->maxHp;
             me.maxHp = mspec->maxHp;
             me.alive = true;
+            me.provokedByPlayer = false;
+            me.aggroState = EvaluateMonsterAggroState(*mspec, me);
             m_monsters.push_back(std::move(me));
         }
 
@@ -815,6 +817,8 @@ void EntityManager::UpdateMonsters(float dt) {
                 m.knockbackVel = {0.0f, 0.0f};
                 m.path.clear();
                 m.repathTimer = 0.0f;
+                m.provokedByPlayer = false;
+                m.aggroState = EvaluateMonsterAggroState(*spec, m);
             }
             continue;
         }
@@ -846,10 +850,12 @@ void EntityManager::UpdateMonsters(float dt) {
             continue;
         }
 
+        m.aggroState = EvaluateMonsterAggroState(*spec, m);
+
         Vector2 toPlayer{m_player.pos.x - m.pos.x, m_player.pos.y - m.pos.y};
         float dist = VecLen(toPlayer);
 
-        if (dist <= spec->detectRange) {
+        if (m.IsAggressive() && dist <= spec->detectRange) {
             m.facingLeft = (toPlayer.x < 0.0f);
 
             // Ranged skeleton attack at mid-range
@@ -911,6 +917,37 @@ void EntityManager::UpdateMonsters(float dt) {
         if (m.animTimer >= 1.0f) {
             m.animTimer -= 1.0f;
             m.animFrame = (m.animFrame + 1) % spec->frames;
+        }
+    }
+}
+
+MonsterAggroState EntityManager::EvaluateMonsterAggroState(const MonsterSpec& spec, const MonsterEntity& m) const {
+    if (spec.defaultAggressive || m.provokedByPlayer) {
+        return MonsterAggroState::Aggressive;
+    }
+    if (!spec.aggroTriggerFlag.empty() && GameManager::Get().Quests().HasWorldFlag(spec.aggroTriggerFlag)) {
+        return MonsterAggroState::Aggressive;
+    }
+    return MonsterAggroState::Passive;
+}
+
+void EntityManager::RefreshMonsterAggressionStates() {
+    const auto& data = GameManager::Get().Data();
+    auto& combat = GameManager::Get().Combat();
+    for (auto& m : m_monsters) {
+        const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
+        if (!spec) continue;
+        MonsterAggroState prev = m.aggroState;
+        m.aggroState = EvaluateMonsterAggroState(*spec, m);
+        if (m.alive && prev == MonsterAggroState::Passive && m.aggroState == MonsterAggroState::Aggressive) {
+            if (spec->aiRole == "guard" || spec->aiRole == "captain") {
+                combat.SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 34.0f},
+                                         data.GetText("world.guard_curfew_float"), ORANGE, 13.0f);
+            }
+        } else if (prev == MonsterAggroState::Aggressive && m.aggroState == MonsterAggroState::Passive) {
+            m.alertState = GuardAlertState::Patrol;
+            m.alertRelayed = false;
+            m.path.clear();
         }
     }
 }
@@ -991,6 +1028,10 @@ void EntityManager::PropagateGuardAlert(size_t sourceIdx) {
                                      m_monsters[v].pos.y - m_monsters[u].pos.y});
             if (d <= relayR) {
                 visited[v] = true;
+                m_monsters[v].aggroState = MonsterAggroState::Aggressive;
+                if (m_monsters[sourceIdx].provokedByPlayer) {
+                    m_monsters[v].provokedByPlayer = true;
+                }
                 if (m_monsters[v].alertState != GuardAlertState::Combat) {
                     m_monsters[v].alertState = GuardAlertState::Alerted;
                 }
@@ -1034,6 +1075,8 @@ void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const Monst
             m.pos = m.spawnPos;
             m.alertState = GuardAlertState::Patrol;
             m.alertRelayed = false;
+            m.provokedByPlayer = false;
+            m.aggroState = EvaluateMonsterAggroState(spec, m);
             m.knockbackVel = {0.0f, 0.0f};
             m.path.clear();
         }
@@ -1044,6 +1087,7 @@ void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const Monst
     if (m.hitFlashTimer > 0.0f) m.hitFlashTimer -= dt;
     if (m.attackCooldownTimer > 0.0f) m.attackCooldownTimer -= dt;
     m.status.Update(dt);
+    m.aggroState = EvaluateMonsterAggroState(spec, m);
 
     if (VecLen(m.knockbackVel) > 4.0f) {
         MoveEntityWithCollision(m.pos, m.radius, Vector2{m.knockbackVel.x * dt, m.knockbackVel.y * dt});
@@ -1052,8 +1096,10 @@ void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const Monst
     }
     if (m.status.IsStunned()) return;
 
-    // Taking damage immediately alerts this guard and propagates alert along guard chain
+    // Taking damage immediately provokes this guard and propagates alert along guard chain
     if (m.hitFlashTimer > 0.0f && m.alertState != GuardAlertState::Combat) {
+        m.provokedByPlayer = true;
+        m.aggroState = MonsterAggroState::Aggressive;
         m.alertState = GuardAlertState::Combat;
         PropagateGuardAlert(idx);
     }
@@ -1061,9 +1107,9 @@ void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const Monst
     Vector2 toPlayer{m_player.pos.x - m.pos.x, m_player.pos.y - m.pos.y};
     float dist = VecLen(toPlayer);
 
-    // Vision Cone check (range + angle + wall line-of-sight)
+    // Vision Cone check ONLY runs while guard is in Aggressive (preemptive alert/curfew) state!
     bool spottedInVision = false;
-    if (dist <= spec.visionRange) {
+    if (m.IsAggressive() && dist <= spec.visionRange) {
         if (dist <= 28.0f) {
             spottedInVision = HasLineOfSight(m.pos, m_player.pos);
         } else {
@@ -1213,11 +1259,15 @@ bool EntityManager::InteractMapObjectById(const std::string& objId) {
         }
         if (first) {
             GameManager::Get().AddToast(data.FormatText("toast.clue_found", {obj->label}), LIME, 2.5f);
-            quests.NotifyClueFound(obj->questTargetId);
         }
+        quests.NotifyClueFound(obj->questTargetId);
         return true;
     }
     if (obj->kind == "stealth_goal") {
+        if (!quests.HasActiveStealthObjective(obj->questTargetId)) {
+            GameManager::Get().AddToast(data.GetText("toast.stealth_not_active"), SKYBLUE, 3.0f);
+            return true;
+        }
         if (m_captainAlerted) {
             GameManager::Get().AddToast(data.GetText("toast.stealth_must_defeat_captain"), RED, 3.0f);
             return true;
@@ -1482,6 +1532,8 @@ bool EntityManager::ExecuteBossAtomicAction(BossActionId actionId, const BossSpe
                 me.hp = mspec->maxHp;
                 me.maxHp = mspec->maxHp;
                 me.alive = true;
+                me.provokedByPlayer = false;
+                me.aggroState = EvaluateMonsterAggroState(*mspec, me);
                 m_monsters.push_back(std::move(me));
                 ++m_boss.summonedCount;
             }
@@ -2045,12 +2097,14 @@ void EntityManager::RenderMonster(const MonsterEntity& m) const {
     Color tint = (m.hitFlashTimer > 0.0f) ? Color{255, 110, 110, 255} : WHITE;
     DrawTexturePro(tex, src, dst, Vector2{0, 0}, 0.0f, tint);
 
-    // Overhead mini HP bar
-    float barW = 28.0f;
-    float barH = 4.0f;
-    float ratio = std::clamp(static_cast<float>(m.hp) / static_cast<float>(m.maxHp), 0.0f, 1.0f);
-    DrawRectangle(static_cast<int>(m.pos.x - barW * 0.5f), static_cast<int>(m.pos.y - 26.0f), static_cast<int>(barW), static_cast<int>(barH), Color{20, 20, 25, 220});
-    DrawRectangle(static_cast<int>(m.pos.x - barW * 0.5f), static_cast<int>(m.pos.y - 26.0f), static_cast<int>(barW * ratio), static_cast<int>(barH), Color{220, 55, 55, 255});
+    // Overhead mini HP bar (hidden for peaceful non-aggressive monsters at full HP to distinguish non-hostile state)
+    if (m.IsAggressive() || m.hp < m.maxHp) {
+        float barW = 28.0f;
+        float barH = 4.0f;
+        float ratio = std::clamp(static_cast<float>(m.hp) / static_cast<float>(m.maxHp), 0.0f, 1.0f);
+        DrawRectangle(static_cast<int>(m.pos.x - barW * 0.5f), static_cast<int>(m.pos.y - 26.0f), static_cast<int>(barW), static_cast<int>(barH), Color{20, 20, 25, 220});
+        DrawRectangle(static_cast<int>(m.pos.x - barW * 0.5f), static_cast<int>(m.pos.y - 26.0f), static_cast<int>(barW * ratio), static_cast<int>(barH), Color{220, 55, 55, 255});
+    }
 
     if (m.status.IsStunned()) {
         DrawCircleLines(static_cast<int>(m.pos.x), static_cast<int>(m.pos.y - 32.0f), 6.0f, YELLOW);
@@ -2097,7 +2151,7 @@ void EntityManager::RenderBoss() const {
 void EntityManager::RenderGuardVisionAndRelays() const {
     const auto& data = GameManager::Get().Data();
     for (const auto& m : m_monsters) {
-        if (!m.alive) continue;
+        if (!m.alive || !m.IsAggressive()) continue;
         const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
         if (!spec || (spec->aiRole != "guard" && spec->aiRole != "captain")) continue;
 

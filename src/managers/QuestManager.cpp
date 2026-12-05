@@ -19,6 +19,7 @@ void QuestManager::Shutdown() {
 void QuestManager::Reset() {
     m_progress.clear();
     m_triggeredAlertEvents.clear();
+    m_worldFlags.clear();
     for (const auto& q : GameManager::Get().Data().GetAllQuests()) {
         QuestProgress qp;
         qp.questId = q.id;
@@ -103,6 +104,47 @@ bool QuestManager::HasActiveGatherObjective(const std::string& gatherKey) const 
     return false;
 }
 
+bool QuestManager::HasActiveStealthObjective(const std::string& stealthTargetId) const {
+    const auto& data = GameManager::Get().Data();
+    for (const auto& qp : m_progress) {
+        if (qp.status != QuestStatus::Active) continue;
+        const QuestSpec* spec = data.GetQuestSpec(qp.questId);
+        if (!spec) continue;
+        for (size_t i = 0; i < spec->objectives.size() && i < qp.counts.size(); ++i) {
+            if (spec->objectives[i].type == "stealth" &&
+                spec->objectives[i].targetId == stealthTargetId &&
+                qp.counts[i] < spec->objectives[i].requiredCount) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool QuestManager::SetWorldFlag(const std::string& flag, const std::string& toastKey) {
+    if (flag.empty()) return false;
+    bool inserted = m_worldFlags.insert(flag).second;
+    if (inserted) {
+        if (!toastKey.empty()) {
+            const auto& data = GameManager::Get().Data();
+            GameManager::Get().AddToast(data.GetText(toastKey), RED, 4.2f);
+        }
+        GameManager::Get().Entities().RefreshMonsterAggressionStates();
+    }
+    return inserted;
+}
+
+void QuestManager::ClearWorldFlag(const std::string& flag) {
+    if (flag.empty()) return;
+    if (m_worldFlags.erase(flag) > 0) {
+        GameManager::Get().Entities().RefreshMonsterAggressionStates();
+    }
+}
+
+bool QuestManager::HasWorldFlag(const std::string& flag) const {
+    return !flag.empty() && m_worldFlags.count(flag) > 0;
+}
+
 std::string QuestManager::FindRelevantQuestForNpc(const std::string& npcId) const {
     const auto& data = GameManager::Get().Data();
     // 1. Ready to turn in
@@ -136,6 +178,9 @@ bool QuestManager::AcceptQuest(const std::string& questId) {
 
     qp->status = QuestStatus::Active;
     GameManager::Get().AddToast(data.FormatText("toast.quest_accepted", {spec->title}), GOLD, 2.8f);
+    if (!spec->onAcceptWorldFlag.empty()) {
+        SetWorldFlag(spec->onAcceptWorldFlag, spec->worldFlagToastKey);
+    }
     SyncItemObjectives();
     GameManager::Get().Save().TriggerAutoSave();
     return true;
@@ -181,6 +226,9 @@ bool QuestManager::CompleteQuest(const std::string& questId) {
     GameManager::Get().AddToast(
         data.FormatText("toast.quest_completed", {spec->title, std::to_string(spec->rewardGold)}),
         GOLD, 3.2f);
+    if (!spec->onCompleteWorldFlag.empty()) {
+        SetWorldFlag(spec->onCompleteWorldFlag, spec->worldFlagToastKey);
+    }
     SyncItemObjectives();
     GameManager::Get().Save().TriggerAutoSave();
     return true;
@@ -354,12 +402,25 @@ nlohmann::json QuestManager::Serialize() const {
             {"counts", qp.counts}
         };
     }
+    nlohmann::json flagsArr = nlohmann::json::array();
+    for (const auto& fl : m_worldFlags) {
+        flagsArr.push_back(fl);
+    }
+    j["_world_flags"] = flagsArr;
     return j;
 }
 
 void QuestManager::Deserialize(const nlohmann::json& j) {
     Reset();
     if (!j.is_object()) return;
+
+    if (j.contains("_world_flags") && j["_world_flags"].is_array()) {
+        for (const auto& fl : j["_world_flags"]) {
+            if (fl.is_string()) {
+                m_worldFlags.insert(fl.get<std::string>());
+            }
+        }
+    }
 
     const auto& data = GameManager::Get().Data();
     for (auto& qp : m_progress) {

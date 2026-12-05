@@ -2348,6 +2348,10 @@ class DesignerCore:
         for m in monsters.values():
             if m.get("art_id") not in art_ids:
                 issues.append(f"[monsters.json] Monster '{m['id']}' references missing art_id {m.get('art_id')}")
+            if "default_aggressive" not in m or not isinstance(m.get("default_aggressive"), bool):
+                issues.append(f"[monsters.json] Monster '{m['id']}' must explicitly define boolean 'default_aggressive'")
+            if "aggro_trigger_flag" in m and not isinstance(m.get("aggro_trigger_flag"), str):
+                issues.append(f"[monsters.json] Monster '{m['id']}' aggro_trigger_flag must be string")
         for b in bosses.values():
             if b.get("art_id") not in art_ids:
                 issues.append(f"[bosses.json] Boss '{b['id']}' references missing art_id {b.get('art_id')}")
@@ -2403,6 +2407,9 @@ class DesignerCore:
                     issues.append(f"[quests.json] Quest '{q['id']}' unknown objective type '{otype}'")
             if q.get("reward_item_id") and q["reward_item_id"] not in items:
                 issues.append(f"[quests.json] Quest '{q['id']}' unknown reward_item_id '{q['reward_item_id']}'")
+            for fk in ("on_accept_world_flag", "on_complete_world_flag", "world_flag_toast_key"):
+                if fk in q and not isinstance(q.get(fk), str):
+                    issues.append(f"[quests.json] Quest '{q['id']}' {fk} must be string")
 
         map_check = self.validate_maps()
         issues.extend(map_check["issues"])

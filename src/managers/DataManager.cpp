@@ -439,6 +439,8 @@ bool DataManager::LoadMonsters() {
             spec.visionAngleDeg = m.value("vision_angle_deg", 72.0f);
             spec.relayRange = m.value("relay_range", 190.0f);
             spec.alertEventId = m.value("alert_event_id", "");
+            spec.defaultAggressive = m.value("default_aggressive", true);
+            spec.aggroTriggerFlag = m.value("aggro_trigger_flag", "");
             m_monsterMap[spec.id] = spec;
         }
         return true;
@@ -601,6 +603,9 @@ bool DataManager::LoadQuests() {
             spec.dialogueOffer = q.value("dialogue_offer", "");
             spec.dialogueProgress = q.value("dialogue_progress", "");
             spec.dialogueComplete = q.value("dialogue_complete", "");
+            spec.onAcceptWorldFlag = q.value("on_accept_world_flag", "");
+            spec.onCompleteWorldFlag = q.value("on_complete_world_flag", "");
+            spec.worldFlagToastKey = q.value("world_flag_toast_key", "");
             m_questMap[spec.id] = m_quests.size();
             m_quests.push_back(spec);
         }

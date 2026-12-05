@@ -37,11 +37,13 @@ public:
     bool TryInteractMapObject();
     bool InteractMapObjectById(const std::string& objId);
 
-    // Guard Vision / Inter-Guard Alert Propagation API
+    // Guard Vision / Inter-Guard Alert Propagation & Preemptive Aggression API
     bool HasLineOfSight(Vector2 a, Vector2 b) const;
     void PropagateGuardAlert(size_t sourceIdx);
     int GetAlertedGuardCount() const;
     bool WasCaptainAlerted() const { return m_captainAlerted; }
+    MonsterAggroState EvaluateMonsterAggroState(const MonsterSpec& spec, const MonsterEntity& m) const;
+    void RefreshMonsterAggressionStates();
     const EscortMissionState& GetEscortState() const { return m_escort; }
     bool IsBlockedByMapProps(Vector2 worldPos, float radius) const;
 

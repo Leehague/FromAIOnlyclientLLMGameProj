@@ -398,6 +398,10 @@ struct MonsterSpec {
     float visionAngleDeg = 72.0f;
     float relayRange = 190.0f;      // Max inter-guard distance to relay enemy sighting
     std::string alertEventId;       // Event fired when alert reaches a "captain"
+
+    // Preemptive Aggression Disposition (data-driven)
+    bool defaultAggressive = true;  // true: preemptively chases/attacks on sight; false: peaceful/non-hostile until triggered or provoked
+    std::string aggroTriggerFlag;   // Optional world trigger flag (e.g. "hanyang_curfew_alert") that shifts this monster into Aggressive state
 };
 
 // Discrete RL MDP Action Space & Atomic Boss Behavior Tree definitions
@@ -509,6 +513,9 @@ struct QuestSpec {
     std::string dialogueOffer;
     std::string dialogueProgress;
     std::string dialogueComplete;
+    std::string onAcceptWorldFlag;   // Optional world trigger flag activated when accepting this quest
+    std::string onCompleteWorldFlag; // Optional world trigger flag activated when completing this quest
+    std::string worldFlagToastKey;   // Optional strings.json toast key shown when world flag is newly triggered
 };
 
 struct WarpSpec {
@@ -758,6 +765,11 @@ enum class GuardAlertState : int {
     Combat
 };
 
+enum class MonsterAggroState : int {
+    Passive = 0,    // Non-hostile: patrols peacefully, does not preemptively spot/chase/attack
+    Aggressive = 1  // Preemptive hostile: actively detects, chases, attacks, and relays guard alerts
+};
+
 struct GuardRelayPulse {
     Vector2 from{0.0f, 0.0f};
     Vector2 to{0.0f, 0.0f};
@@ -789,13 +801,17 @@ struct MonsterEntity {
     std::vector<Vector2> path;
     float repathTimer = 0.0f;
 
-    // Guard vision / alert relay runtime state
+    // Guard vision / alert relay & preemptive aggression runtime state
     Vector2 facingDir{0.0f, 1.0f};
+    MonsterAggroState aggroState = MonsterAggroState::Aggressive;
+    bool provokedByPlayer = false;
     GuardAlertState alertState = GuardAlertState::Patrol;
     float suspicionTimer = 0.0f;
     bool alertRelayed = false;
     std::vector<Vector2> patrolWaypoints;
     size_t patrolWaypointIdx = 0;
+
+    bool IsAggressive() const { return aggroState == MonsterAggroState::Aggressive; }
 
     int hp = 50;
     int maxHp = 50;
