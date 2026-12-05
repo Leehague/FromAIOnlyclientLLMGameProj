@@ -64,6 +64,7 @@ public:
 
     const WarpSpec* FindWarpAtWorldPos(Vector2 worldPos) const;
     const WarpSpec* FindNearestInteractableWarp(Vector2 worldPos, float maxRangePx = kWarpInteractRangePx) const;
+    bool IsWarpBlocked(const WarpSpec& warp, std::string* outReason = nullptr) const;
     bool IsNearSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles = 1.7f) const;
     bool FindNearestSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles, int& outTx, int& outTy) const;
 

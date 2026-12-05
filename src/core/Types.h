@@ -579,6 +579,9 @@ struct WarpSpec {
     int targetTileY = 0;
     std::string label;
     bool interactOnly = false; // If true, requires Interact key ([E]) instead of automatic step-in warp
+    std::string blockOnAlertEvent;        // Optional stealth alert event ID that seals this warp
+    std::string blockUntilQuestCompleted; // Optional quest ID whose completion lifts the seal (or gates warp if alert empty)
+    std::string blockToastKey;            // Optional strings.json toast key shown when blocked
 };
 
 struct MonsterSpawnSpec {

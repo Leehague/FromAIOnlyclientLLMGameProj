@@ -459,6 +459,9 @@
     "toast.disguise_ended": "둔갑술이 해제되어 본래 모습으로 돌아왔습니다.",
     "world.disguise_tag_fmt": "둔갑: {0} ({1}s)",
     "world.disguise_default_prop": "청동 화로",
-    "hud.quest_turnin_npc_fmt": "▶ [{0}]에게 임무 보고"
+    "hud.quest_turnin_npc_fmt": "▶ [{0}]에게 임무 보고",
+    "world.warp_blocked_fmt": "{0} [봉쇄됨]",
+    "toast.warp_blocked_default": "현재 이 관문은 봉쇄되어 이동할 수 없습니다.",
+    "toast.warp_blocked_podu": "포두 대장 강철수가 성문을 봉쇄했습니다! 대장을 격파해야 빠져나갈 수 있습니다."
   }
 }

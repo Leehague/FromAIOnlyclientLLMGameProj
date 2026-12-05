@@ -144,6 +144,7 @@ private:
     BossEntity m_boss;
     int m_nextMonsterInstanceId = 1;
     std::unordered_map<int, float> m_gatherCooldowns;
+    float m_warpBlockToastCooldown = 0.0f;
 
     // Guard Alert Propagation & Interactive Puzzle / Escort runtime state
     std::vector<GuardRelayPulse> m_relayPulses;

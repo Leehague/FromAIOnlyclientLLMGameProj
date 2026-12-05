@@ -1382,16 +1382,42 @@ int GameManager::RunSmokeTestVerification() {
             std::cerr << "[SmokeTest] FAIL: Guard alert propagation to Podu Captain failed\n";
             return 95;
         }
-        // Gate must be blocked once captain alerted
+        // Gate AND East Portal ([77, 25] -> map_pocheon) must BOTH be blocked once captain alerted!
         m_entityManager->InteractMapObjectById("hanyang_east_gate");
         if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::Active) {
             std::cerr << "[SmokeTest] FAIL: Compromised stealth gate wrongly cleared without defeating Captain\n";
             return 96;
         }
+        const WarpSpec* hanyangEastWarp = m_mapManager->FindWarpAtWorldPos(m_mapManager->TileToWorldCenter(77, 25));
+        if (!hanyangEastWarp || !m_mapManager->IsWarpBlocked(*hanyangEastWarp)) {
+            std::cerr << "[SmokeTest] FAIL: East portal was not sealed when Podu Captain was alerted\n";
+            return 157;
+        }
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(77, 25);
+        m_entityManager->GetPlayerMutable().warpCooldownTimer = 0.0f;
+        SnapCameraToPlayer();
+        UpdateFrame(1.0f / 60.0f);
+        RenderFrame();
+        if (m_mapManager->GetCurrentMapId() != "map_hanyang") {
+            std::cerr << "[SmokeTest] FAIL: Player slipped through sealed east portal before defeating Podu Captain\n";
+            return 158;
+        }
+        // Defeating Podu Captain auto-completes stealth quest AND lifts the east portal seal!
         m_questManager->NotifyTargetKilled("hanyang_podu_captain");
         if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::Completed) {
             std::cerr << "[SmokeTest] FAIL: Defeating alerted Podu Captain did not auto-complete stealth branch\n";
             return 97;
+        }
+        if (m_mapManager->IsWarpBlocked(*hanyangEastWarp)) {
+            std::cerr << "[SmokeTest] FAIL: East portal remained sealed after defeating Podu Captain\n";
+            return 159;
+        }
+        m_entityManager->GetPlayerMutable().pos = m_mapManager->TileToWorldCenter(77, 25);
+        m_entityManager->GetPlayerMutable().warpCooldownTimer = 0.0f;
+        UpdateFrame(1.0f / 60.0f);
+        if (m_mapManager->GetCurrentMapId() != "map_pocheon") {
+            std::cerr << "[SmokeTest] FAIL: Unsealed east portal failed to warp to map_pocheon after defeating Captain\n";
+            return 160;
         }
 
         // 2. Real Joseon Sijo (이항복 〈철령 높은 봉에〉) 4-lantern deduction puzzle in map_cheollyeong

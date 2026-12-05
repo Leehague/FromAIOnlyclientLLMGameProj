@@ -3,6 +3,7 @@
 #include "managers/ResourceManager.h"
 #include "managers/EntityManager.h"
 #include "managers/InputManager.h"
+#include "managers/QuestManager.h"
 #include "core/GameManager.h"
 
 #include <algorithm>
@@ -551,6 +552,31 @@ const WarpSpec* MapManager::FindNearestInteractableWarp(Vector2 worldPos, float 
     return best;
 }
 
+bool MapManager::IsWarpBlocked(const WarpSpec& warp, std::string* outReason) const {
+    const auto& quests = GameManager::Get().Quests();
+    const auto& data = GameManager::Get().Data();
+    bool blocked = false;
+    if (!warp.blockOnAlertEvent.empty()) {
+        if (quests.IsStealthAlertTriggered(warp.blockOnAlertEvent)) {
+            bool questDone = !warp.blockUntilQuestCompleted.empty() &&
+                             quests.GetQuestStatus(warp.blockUntilQuestCompleted) == QuestStatus::Completed;
+            if (!questDone) {
+                blocked = true;
+            }
+        }
+    } else if (!warp.blockUntilQuestCompleted.empty()) {
+        if (quests.GetQuestStatus(warp.blockUntilQuestCompleted) != QuestStatus::Completed) {
+            blocked = true;
+        }
+    }
+    if (blocked && outReason) {
+        *outReason = !warp.blockToastKey.empty()
+            ? data.GetText(warp.blockToastKey)
+            : data.GetText("toast.warp_blocked_default");
+    }
+    return blocked;
+}
+
 bool MapManager::FindNearestSpecialTile(Vector2 worldPos, const std::string& specialType, float rangeTiles, int& outTx, int& outTy) const {
     int cx = static_cast<int>(std::floor(worldPos.x / static_cast<float>(m_tileSize)));
     int cy = static_cast<int>(std::floor(worldPos.y / static_cast<float>(m_tileSize)));
@@ -881,19 +907,23 @@ void MapManager::RenderWarpLabels() const {
             }
         }
 
-        bool canInteractNow = cl.rep->interactOnly &&
+        bool blocked = IsWarpBlocked(*cl.rep);
+        bool canInteractNow = !blocked &&
+                              cl.rep->interactOnly &&
                               (cl.minDistPx <= kWarpInteractRangePx) &&
                               !npcHasPriority;
 
-        std::string displayText = canInteractNow
-            ? data.FormatText("world.warp_interact_fmt", {interactKeyName, title})
-            : title;
+        std::string displayText = blocked
+            ? data.FormatText("world.warp_blocked_fmt", {title})
+            : (canInteractNow
+                ? data.FormatText("world.warp_interact_fmt", {interactKeyName, title})
+                : title);
 
-        float fontSize = canInteractNow ? 11.0f : 10.0f;
+        float fontSize = (canInteractNow || blocked) ? 11.0f : 10.0f;
         float textW = res.MeasureTextKR(displayText, fontSize);
         float padX = 7.0f;
         float pillW = textW + padX * 2.0f;
-        float pillH = canInteractNow ? 18.0f : 16.0f;
+        float pillH = (canInteractNow || blocked) ? 18.0f : 16.0f;
         float centerX = cl.sumX / static_cast<float>(cl.count);
         float bobY = std::sin(m_animTime * (canInteractNow ? 4.2f : 2.6f)) * (canInteractNow ? 1.8f : 1.0f);
         float pillX = centerX - pillW * 0.5f;
@@ -903,7 +933,11 @@ void MapManager::RenderWarpLabels() const {
         Color borderColor{115, 195, 235, 210};
         Color textColor{195, 240, 255, 255};
 
-        if (canInteractNow) {
+        if (blocked) {
+            bgColor = Color{46, 12, 14, 236};
+            borderColor = Color{245, 78, 66, 245};
+            textColor = Color{255, 206, 198, 255};
+        } else if (canInteractNow) {
             bgColor = Color{28, 22, 14, 232};
             borderColor = Color{242, 202, 112, 245};
             textColor = Color{255, 240, 178, 255};
@@ -917,8 +951,17 @@ void MapManager::RenderWarpLabels() const {
             textColor = Color{255, 198, 182, 255};
         }
 
-        // Subtle doorway threshold glow for interact_only warps (which often use non-portal tiles like carpet/stone)
-        if (cl.rep->interactOnly) {
+        // Visual threshold glow (red seal barrier when blocked, or warm ring for interact_only doorways)
+        if (blocked) {
+            float pulse = 0.5f + 0.5f * std::sin(m_animTime * 5.2f);
+            Color sealCol = scaleAlpha(Color{245, 68, 56, static_cast<unsigned char>(150 + 80 * pulse)}, alphaFactor);
+            for (const auto& t : cl.tiles) {
+                Vector2 tc = TileToWorldCenter(t.first, t.second);
+                DrawCircleLines(static_cast<int>(tc.x), static_cast<int>(tc.y), 12.0f + pulse * 2.5f, sealCol);
+                DrawLineEx(Vector2{tc.x - 8.0f, tc.y - 8.0f}, Vector2{tc.x + 8.0f, tc.y + 8.0f}, 2.0f, sealCol);
+                DrawLineEx(Vector2{tc.x + 8.0f, tc.y - 8.0f}, Vector2{tc.x - 8.0f, tc.y + 8.0f}, 2.0f, sealCol);
+            }
+        } else if (cl.rep->interactOnly) {
             float pulse = 0.5f + 0.5f * std::sin(m_animTime * 4.0f);
             Color ringColor = canInteractNow
                 ? scaleAlpha(Color{255, 220, 120, static_cast<unsigned char>(135 + 75 * pulse)}, alphaFactor)

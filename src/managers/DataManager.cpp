@@ -714,6 +714,9 @@ bool DataManager::LoadMaps() {
                     ws.targetTileY = w.at("target_tile")[1].get<int>();
                     ws.label = w.value("label", "");
                     ws.interactOnly = w.value("interact_only", false);
+                    ws.blockOnAlertEvent = w.value("block_on_alert_event", "");
+                    ws.blockUntilQuestCompleted = w.value("block_until_quest_completed", "");
+                    ws.blockToastKey = w.value("block_toast_key", "");
                     spec.warps.push_back(ws);
                 }
             }

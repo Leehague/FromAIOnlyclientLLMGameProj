@@ -1036,7 +1036,10 @@
             20
           ],
           "label": "누원·포천 길 (동쪽 경흥대로)",
-          "interact_only": false
+          "interact_only": false,
+          "block_on_alert_event": "hanyang_podu_spotted",
+          "block_until_quest_completed": "ms1_ch1_hanyang_stealth",
+          "block_toast_key": "toast.warp_blocked_podu"
         }
       ],
       "monster_spawns": [

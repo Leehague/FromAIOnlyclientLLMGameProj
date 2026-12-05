@@ -1175,6 +1175,9 @@ class DesignerCore:
                     issues.append(f"[{mid}] Warp targets unknown map: {warp['target_map']}")
                 if "interact_only" in warp and not isinstance(warp["interact_only"], bool):
                     issues.append(f"[{mid}] Warp ({wx}, {wy}) interact_only must be boolean")
+                for wk in ("block_on_alert_event", "block_until_quest_completed", "block_toast_key"):
+                    if wk in warp and not isinstance(warp.get(wk), str):
+                        issues.append(f"[{mid}] Warp ({wx}, {wy}) {wk} must be string")
 
             for sp in m.get("monster_spawns", []):
                 sx, sy = sp["tile"]

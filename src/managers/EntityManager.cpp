@@ -288,6 +288,14 @@ bool EntityManager::TryInteractWarp() {
     if (m_player.warpCooldownTimer > 0.0f) return false;
     auto& mapMgr = GameManager::Get().Map();
     if (const WarpSpec* warp = mapMgr.FindNearestInteractableWarp(m_player.pos, MapManager::kWarpInteractRangePx)) {
+        std::string blockReason;
+        if (mapMgr.IsWarpBlocked(*warp, &blockReason)) {
+            if (m_warpBlockToastCooldown <= 0.0f) {
+                GameManager::Get().AddToast(blockReason, RED, 3.0f);
+                m_warpBlockToastCooldown = 2.0f;
+            }
+            return false;
+        }
         GameManager::Get().ChangeMap(warp->targetMap, warp->targetTileX, warp->targetTileY, true);
         return true;
     }
@@ -787,6 +795,7 @@ void EntityManager::UpdatePlayer(float dt) {
     if (m_player.skillCooldownTimer > 0.0f) m_player.skillCooldownTimer -= dt;
     if (m_player.dashCooldownTimer > 0.0f) m_player.dashCooldownTimer -= dt;
     if (m_player.warpCooldownTimer > 0.0f) m_player.warpCooldownTimer -= dt;
+    if (m_warpBlockToastCooldown > 0.0f) m_warpBlockToastCooldown = std::max(0.0f, m_warpBlockToastCooldown - dt);
     if (m_player.dosulHaloTimer > 0.0f) {
         m_player.dosulHaloTimer = std::max(0.0f, m_player.dosulHaloTimer - dt);
     }
@@ -999,7 +1008,20 @@ void EntityManager::UpdatePlayer(float dt) {
     if (m_player.warpCooldownTimer <= 0.0f) {
         if (const WarpSpec* warp = mapMgr.FindWarpAtWorldPos(m_player.pos)) {
             if (!warp->interactOnly) {
-                GameManager::Get().ChangeMap(warp->targetMap, warp->targetTileX, warp->targetTileY, true);
+                std::string blockReason;
+                if (mapMgr.IsWarpBlocked(*warp, &blockReason)) {
+                    if (m_warpBlockToastCooldown <= 0.0f) {
+                        GameManager::Get().AddToast(blockReason, RED, 3.0f);
+                        m_warpBlockToastCooldown = 2.0f;
+                    }
+                    // Gently push player back from sealed portal barrier
+                    Vector2 wc = mapMgr.TileToWorldCenter(warp->tileX, warp->tileY);
+                    Vector2 push{m_player.pos.x - wc.x, m_player.pos.y - wc.y};
+                    Vector2 pushDir = (VecLen(push) > 1.0f) ? VecNorm(push) : Vector2{-1.0f, 0.0f};
+                    MoveEntityWithCollision(m_player.pos, m_player.radius, Vector2{pushDir.x * 16.0f, pushDir.y * 16.0f});
+                } else {
+                    GameManager::Get().ChangeMap(warp->targetMap, warp->targetTileX, warp->targetTileY, true);
+                }
             }
         }
     }
