@@ -51,6 +51,7 @@ void SkillManager::Shutdown() {
     m_gyeonggongCooldown = 0.0f;
     m_unlockedSkills.clear();
     m_passiveCooldowns.clear();
+    m_mastery.clear();
     m_inPassiveTrigger = false;
 }
 
@@ -88,6 +89,7 @@ void SkillManager::Reset() {
     m_gyeonggongCooldown = 0.0f;
     m_unlockedSkills.clear();
     m_passiveCooldowns.clear();
+    m_mastery.clear();
     m_inPassiveTrigger = false;
 
     int startLvl = data.GetPlayerSpec().startLevel;
@@ -135,6 +137,12 @@ bool SkillManager::UnlockSkill(const std::string& skillId, bool showToast) {
     if (IsSkillUnlocked(skillId)) return false;
 
     m_unlockedSkills.push_back(skillId);
+    if (m_mastery.find(skillId) == m_mastery.end()) {
+        m_mastery[skillId] = SkillMasteryState{};
+    }
+    if (spec->school == SkillSchool::Dosul) {
+        GameManager::Get().Entities().UnlockKarmaIfNeeded();
+    }
     if (spec->kind == SkillKind::Passive && !spec->passiveBonusStats.empty()) {
         GameManager::Get().Entities().RecalculatePlayerStats();
     }
@@ -298,9 +306,11 @@ bool SkillManager::TryCastGyeonggong(bool ignoreCooldown) {
     SkillExecContext ctx;
     ctx.origin = player.pos;
     ctx.direction = SafeNorm(player.facingVec);
-    ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult)));
+    float perfMult = GetSkillPerformanceMultiplier(spec->id);
+    ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult * perfMult)));
     ctx.fromPlayer = true;
     ExecuteEffects(spec->effects, ctx);
+    RecordSkillCastMastery(*spec);
     return true;
 }
 
@@ -390,23 +400,192 @@ static void TriggerSkillCastVisuals(PlayerEntity& player, const PlayerSpec& pSpe
 }
 
 static SkillExecContext BuildSkillExecContext(const SkillSpec& spec, const EntityManager& ent,
+                                              const SkillManager& skills,
                                               Vector2 origin, int hitMonsterId = -1, bool hitBoss = false) {
     const auto& player = ent.GetPlayer();
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
     bool isDosul = (spec.school == SkillSchool::Dosul);
-    float powerMult = isDosul ? player.dosulPowerMult : player.skillPowerMult;
+    float perfMult = skills.GetSkillPerformanceMultiplier(spec.id);
+    float powerMult = (isDosul ? player.dosulPowerMult : player.skillPowerMult) * perfMult;
 
     SkillExecContext ctx;
     ctx.origin = origin;
     ctx.direction = SafeNorm(player.facingVec);
     ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * powerMult)));
     ctx.dosulEffectMult = isDosul
-        ? (1.0f + static_cast<float>(player.totalDoryeok) * pSpec.doryeokDosulPowerPctPerPoint * 0.01f)
-        : 1.0f;
+        ? ((1.0f + static_cast<float>(player.totalDoryeok) * pSpec.doryeokDosulPowerPctPerPoint * 0.01f) * perfMult)
+        : perfMult;
     ctx.fromPlayer = true;
     ctx.hitMonsterId = hitMonsterId;
     ctx.hitBoss = hitBoss;
     return ctx;
+}
+
+SkillMasteryState SkillManager::GetSkillMastery(const std::string& skillId) const {
+    auto it = m_mastery.find(skillId);
+    return (it != m_mastery.end()) ? it->second : SkillMasteryState{};
+}
+
+void SkillManager::SetSkillMastery(const std::string& skillId, int tier, float masteryPct, int peakStage) {
+    const auto& cfg = GameManager::Get().Data().GetSkillConfig();
+    SkillMasteryState& st = m_mastery[skillId];
+    st.tier = std::clamp(tier, 1, cfg.geukseongTier);
+    st.masteryPct = (st.tier >= cfg.geukseongTier) ? 100.0f : std::clamp(masteryPct, 0.0f, 100.0f);
+    st.peakTrialStage = std::max(0, peakStage);
+    GameManager::Get().Entities().RecalculatePlayerStats();
+}
+
+bool SkillManager::AddSkillMastery(const std::string& skillId, float deltaPct, bool showToast) {
+    if (skillId.empty() || deltaPct <= 0.0f) return false;
+    const auto& data = GameManager::Get().Data();
+    const SkillSpec* spec = data.GetSkillSpec(skillId);
+    if (!spec) return false;
+    const auto& cfg = data.GetSkillConfig();
+
+    SkillMasteryState& st = m_mastery[skillId];
+    if (st.tier >= cfg.geukseongTier) {
+        st.masteryPct = 100.0f;
+        return false;
+    }
+    bool wasReady = (st.masteryPct >= 99.999f);
+    st.masteryPct = std::min(100.0f, st.masteryPct + deltaPct);
+    if (!wasReady && st.masteryPct >= 99.999f) {
+        st.masteryPct = 100.0f;
+        if (showToast) {
+            GameManager::Get().AddToast(
+                data.FormatText("toast.breakthrough_ready", {spec->name, FormatSkillTierText(st.tier)}),
+                GOLD, 3.8f);
+        }
+    }
+    return true;
+}
+
+void SkillManager::RecordSkillCastMastery(const SkillSpec& spec) {
+    AddSkillMastery(spec.id, spec.masteryGainPerCast, true);
+    if (!spec.basePassiveId.empty()) {
+        // Base passive rises more slowly when using its linked active skill
+        AddSkillMastery(spec.basePassiveId, spec.passiveMasteryGainPerCast, true);
+    }
+}
+
+bool SkillManager::IsBreakthroughReady(const std::string& skillId) const {
+    const auto& cfg = GameManager::Get().Data().GetSkillConfig();
+    SkillMasteryState st = GetSkillMastery(skillId);
+    return (st.tier < cfg.geukseongTier && st.masteryPct >= 99.999f);
+}
+
+bool SkillManager::CanStartBreakthrough(const std::string& skillId, std::string* outBlockReason) const {
+    const auto& data = GameManager::Get().Data();
+    const auto& cfg = data.GetSkillConfig();
+    const SkillSpec* spec = data.GetSkillSpec(skillId);
+    if (!spec) return false;
+    SkillMasteryState st = GetSkillMastery(skillId);
+    if (st.tier >= cfg.geukseongTier) {
+        if (outBlockReason) *outBlockReason = data.GetText("toast.breakthrough_max_tier");
+        return false;
+    }
+    if (st.masteryPct < 99.999f) {
+        if (outBlockReason) *outBlockReason = data.GetText("toast.breakthrough_not_ready");
+        return false;
+    }
+    // Dosul 12성(대성) -> 극성 requires goodKarma + evilKarma >= threshold
+    bool isGeukseongStep = (st.tier == cfg.maxNormalTier);
+    if (isGeukseongStep && spec->school == SkillSchool::Dosul) {
+        const auto& p = GameManager::Get().Entities().GetPlayer();
+        int totalKarma = p.goodKarma + p.evilKarma;
+        if (totalKarma < cfg.dosulGeukseongKarmaRequired) {
+            if (outBlockReason) {
+                *outBlockReason = data.FormatText("toast.breakthrough_karma_short", {
+                    std::to_string(cfg.dosulGeukseongKarmaRequired),
+                    std::to_string(totalKarma)
+                });
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+bool SkillManager::CompleteSkillBreakthrough(const std::string& skillId, int highestStageCleared) {
+    const auto& data = GameManager::Get().Data();
+    const auto& cfg = data.GetSkillConfig();
+    const SkillSpec* spec = data.GetSkillSpec(skillId);
+    if (!spec) return false;
+    SkillMasteryState& st = m_mastery[skillId];
+    if (st.tier >= cfg.geukseongTier) return false;
+
+    int stageCleared = std::max(1, highestStageCleared);
+    st.tier = std::min(cfg.geukseongTier, st.tier + 1);
+    st.masteryPct = (st.tier >= cfg.geukseongTier) ? 100.0f : 0.0f;
+    st.peakTrialStage = std::max(st.peakTrialStage, stageCleared);
+    st.totalTrialWins += stageCleared;
+
+    GameManager::Get().Entities().RecalculatePlayerStats();
+    int bonusPct = static_cast<int>(std::round((GetSkillPerformanceMultiplier(skillId) - 1.0f) * 100.0f));
+    GameManager::Get().AddToast(
+        data.FormatText("toast.breakthrough_complete", {
+            spec->name, FormatSkillTierText(st.tier), std::to_string(stageCleared), std::to_string(bonusPct)
+        }), GOLD, 4.2f);
+    GameManager::Get().Save().TriggerAutoSave();
+    return true;
+}
+
+std::vector<SystemBreakthroughQuest> SkillManager::GetAvailableBreakthroughQuests() const {
+    std::vector<SystemBreakthroughQuest> out;
+    const auto& data = GameManager::Get().Data();
+    const auto& cfg = data.GetSkillConfig();
+    for (const auto& sk : data.GetAllSkills()) {
+        bool unlocked = (sk.kind == SkillKind::Passive) ? IsPassiveActive(sk.id) : IsSkillUnlocked(sk.id);
+        if (!unlocked) continue;
+        SkillMasteryState st = GetSkillMastery(sk.id);
+        if (st.tier < cfg.geukseongTier && st.masteryPct >= 99.999f) {
+            SystemBreakthroughQuest q;
+            q.questId = "sys_bt_" + sk.id;
+            q.skillId = sk.id;
+            q.fromTier = st.tier;
+            q.toTier = st.tier + 1;
+            q.isGeukseong = (st.tier == cfg.maxNormalTier);
+            q.banPlayerDosul = (q.isGeukseong && sk.school == SkillSchool::Martial);
+            q.requiresKarma = (q.isGeukseong && sk.school == SkillSchool::Dosul);
+            q.karmaRequired = cfg.dosulGeukseongKarmaRequired;
+            out.push_back(std::move(q));
+        }
+    }
+    return out;
+}
+
+float SkillManager::GetSkillPerformanceMultiplier(const std::string& skillId) const {
+    const auto& cfg = GameManager::Get().Data().GetSkillConfig();
+    SkillMasteryState st = GetSkillMastery(skillId);
+    float mult = 1.0f
+        + static_cast<float>(std::max(0, st.tier - 1)) * (cfg.tierBonusPctPerTier * 0.01f)
+        + static_cast<float>(std::max(0, st.peakTrialStage)) * (cfg.peakStageBonusPct * 0.01f);
+    if (st.tier >= cfg.geukseongTier) {
+        mult += 0.15f;
+    }
+    return mult;
+}
+
+std::string SkillManager::FormatSkillTierText(int tier) const {
+    const auto& data = GameManager::Get().Data();
+    const auto& cfg = data.GetSkillConfig();
+    if (tier >= cfg.geukseongTier) return data.GetText("skill.tier_geukseong");
+    if (tier == cfg.maxNormalTier) return data.GetText("skill.tier_daeseong");
+    return data.FormatText("skill.tier_fmt", {std::to_string(std::max(1, tier))});
+}
+
+bool SkillManager::ExecuteMirrorSkill(const std::string& skillId, Vector2 origin, Vector2 dir, int mirrorAtk, float mirrorDosulMult) {
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
+    if (!spec || spec->effects.empty()) return false;
+    float perfMult = GetSkillPerformanceMultiplier(skillId);
+    SkillExecContext ctx;
+    ctx.origin = origin;
+    ctx.direction = SafeNorm(dir);
+    ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(mirrorAtk) * perfMult)));
+    ctx.dosulEffectMult = std::max(1.0f, mirrorDosulMult * perfMult);
+    ctx.fromPlayer = false;
+    ExecuteEffects(spec->effects, ctx);
+    return true;
 }
 
 bool SkillManager::TryCastSlot(int slotIdx) {
@@ -419,6 +598,10 @@ bool SkillManager::TryCastSlot(int slotIdx) {
     if (!spec || spec->kind != SkillKind::Active) return false;
 
     auto& ent = GameManager::Get().Entities();
+    if (spec->school == SkillSchool::Dosul && ent.IsPlayerDosulBanned()) {
+        GameManager::Get().AddToast(GameManager::Get().Data().GetText("toast.mindscape_dosul_banned"), RED, 2.2f);
+        return false;
+    }
     auto& player = ent.GetPlayerMutable();
     if (player.hp <= 0) return false;
     if (player.status.IsStunned()) {
@@ -432,24 +615,30 @@ bool SkillManager::TryCastSlot(int slotIdx) {
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
     TriggerSkillCastVisuals(player, pSpec, *spec, true);
 
-    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, player.pos);
+    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
     ExecuteEffects(spec->effects, ctx);
+    RecordSkillCastMastery(*spec);
     return true;
 }
 
 bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCooldown) {
     const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
     if (!spec) return false;
+    auto& ent = GameManager::Get().Entities();
+    if (spec->school == SkillSchool::Dosul && ent.IsPlayerDosulBanned()) {
+        GameManager::Get().AddToast(GameManager::Get().Data().GetText("toast.mindscape_dosul_banned"), RED, 2.2f);
+        return false;
+    }
     if (spec->kind == SkillKind::Gyeonggong) {
         if (m_equippedGyeonggongId == skillId) {
             return TryCastGyeonggong(ignoreCooldown);
         }
-        auto& ent = GameManager::Get().Entities();
         const auto& player = ent.GetPlayer();
         if (player.hp <= 0 || player.status.IsStunned()) return false;
         if (!DeductCost(*spec, true)) return false;
-        SkillExecContext ctx = BuildSkillExecContext(*spec, ent, player.pos);
+        SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
         ExecuteEffects(spec->effects, ctx);
+        RecordSkillCastMastery(*spec);
         return true;
     }
     int slotIdx = FindEquippedSlot(skillId);
@@ -457,7 +646,6 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
         return TryCastSlot(slotIdx);
     }
     if (spec->kind != SkillKind::Active) return false;
-    auto& ent = GameManager::Get().Entities();
     auto& player = ent.GetPlayerMutable();
     if (player.hp <= 0 || player.status.IsStunned()) return false;
     if (!DeductCost(*spec, true)) return false;
@@ -469,8 +657,9 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
     const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
     TriggerSkillCastVisuals(player, pSpec, *spec, true);
 
-    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, player.pos);
+    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
     ExecuteEffects(spec->effects, ctx);
+    RecordSkillCastMastery(*spec);
     return true;
 }
 
@@ -487,8 +676,9 @@ std::unordered_map<std::string, float> SkillManager::GetPassiveBonusStats() cons
     for (const auto& sk : data.GetAllSkills()) {
         if (sk.kind != SkillKind::Passive || sk.passiveBonusStats.empty()) continue;
         if (!IsPassiveActive(sk.id)) continue;
+        float perfMult = GetSkillPerformanceMultiplier(sk.id);
         for (const auto& kv : sk.passiveBonusStats) {
-            total[kv.first] += kv.second;
+            total[kv.first] += kv.second * perfMult;
         }
     }
     return total;
@@ -531,6 +721,7 @@ int SkillManager::TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, 
             if (roll > static_cast<int>(std::round(sk.passiveChance * 10.0f))) continue;
         }
 
+        if (sk.school == SkillSchool::Dosul && ent.IsPlayerDosulBanned()) continue;
         if (sk.cooldown > 0.0f) {
             m_passiveCooldowns[sk.id] = sk.cooldown;
         }
@@ -539,9 +730,10 @@ int SkillManager::TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, 
         }
 
         bool useEventOrigin = (trigger == PassiveTrigger::OnHit || trigger == PassiveTrigger::OnCrit);
-        SkillExecContext ctx = BuildSkillExecContext(sk, ent, useEventOrigin ? eventPos : player.pos, hitMonsterId, hitBoss);
+        SkillExecContext ctx = BuildSkillExecContext(sk, ent, *this, useEventOrigin ? eventPos : player.pos, hitMonsterId, hitBoss);
 
         ExecuteEffects(sk.effects, ctx);
+        AddSkillMastery(sk.id, sk.passiveMasteryGainPerCast, true);
 
         gm.Combat().SpawnFloatingText(
             Vector2{player.pos.x, player.pos.y - 44.0f},
@@ -656,10 +848,23 @@ void SkillManager::HandleDamageAoe(const SkillEffectSpec& ef, const SkillExecCon
                 combat.ApplyDamageToBoss(boss, dmg, ctx.origin, ef.knockback * 0.45f);
             }
         }
+        auto& mirror = ent.GetMirrorSelfMutable();
+        if (mirror.active && mirror.alive) {
+            float rSum = ef.radius + mirror.radius;
+            bool hit = useCone
+                ? IsInsideCone(ctx.origin, ctx.direction, mirror.pos, rSum, ef.coneAngleDeg)
+                : (Dist2(ctx.origin, mirror.pos) <= rSum * rSum);
+            if (hit) {
+                combat.ApplyDamageToMirrorSelf(mirror, dmg, ctx.origin, ef.knockback * 0.7f);
+            }
+        }
     } else {
         const auto& p = ent.GetPlayer();
         float rSum = ef.radius + p.radius;
-        if (Dist2(ctx.origin, p.pos) <= rSum * rSum) {
+        bool hit = useCone
+            ? IsInsideCone(ctx.origin, ctx.direction, p.pos, rSum, ef.coneAngleDeg)
+            : (Dist2(ctx.origin, p.pos) <= rSum * rSum);
+        if (hit) {
             combat.DamagePlayer(dmg, ctx.origin);
         }
     }
@@ -683,6 +888,10 @@ void SkillManager::HandleDamageTarget(const SkillEffectSpec& ef, const SkillExec
             auto& boss = ent.GetBoss();
             if (boss.active && boss.alive) {
                 combat.ApplyDamageToBoss(boss, dmg, ctx.origin, ef.knockback * 0.45f);
+            }
+            auto& mirror = ent.GetMirrorSelfMutable();
+            if (mirror.active && mirror.alive && (!boss.active || !boss.alive)) {
+                combat.ApplyDamageToMirrorSelf(mirror, dmg, ctx.origin, ef.knockback * 0.7f);
             }
         }
     } else {
@@ -717,6 +926,10 @@ void SkillManager::HandleStun(const SkillEffectSpec& ef, const SkillExecContext&
             if (boss.active && boss.alive) {
                 combat.ApplyStunToBoss(boss, dur * 0.6f); // Bosses have partial CC resistance
             }
+            auto& mirror = ent.GetMirrorSelfMutable();
+            if (mirror.active && mirror.alive && (!boss.active || !boss.alive)) {
+                combat.ApplyStunToMirrorSelf(mirror, dur * 0.75f);
+            }
         }
         return;
     }
@@ -747,9 +960,32 @@ void SkillManager::HandleStun(const SkillEffectSpec& ef, const SkillExecContext&
             combat.ApplyStunToBoss(boss, dur * 0.6f);
         }
     }
+    auto& mirror = ent.GetMirrorSelfMutable();
+    if (mirror.active && mirror.alive) {
+        float rSum = ef.radius + mirror.radius;
+        bool hit = useCone
+            ? IsInsideCone(ctx.origin, ctx.direction, mirror.pos, rSum, ef.coneAngleDeg)
+            : (Dist2(ctx.origin, mirror.pos) <= rSum * rSum);
+        if (hit) {
+            combat.ApplyStunToMirrorSelf(mirror, dur * 0.75f);
+        }
+    }
 }
 
 void SkillManager::HandleHeal(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
+    if (!ctx.fromPlayer) {
+        auto& mirror = GameManager::Get().Entities().GetMirrorSelfMutable();
+        if (!mirror.active || !mirror.alive) return;
+        int raw = ef.flatAmount + static_cast<int>(std::round(mirror.maxHp * ef.maxHpRatio));
+        int amount = static_cast<int>(std::round(static_cast<float>(raw) * std::max(1.0f, ctx.dosulEffectMult)));
+        if (amount <= 0) return;
+        mirror.hp = std::min(mirror.maxHp, mirror.hp + amount);
+        GameManager::Get().Combat().SpawnFloatingText(
+            Vector2{mirror.pos.x, mirror.pos.y - 24.0f},
+            GameManager::Get().Data().FormatText("combat.hp_heal_float", {std::to_string(amount)}),
+            LIME, 15.0f);
+        return;
+    }
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
     int raw = ef.flatAmount + static_cast<int>(std::round(p.maxHp * ef.maxHpRatio));
     int amount = static_cast<int>(std::round(static_cast<float>(raw) * std::max(1.0f, ctx.dosulEffectMult)));
@@ -764,6 +1000,17 @@ void SkillManager::HandleHeal(const SkillEffectSpec& ef, const SkillExecContext&
 }
 
 void SkillManager::HandleShield(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
+    if (!ctx.fromPlayer) {
+        auto& mirror = GameManager::Get().Entities().GetMirrorSelfMutable();
+        if (!mirror.active || !mirror.alive) return;
+        int raw = ef.flatAmount + static_cast<int>(std::round(mirror.maxHp * ef.maxHpRatio));
+        int amount = static_cast<int>(std::round(static_cast<float>(raw) * std::max(1.0f, ctx.dosulEffectMult)));
+        if (amount <= 0) return;
+        mirror.status.shieldHp = std::max(mirror.status.shieldHp, amount);
+        mirror.status.shieldMaxHp = std::max(mirror.status.shieldMaxHp, mirror.status.shieldHp);
+        mirror.status.shieldTimer = std::max(mirror.status.shieldTimer, std::max(0.5f, ef.duration));
+        return;
+    }
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
     int raw = ef.flatAmount + static_cast<int>(std::round(p.maxHp * ef.maxHpRatio));
     int amount = static_cast<int>(std::round(static_cast<float>(raw) * std::max(1.0f, ctx.dosulEffectMult)));
@@ -778,7 +1025,15 @@ void SkillManager::HandleShield(const SkillEffectSpec& ef, const SkillExecContex
         SKYBLUE, 15.0f);
 }
 
-void SkillManager::HandleBuffStat(const SkillEffectSpec& ef, const SkillExecContext& /*ctx*/) {
+void SkillManager::HandleBuffStat(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
+    if (!ctx.fromPlayer) {
+        auto& mirror = GameManager::Get().Entities().GetMirrorSelfMutable();
+        if (!mirror.active || !mirror.alive) return;
+        mirror.status.atkBuffMult = std::max(mirror.status.atkBuffMult, ef.atkBuffMult);
+        mirror.status.speedBuffMult = std::max(mirror.status.speedBuffMult, ef.speedBuffMult);
+        mirror.status.buffTimer = std::max(mirror.status.buffTimer, std::max(0.5f, ef.duration));
+        return;
+    }
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
     p.status.atkBuffMult = std::max(p.status.atkBuffMult, ef.atkBuffMult);
     p.status.speedBuffMult = std::max(p.status.speedBuffMult, ef.speedBuffMult);
@@ -789,6 +1044,14 @@ void SkillManager::HandleBuffStat(const SkillEffectSpec& ef, const SkillExecCont
 }
 
 void SkillManager::HandleDashImpulse(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
+    if (!ctx.fromPlayer) {
+        auto& mirror = GameManager::Get().Entities().GetMirrorSelfMutable();
+        if (!mirror.active || !mirror.alive) return;
+        mirror.dashDir = SafeNorm(ctx.direction);
+        mirror.dashTimer = std::max(mirror.dashTimer, std::max(0.08f, ef.duration));
+        if (ef.grantInvuln) mirror.invulnTimer = std::max(mirror.invulnTimer, ef.duration + 0.08f);
+        return;
+    }
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
     p.dashDir = SafeNorm(ctx.direction);
     float dur = std::max(0.08f, ef.duration);
@@ -836,7 +1099,16 @@ void SkillManager::HandleVfx(const SkillEffectSpec& ef, const SkillExecContext& 
     GameManager::Get().Combat().SpawnVisualEffect(ctx.origin, rot, ef.scale, ef.artId, std::max(0.1f, ef.duration), ef.tint);
 }
 
-void SkillManager::HandleRestoreResource(const SkillEffectSpec& ef, const SkillExecContext& /*ctx*/) {
+void SkillManager::HandleRestoreResource(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
+    if (!ctx.fromPlayer) {
+        auto& mirror = GameManager::Get().Entities().GetMirrorSelfMutable();
+        if (!mirror.active || !mirror.alive) return;
+        int amt = std::max(0, ef.flatAmount);
+        if (ef.resourceType == "mp") mirror.mp = std::min(static_cast<float>(mirror.maxMp), mirror.mp + static_cast<float>(amt));
+        else if (ef.resourceType == "energy") mirror.energy = std::min(static_cast<float>(mirror.maxEnergy), mirror.energy + static_cast<float>(amt));
+        else if (ef.resourceType == "hp") mirror.hp = std::min(mirror.maxHp, mirror.hp + amt);
+        return;
+    }
     auto& p = GameManager::Get().Entities().GetPlayerMutable();
     int amt = std::max(0, ef.flatAmount);
     if (amt <= 0) return;
@@ -862,11 +1134,21 @@ void SkillManager::HandleRestoreResource(const SkillEffectSpec& ef, const SkillE
 }
 
 nlohmann::json SkillManager::Serialize() const {
+    nlohmann::json masteryObj = nlohmann::json::object();
+    for (const auto& kv : m_mastery) {
+        masteryObj[kv.first] = {
+            {"tier", kv.second.tier},
+            {"mastery_pct", kv.second.masteryPct},
+            {"peak_stage", kv.second.peakTrialStage},
+            {"total_wins", kv.second.totalTrialWins}
+        };
+    }
     return {
         {"unlocked_slot_count", m_unlockedSlotCount},
         {"equipped_slots", m_equippedSlots},
         {"equipped_gyeonggong", m_equippedGyeonggongId},
-        {"unlocked_skills", m_unlockedSkills}
+        {"unlocked_skills", m_unlockedSkills},
+        {"mastery", masteryObj}
     };
 }
 
@@ -874,6 +1156,7 @@ void SkillManager::Deserialize(const nlohmann::json& j) {
     Reset();
     if (!j.is_object()) return;
     const auto& data = GameManager::Get().Data();
+    const auto& cfg = data.GetSkillConfig();
 
     int slotCount = j.value("unlocked_slot_count", m_unlockedSlotCount);
     SetUnlockedSlotCount(slotCount);
@@ -881,6 +1164,18 @@ void SkillManager::Deserialize(const nlohmann::json& j) {
     if (j.contains("unlocked_skills") && j["unlocked_skills"].is_array()) {
         for (const auto& sid : j["unlocked_skills"]) {
             UnlockSkill(sid.get<std::string>(), false);
+        }
+    }
+
+    if (j.contains("mastery") && j["mastery"].is_object()) {
+        for (auto it = j["mastery"].begin(); it != j["mastery"].end(); ++it) {
+            if (!it.value().is_object()) continue;
+            SkillMasteryState st;
+            st.tier = std::clamp(it.value().value("tier", 1), 1, cfg.geukseongTier);
+            st.masteryPct = std::clamp(it.value().value("mastery_pct", 0.0f), 0.0f, 100.0f);
+            st.peakTrialStage = std::max(0, it.value().value("peak_stage", 0));
+            st.totalTrialWins = std::max(0, it.value().value("total_wins", 0));
+            m_mastery[it.key()] = st;
         }
     }
 

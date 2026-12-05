@@ -457,8 +457,8 @@
     },
     {
       "id": "ms1_ch1_hanyang_stealth",
-      "title": "[여정 1장-③ · 한양] 경계령 돌파 — 흥인지문 야밤 탈출 (잠입/발각 분기)",
-      "description": "한성부 야간 경계령이 내려져 병조 포졸들이 수색·선제 공격 태세에 돌입했습니다! 포졸들의 시야 부채꼴을 피해 흥인지문을 은밀 돌파하세요. (포두 대장에게 발각 전파 시 대장을 격파해야 돌파 가능!)",
+      "title": "[여정 1장-③ · 한양] 영문 모를 추포령 돌파 — 흥인지문 야밤 탈출 (잠입/발각 분기)",
+      "description": "자신의 치부 장부를 잃어버려 의심병에 사로잡힌 병조 판서가 오늘 사직한 이도를 정적의 첩자나 임금의 감시자로 확신하고 이유조차 함구한 추포령을 내렸습니다! 포졸들의 시야를 피해 흥인지문을 은밀 돌파하세요. (포두 대장에게 발각 전파 시 대장을 격파해야 돌파 가능!)",
       "prereq_quest_id": "ms1_ch0b_hanyang_curfew",
       "giver_npc_id": "npc_hanyang_scholar",
       "objectives": [
@@ -479,9 +479,9 @@
       "reward_bonus_stats": {
         "evasion": 3.0
       },
-      "dialogue_offer": "경계령이 떨어져 동문 포졸들이 선제 수색에 들어갔소! 북쪽 낙산 암문·중앙 흥인지문·남쪽 청계천 오간수문 가운데 길을 택해 들키지 않고 성문을 빠져나가든, 포두 대장 강철수를 쓰러뜨리고 나가든 자네의 선택이오!",
-      "dialogue_progress": "경계 태세에 돌입한 병조 포졸의 시야 부채꼴을 조심하시오. 발각되어 대장에게 경보가 전파되면 정면 승부를 벌여야 하오.",
-      "dialogue_complete": "경계령을 뚫고 흥인지문을 벗어났군! 이제 북관대로를 따라 누원·포천 축석령으로 향하게.",
+      "dialogue_offer": "윤서진 나리가 목숨 걸고 전해 준 경고대로 판서의 추포령이 떨어졌소! 병조 포졸들도 왜 자네를 잡아야 하는지 모른 채 명령대로 선제 수색에 나섰소. 북쪽 낙산 암문·중앙 흥인지문·남쪽 청계천 오간수문으로 들키지 않고 벗어나든, 포두 대장 강철수를 꺾고 나가든 자네의 선택이오!",
+      "dialogue_progress": "추포령이 내려져 병조 포졸들이 선제 경계 태세에 들어갔소. 시야 부채꼴에 걸려 포두 대장에게 전파되면 정면 승부를 벌여야 하오.",
+      "dialogue_complete": "영문 모를 추포령을 뚫고 흥인지문을 벗어났군! 이제 북관대로를 따라 누원·포천 축석령으로 향하게.",
       "on_accept_world_flag": "hanyang_curfew_alert",
       "world_flag_toast_key": "toast.hanyang_curfew_alert"
     },
@@ -680,7 +680,7 @@
     {
       "id": "ms1_ch0a_hanyang_farewell",
       "title": "[여정 1장-① · 한양] 낙향 전날 밤 — 종로의 작별",
-      "description": "관직을 내려놓고 갑산 운흥촌으로 낙향하기 전날 밤, 종로 국밥 주모와 고서점 묵객 노인을 찾아 작별 인사를 나누고 동료 무관 윤서진에게 돌아오세요. (경계령 발령 전 — 포졸 비선제 상태)",
+      "description": "상관에게 사직서를 제출하고 병조를 나온 이도. 갑산 운흥촌으로 낙향하기 전, 종로 국밥 주모와 고서점 묵객 노인에게 작별 인사를 나누고 옛 동료 윤서진에게 돌아오세요. (추포령 발령 전 — 포졸 비선제 상태)",
       "prereq_quest_id": "",
       "giver_npc_id": "npc_hanyang_official",
       "objectives": [
@@ -703,14 +703,14 @@
       "reward_item_count": 1,
       "reward_stat_points": 1,
       "reward_bonus_stats": {},
-      "dialogue_offer": "이도 자네, 끝내 사직서를 올렸군. 갑산 운흥촌까지 먼 길 떠나기 전에 단골 종로 국밥 주모와 고서점 묵객 노인께 인사부터 나누고 오게. 아직 도성엔 경계령이 내려지지 않아 포졸들도 평온하니 천천히 다녀오시게.",
-      "dialogue_progress": "남쪽 종로 국밥 주모와 북쪽 고서점 묵객 노인을 만나 작별 인사를 나누고 오게. 노인이 자네 어린 시절 스승님과 관련된 옛 서찰을 찾았다더군.",
-      "dialogue_complete": "잘 다녀왔군. 허나 방금 병조 쪽 분위기가 심상치 않다는 전갈이 왔네. 묵객 노인이 보관하던 옛 서찰에 중대한 단서가 있는 듯하니 당장 고서점으로 가 보게!"
+      "dialogue_offer": "이도 자네, 끝내 상관께 사직서를 올리고 나왔군. 젊은 나이에 관직을 내려놓다니 아쉽네만, 먼 운흥촌 길 떠나기 전에 단골 종로 국밥 주모와 고서점 묵객 노인께 작별 인사부터 나누고 오게. 아직 도성엔 별다른 소동이 없으니 천천히 다녀오시게.",
+      "dialogue_progress": "남쪽 종로 국밥 주모와 북쪽 고서점 묵객 노인을 만나 작별 인사를 나누고 오게. 묵객 노인이 자네 어린 시절 스승님의 옛 서찰을 보관하고 있다더군.",
+      "dialogue_complete": "잘 다녀왔군... 허나 방금 병조 안에서 뒤숭숭한 소문이 들려왔네. 판서 대감이 어젯밤 무언가 몹시 귀한 물건을 잃어버려 노발대발하셨다더군. 일단 묵객 노인이 맡겨 둔 자네 스승님의 서찰부터 확인해 보고 오게."
     },
     {
       "id": "ms1_ch0b_hanyang_curfew",
-      "title": "[여정 1장-② · 한양] 옛 서찰의 붉은 묵적과 병조의 밀서",
-      "description": "고서점 청동 화로에서 청운도사의 옛 서찰을 조사해 붉은 火 묵적을 확인하고, 병조 동료 무관 윤서진에게 병조 밀서 정황을 알린 뒤 묵객 노인에게 보고하세요. (완료 시 한성부 야간 경계령 발령!)",
+      "title": "[여정 1장-② · 한양] 옛 서찰의 붉은 묵적과 영문 모를 추포령",
+      "description": "고서점 청동 화로에서 청운도사의 옛 서찰을 조사해 붉은 火 묵적을 확인하고, 다급히 찾는 옛 동료 윤서진에게 달려가 병조의 소식을 들으세요. (완료 시 병조 판서의 추포령·경계령 발령!)",
       "prereq_quest_id": "ms1_ch0a_hanyang_farewell",
       "giver_npc_id": "npc_hanyang_scholar",
       "objectives": [
@@ -723,7 +723,7 @@
         {
           "type": "talk",
           "target_id": "npc_hanyang_official",
-          "target_name": "동료 무관 윤서진에게 병조 밀서 확인",
+          "target_name": "옛 동료 윤서진의 긴급 경고 청취",
           "required_count": 1
         }
       ],
@@ -735,9 +735,177 @@
       "reward_bonus_stats": {},
       "on_complete_world_flag": "hanyang_curfew_alert",
       "world_flag_toast_key": "toast.hanyang_curfew_alert",
-      "dialogue_offer": "자네를 기다렸소, 이도 나리. 곁의 청동 화로에 자네 글 스승 청운도사께서 남긴 서찰을 비추어 보시게. 그 속에 숨겨진 묵적과 병조의 밀서를 윤서진 나리께도 꼭 확인해야 하오.",
-      "dialogue_progress": "고서점 옆 옛 서찰 화로(E)를 조사한 뒤, 동쪽의 동료 무관 윤서진에게 정황을 확인하고 돌아오시게.",
-      "dialogue_complete": "큰일 났소! 병조 고관들이 자네가 장부 단서를 본 것을 눈치채고 한성부 전역에 야간 경계령을 내렸소! 지금부터 모든 포졸이 경계·수색 태세(선제 공격)에 돌입하니 곧장 탈출 채비를 하시게!"
+      "dialogue_offer": "자네를 기다렸소, 이도 나리. 곁의 청동 화로에 자네 글 스승 청운도사께서 남긴 서찰을 비추어 보시게. 그나저나 조금 전 윤서진 나리가 사색이 되어 자네를 급히 찾던데, 서찰을 살핀 뒤 곧장 만나 보시게.",
+      "dialogue_progress": "고서점 옆 옛 서찰 화로(E)를 조사한 뒤, 동쪽의 옛 동료 윤서진에게 급한 소식을 듣고 돌아오시게.",
+      "dialogue_complete": "세상에! 자네는 그저 사직서를 냈을 뿐인데 병조 판서가 영문도 밝히지 않은 채 자네에게 추포령을 내렸다니! (병조 판서 외엔 누구도 그 이유를 모른 채) 지금부터 도성 포졸들이 선제 수색에 돌입했소. 서둘러 흥인지문을 빠져나가시게!"
+    },
+    {
+      "id": "sq_karma_hanyang_grain",
+      "title": "[업(業) 서브 · 한양] 종로 골목의 주인 잃은 군량미",
+      "description": "종로 국밥 주모가 골목 창고에서 주인 잃은 병조 군량미 자루를 발견했습니다. 윤서진에게 출처를 확인한 뒤 주모에게 돌아가 군량미의 처분을 결정하세요. (선업 +35 또는 악업 +35)",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_hanyang_innkeeper",
+      "objectives": [
+        {
+          "type": "talk",
+          "target_id": "npc_hanyang_official",
+          "target_name": "윤서진에게 군량미 출처 확인",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 60,
+      "reward_exp": 55,
+      "reward_item_id": "rice_cake",
+      "reward_item_count": 1,
+      "reward_stat_points": 1,
+      "reward_bonus_stats": {},
+      "choices": [
+        {
+          "id": "good_distribute",
+          "label": "[선업 +35] 굶주린 성밖 백성에게 나눠준다",
+          "result_text": "군량미를 굶주린 백성들에게 고루 나누어 주었습니다. 맑은 선업이 단전에 스며듭니다.",
+          "good_karma": 35,
+          "evil_karma": 0,
+          "bonus_gold": 0
+        },
+        {
+          "id": "evil_sell",
+          "label": "[악업 +35] 암시장에 처분해 엽전 120냥을 챙긴다",
+          "result_text": "주인 잃은 군량미를 은밀히 처분해 120냥을 챙겼습니다. 서늘한 악업이 영기에 감깁니다.",
+          "good_karma": 0,
+          "evil_karma": 35,
+          "bonus_gold": 120
+        }
+      ],
+      "dialogue_offer": "나리, 뒷골목에 병조 낙인이 지워진 군량미 자루가 놓여 있어요. 혹시 윤서진 나리가 출처를 아시는지 여쭤봐 주시겠어요?",
+      "dialogue_progress": "동쪽의 윤서진 나리께 군량미 출처를 확인하고 돌아와 어떻게 처리할지 정해 주세요.",
+      "dialogue_complete": "윤서진 나리 말씀대로 장부에서 누락된 횡령 군량미였군요! 나리, 이 쌀을 어떻게 처분할까요?"
+    },
+    {
+      "id": "sq_karma_pocheon_spirit",
+      "title": "[업(業) 서브 · 포천] 축석령 밤도깨비 원혼의 잔재",
+      "description": "누원점 나무꾼 돌쇠의 부탁으로 축석령 숲길의 그슨대 1마리를 쓰러뜨린 뒤, 흩어지는 원혼의 기운을 천도할지 흡수할지 선택하세요. (선업 +35 또는 악업 +35)",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_pocheon_woodcutter",
+      "objectives": [
+        {
+          "type": "kill",
+          "target_id": "geuseundae",
+          "target_name": "그슨대",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 90,
+      "reward_exp": 85,
+      "reward_item_id": "potion_hp",
+      "reward_item_count": 1,
+      "reward_stat_points": 1,
+      "reward_bonus_stats": {},
+      "choices": [
+        {
+          "id": "good_appease",
+          "label": "[선업 +35] 정성껏 제사 지내 원혼을 천도한다",
+          "result_text": "고개 돌탑 아래 향을 피워 원혼의 한을 달래 주었습니다. 선업이 깊어집니다.",
+          "good_karma": 35,
+          "evil_karma": 0,
+          "bonus_gold": 0
+        },
+        {
+          "id": "evil_absorb",
+          "label": "[악업 +35] 원혼의 영기를 강제로 끌어다 취한다",
+          "result_text": "흩어지던 원혼의 잔기를 도술로 억눌러 취했습니다. 짙은 악업과 엽전이 모입니다.",
+          "good_karma": 0,
+          "evil_karma": 35,
+          "bonus_gold": 140
+        }
+      ],
+      "dialogue_offer": "나리, 축석령 숲길의 그슨대가 나무꾼들을 괴롭히고 있소. 한 놈만 쓰러뜨려 주시면 그 원혼 처리를 상의하고 싶소이다.",
+      "dialogue_progress": "누원점 동쪽 소나무 숲길에서 그슨대 1마리를 물리치고 돌아와 주시오.",
+      "dialogue_complete": "그슨대가 쓰러진 자리에 서늘한 원혼의 기운이 남았구려. 이 기운을 어찌할까요?"
+    },
+    {
+      "id": "sq_karma_cheorwon_cargo",
+      "title": "[업(業) 서브 · 철원] 한탄강 난파 세곡선의 은괴",
+      "description": "한탄강 사공 최영감의 요청으로 강변 수살귀 1마리를 물리친 뒤, 건져 올린 난파 세곡선의 화물을 백성 구휼에 쓸지 독차지할지 결정하세요. (선업 +35 또는 악업 +35)",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_cheorwon_ferryman",
+      "objectives": [
+        {
+          "type": "kill",
+          "target_id": "susalgwi",
+          "target_name": "수살귀",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 110,
+      "reward_exp": 110,
+      "reward_item_id": "potion_hp",
+      "reward_item_count": 1,
+      "reward_stat_points": 1,
+      "reward_bonus_stats": {},
+      "choices": [
+        {
+          "id": "good_relief",
+          "label": "[선업 +35] 나루터 굶주린 백성 구휼에 내놓는다",
+          "result_text": "건져 올린 화물을 모두 나루터 백성 구휼에 보탰습니다. 큰 선업이 쌓입니다.",
+          "good_karma": 35,
+          "evil_karma": 0,
+          "bonus_gold": 0
+        },
+        {
+          "id": "evil_keep",
+          "label": "[악업 +35] 사공과 밀약해 은괴 160냥을 챙긴다",
+          "result_text": "입을 맞춘 뒤 난파선 은괴를 챙겼습니다. 묵직한 악업이 업보로 새겨집니다.",
+          "good_karma": 0,
+          "evil_karma": 35,
+          "bonus_gold": 160
+        }
+      ],
+      "dialogue_offer": "강변 바위틈에 난파된 세곡선 상자가 걸렸는데 수살귀 때문에 다가갈 수가 없구려. 수살귀 1마리만 쫓아 주시겠소?",
+      "dialogue_progress": "고석정 한탄강변의 수살귀 1마리를 처치하고 돌아오시게.",
+      "dialogue_complete": "수살귀를 물리쳐 상자를 건졌소! 안에 은괴와 곡식이 가득한데, 어떻게 처리할까요?"
+    },
+    {
+      "id": "sq_karma_town_fox",
+      "title": "[업(業) 서브 · 운흥촌] 장백산 어린 영물 여우의 처분",
+      "description": "운흥촌 산포수 김덕수가 덫에 걸린 어린 구미 산여우의 처분을 고민하고 있습니다. 숲의 사나운 구미 산여우 1마리를 진압한 뒤 어린 여우의 운명을 결정하세요. (선업 +35 또는 악업 +35)",
+      "prereq_quest_id": "",
+      "giver_npc_id": "npc_hunter",
+      "objectives": [
+        {
+          "type": "kill",
+          "target_id": "goblin",
+          "target_name": "구미 산여우",
+          "required_count": 1
+        }
+      ],
+      "reward_gold": 100,
+      "reward_exp": 95,
+      "reward_item_id": "potion_hi",
+      "reward_item_count": 1,
+      "reward_stat_points": 1,
+      "reward_bonus_stats": {},
+      "choices": [
+        {
+          "id": "good_heal_release",
+          "label": "[선업 +35] 약초로 치료해 장백산으로 돌려보낸다",
+          "result_text": "다친 어린 여우의 상처를 싸매 산으로 돌려보냈습니다. 맑은 선업이 피어오릅니다.",
+          "good_karma": 35,
+          "evil_karma": 0,
+          "bonus_gold": 0
+        },
+        {
+          "id": "evil_harvest",
+          "label": "[악업 +35] 영물 가죽과 영핵을 취해 180냥에 판다",
+          "result_text": "어린 영물의 영핵과 가죽을 취했습니다. 차가운 악업이 깊이 새겨집니다.",
+          "good_karma": 0,
+          "evil_karma": 35,
+          "bonus_gold": 180
+        }
+      ],
+      "dialogue_offer": "나리, 뒷산 덫에 아직 요기에 덜 물든 어린 산여우가 걸렸는데 어미 무리가 난동이오. 사나운 구미 산여우 1마리를 쫓아내고 돌아오면 어린 놈을 어찌할지 함께 결정합시다.",
+      "dialogue_progress": "동쪽 태백 산길 대숲에서 사나운 구미 산여우 1마리를 진압하고 돌아오시오.",
+      "dialogue_complete": "고맙소 나리! 이제 덫에 걸린 어린 산여우를 어찌 처분하면 좋겠소?"
     }
   ]
 }

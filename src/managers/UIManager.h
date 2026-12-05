@@ -60,6 +60,7 @@ private:
     void RenderStatsPanel();
     void RenderWorldMapPanel();
     void RenderSettingsPanel();
+    void RenderMindscapeDecisionOverlay();
     void RenderExitDialog();
 
     void EnsureWorldMapThumbnails();

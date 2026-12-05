@@ -41,7 +41,10 @@
           "atk_multiplier": 1.85,
           "knockback": 250.0
         }
-      ]
+      ],
+      "base_passive_id": "iron_sword_mind",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "aegis_heal",
@@ -94,7 +97,10 @@
           "flat_amount": 55,
           "duration": 6.0
         }
-      ]
+      ],
+      "base_passive_id": "talisman_aegis",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "ember_bolt",
@@ -150,7 +156,10 @@
             }
           ]
         }
-      ]
+      ],
+      "base_passive_id": "blue_cloud_breath",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "thunder_stomp",
@@ -190,7 +199,10 @@
           "radius": 84.0,
           "duration": 1.8
         }
-      ]
+      ],
+      "base_passive_id": "tiger_blood_surge",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "battle_rush",
@@ -239,7 +251,10 @@
           "resource_type": "mp",
           "flat_amount": 25
         }
-      ]
+      ],
+      "base_passive_id": "blue_cloud_breath",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "crimson_barrage",
@@ -311,7 +326,10 @@
             }
           ]
         }
-      ]
+      ],
+      "base_passive_id": "blue_cloud_breath",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "sanctuary_nova",
@@ -374,7 +392,10 @@
             }
           ]
         }
-      ]
+      ],
+      "base_passive_id": "talisman_aegis",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "blood_pact",
@@ -433,7 +454,10 @@
             225
           ]
         }
-      ]
+      ],
+      "base_passive_id": "talisman_aegis",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "tiger_claw_slash",
@@ -475,7 +499,10 @@
           "duration": 1.2,
           "cone_angle_deg": 105.0
         }
-      ]
+      ],
+      "base_passive_id": "blade_gale_echo",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "dosa_wind_ward",
@@ -523,7 +550,10 @@
           "resource_type": "mp",
           "flat_amount": 35
         }
-      ]
+      ],
+      "base_passive_id": "talisman_aegis",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "iron_sword_mind",
@@ -748,7 +778,10 @@
           "speed_buff_mult": 1.45,
           "duration": 4.0
         }
-      ]
+      ],
+      "base_passive_id": "blade_gale_echo",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "inner_breath_meditation",
@@ -781,7 +814,10 @@
           "resource_type": "mp",
           "flat_amount": 45
         }
-      ]
+      ],
+      "base_passive_id": "iron_sword_mind",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     },
     {
       "id": "spirit_draw_ritual",
@@ -828,7 +864,10 @@
         210,
         255
       ],
-      "cast_halo_duration": 0.8
+      "cast_halo_duration": 0.8,
+      "base_passive_id": "blue_cloud_breath",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5
     }
   ]
 }

@@ -2380,8 +2380,11 @@ class DesignerCore:
                 if itb.get("lit_art_id", 0) > 0 and itb["lit_art_id"] not in art_ids:
                     issues.append(f"[maps.json] Map '{mp['id']}' object '{itb.get('id')}' references missing lit_art_id {itb['lit_art_id']}")
         for q in quests:
-            if q.get("giver_npc_id") not in npcs:
+            if not q.get("system_issued", False) and q.get("giver_npc_id") not in npcs:
                 issues.append(f"[quests.json] Quest '{q['id']}' unknown giver_npc_id '{q.get('giver_npc_id')}'")
+            for ch in q.get("choices", []):
+                if not isinstance(ch, dict) or not ch.get("id") or not ch.get("label"):
+                    issues.append(f"[quests.json] Quest '{q['id']}' has invalid choice entry")
             for obj in q.get("objectives", []):
                 otype = obj.get("type", "kill")
                 tid = obj.get("target_id")

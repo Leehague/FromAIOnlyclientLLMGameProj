@@ -57,8 +57,30 @@ public:
 
     void GrantStatPoints(int points, bool showToast = true);
     void GrantPermanentBonusStats(const std::unordered_map<std::string, float>& bonusStats, bool showToast = true);
+    void UnlockKarmaIfNeeded();
+    void GrantKarma(int goodDelta, int evilDelta, bool showToast = true);
     std::string FormatBonusStatsSummary(const std::unordered_map<std::string, float>& bonusStats) const;
     void OnMapChanged(const std::string& mapId, int spawnTileX, int spawnTileY);
+
+    // Mindscape Skill Breakthrough Trial & RL-Ready Mirror-Self API
+    using MirrorRLPolicyFn = std::function<MirrorSelfActionId(const MirrorSelfObservation&)>;
+    static MirrorRLModelProfile ComputeMirrorRLProfile(int stage);
+    bool StartMindscapeTrial(const std::string& skillId);
+    bool SpawnMirrorSelfFromPlayer(int stage);
+    bool AdvanceMindscapeNextStage();
+    void FinishMindscapeTrial(bool applyBreakthrough);
+    void OnMirrorSelfDefeated();
+    void OnPlayerDefeatedInMindscape();
+    bool IsInMindscapeTrial() const { return m_mindscapeTrial.active; }
+    bool IsPlayerDosulBanned() const { return m_mindscapeTrial.active && m_mindscapeTrial.banPlayerDosul; }
+    const MindscapeTrialState& GetMindscapeTrial() const { return m_mindscapeTrial; }
+    const MirrorSelfEntity& GetMirrorSelf() const { return m_mirrorSelf; }
+    MirrorSelfEntity& GetMirrorSelfMutable() { return m_mirrorSelf; }
+    void SetMirrorRLPolicy(MirrorRLPolicyFn policyFn) { m_mirrorRLPolicy = std::move(policyFn); }
+    void ClearMirrorRLPolicy() { m_mirrorRLPolicy = nullptr; }
+    MirrorSelfObservation ComputeMirrorObservation() const;
+    MirrorSelfActionId StepMirrorPolicyDecision();
+    bool ExecuteMirrorAtomicAction(MirrorSelfActionId actionId, float dt);
 
     const PlayerEntity& GetPlayer() const { return m_player; }
     PlayerEntity& GetPlayerMutable() { return m_player; }
@@ -94,6 +116,7 @@ private:
     void UpdateMonsters(float dt);
     void UpdateGuardMonster(size_t idx, MonsterEntity& m, const MonsterSpec& spec, float dt);
     void UpdateBoss(float dt);
+    void UpdateMirrorSelf(float dt);
     void UpdateEscortMission(float dt);
     bool EvaluateBossBTNode(const BossBTNode& node, const BossObservation& obs, const BossSpec& spec, const BossBTNode*& outActionNode) const;
     void MoveEntityWithCollision(Vector2& pos, float radius, Vector2 delta);
@@ -104,6 +127,7 @@ private:
     void RenderNpc(const NpcEntity& npc) const;
     void RenderMonster(const MonsterEntity& m) const;
     void RenderBoss() const;
+    void RenderMirrorSelf() const;
     void RenderGuardVisionAndRelays() const;
     void RenderMapInteractables() const;
     void RenderMapObject(const MapInteractableSpec& obj) const;
@@ -123,6 +147,9 @@ private:
     std::unordered_map<std::string, int> m_puzzleGroupProgress;
     EscortMissionState m_escort;
     BossRLPolicyFn m_bossRLPolicy;
+    MindscapeTrialState m_mindscapeTrial;
+    MirrorSelfEntity m_mirrorSelf;
+    MirrorRLPolicyFn m_mirrorRLPolicy;
 
     // Lightweight Uniform Spatial Grid AOI (reused each frame with zero per-frame allocations)
     SpatialGrid m_monsterGrid;

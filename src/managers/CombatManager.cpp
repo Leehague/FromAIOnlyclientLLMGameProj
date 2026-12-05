@@ -118,6 +118,14 @@ void CombatManager::PerformPlayerMeleeAttack() {
             ApplyDamageToBoss(boss, effAtk, player.pos, 80.0f);
         }
     }
+
+    auto& mirror = ent.GetMirrorSelfMutable();
+    if (mirror.active && mirror.alive) {
+        float rSum = hitRadius + mirror.radius;
+        if (Dist2(hitCenter, mirror.pos) <= rSum * rSum) {
+            ApplyDamageToMirrorSelf(mirror, effAtk, player.pos, 140.0f);
+        }
+    }
 }
 
 void CombatManager::PerformPlayerWhirlwindSkill() {
@@ -138,6 +146,13 @@ void CombatManager::ApplyStunToBoss(BossEntity& b, float duration) {
     b.chargeActiveTimer = 0.0f;
     SpawnFloatingText(Vector2{b.pos.x, b.pos.y - 46.0f},
                       GameManager::Get().Data().GetText("combat.stun_float"), YELLOW, 17.0f);
+}
+
+void CombatManager::ApplyStunToMirrorSelf(MirrorSelfEntity& m, float duration) {
+    if (!m.active || !m.alive || duration <= 0.0f) return;
+    m.status.stunTimer = std::max(m.status.stunTimer, duration);
+    SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 34.0f},
+                      GameManager::Get().Data().GetText("combat.stun_float"), YELLOW, 15.0f);
 }
 
 void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector2 fromPos, float knockback) {
@@ -278,6 +293,73 @@ void CombatManager::ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 from
     }
 }
 
+void CombatManager::ApplyDamageToMirrorSelf(MirrorSelfEntity& m, int rawDamage, Vector2 fromPos, float knockback) {
+    if (!m.active || !m.alive || m.invulnTimer > 0.0f) return;
+    const auto& data = GameManager::Get().Data();
+    auto& player = GameManager::Get().Entities().GetPlayerMutable();
+
+    int effectiveDef = std::max(0, m.def - player.armorPen);
+    int variance = GetRandomValue(-2, 3);
+    int dmg = std::max(1, rawDamage - effectiveDef + variance);
+
+    bool isCrit = (GetRandomValue(1, 1000) <= static_cast<int>(std::round(player.critChancePct * 10.0f)));
+    if (isCrit) {
+        dmg = std::max(1, static_cast<int>(std::round(static_cast<float>(dmg) * player.critDamageMult)));
+    }
+
+    if (m.status.shieldHp > 0) {
+        int absorbed = std::min(m.status.shieldHp, dmg);
+        m.status.shieldHp -= absorbed;
+        dmg -= absorbed;
+        if (m.status.shieldHp <= 0) {
+            m.status.shieldHp = 0;
+            m.status.shieldMaxHp = 0;
+            m.status.shieldTimer = 0.0f;
+        }
+        SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 34.0f},
+                          data.FormatText("combat.shield_block_float", {std::to_string(absorbed)}),
+                          SKYBLUE, 13.0f);
+    }
+
+    if (dmg > 0) {
+        m.hp = std::max(0, m.hp - dmg);
+        m.lastStepReward -= static_cast<float>(dmg) / static_cast<float>(std::max(1, m.maxHp));
+    }
+    m.hitFlashTimer = 0.14f;
+
+    Vector2 kb{m.pos.x - fromPos.x, m.pos.y - fromPos.y};
+    float len = std::sqrt(kb.x * kb.x + kb.y * kb.y);
+    if (len > 0.01f) {
+        m.knockbackVel = {(kb.x / len) * knockback, (kb.y / len) * knockback};
+    }
+
+    if (dmg > 0) {
+        if (isCrit) {
+            SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 26.0f},
+                              data.FormatText("combat.crit_float", {std::to_string(dmg)}), ORANGE, 16.0f);
+        } else {
+            SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 24.0f}, "-" + std::to_string(dmg), SKYBLUE, 15.0f);
+        }
+        if (player.lifestealPct > 0.0f && player.hp > 0 && player.hp < player.maxHp) {
+            int heal = std::max(1, static_cast<int>(std::floor(static_cast<float>(dmg) * player.lifestealPct * 0.01f)));
+            player.hp = std::min(player.maxHp, player.hp + heal);
+        }
+    }
+
+    if (m.hp <= 0) {
+        m.hp = 0;
+        m.alive = false;
+        ClearTransientEffects();
+        GameManager::Get().Entities().OnMirrorSelfDefeated();
+    } else {
+        auto& skills = GameManager::Get().Skills();
+        skills.TriggerPassiveEvent(PassiveTrigger::OnHit, m.pos, -1, true);
+        if (isCrit) {
+            skills.TriggerPassiveEvent(PassiveTrigger::OnCrit, m.pos, -1, true);
+        }
+    }
+}
+
 void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
     auto& player = GameManager::Get().Entities().GetPlayerMutable();
     if (player.invulnTimer > 0.0f || player.hp <= 0) return;
@@ -316,7 +398,11 @@ void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
     player.hitFlashTimer = 0.18f;
 
     if (player.hp <= 0) {
-        GameManager::Get().SetScreen(GameScreen::GameOver);
+        if (GameManager::Get().Entities().IsInMindscapeTrial()) {
+            GameManager::Get().Entities().OnPlayerDefeatedInMindscape();
+        } else {
+            GameManager::Get().SetScreen(GameScreen::GameOver);
+        }
     } else if (dmg > 0) {
         auto& skills = GameManager::Get().Skills();
         skills.TriggerPassiveEvent(PassiveTrigger::OnDamaged, player.pos);
@@ -372,6 +458,17 @@ void CombatManager::Update(float dt) {
                         hitTarget = true;
                         hitBoss = true;
                         ApplyDamageToBoss(boss, proj.damage, proj.pos, 70.0f);
+                    }
+                }
+            }
+            if (!hitTarget) {
+                auto& mirror = ent.GetMirrorSelfMutable();
+                if (mirror.active && mirror.alive) {
+                    float rSum = proj.radius + mirror.radius;
+                    if (Dist2(proj.pos, mirror.pos) <= rSum * rSum) {
+                        hitTarget = true;
+                        hitBoss = true;
+                        ApplyDamageToMirrorSelf(mirror, proj.damage, proj.pos, 110.0f);
                     }
                 }
             }
@@ -436,6 +533,13 @@ void CombatManager::Update(float dt) {
                         float rSum = zRad + boss.radius;
                         if (Dist2(zPos, boss.pos) <= rSum * rSum) {
                             ApplyDamageToBoss(boss, zDmg, zPos, 90.0f);
+                        }
+                    }
+                    auto& mirror = ent.GetMirrorSelfMutable();
+                    if (mirror.active && mirror.alive) {
+                        float rSum = zRad + mirror.radius;
+                        if (Dist2(zPos, mirror.pos) <= rSum * rSum) {
+                            ApplyDamageToMirrorSelf(mirror, zDmg, zPos, 120.0f);
                         }
                     }
                 } else if (!explodeEffects.empty()) {

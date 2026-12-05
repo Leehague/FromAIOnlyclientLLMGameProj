@@ -2913,6 +2913,30 @@
           ]
         }
       ]
+    },
+    {
+      "id": "map_mindscape",
+      "name": "청운 심상 공간 (靑雲 心象 空間)",
+      "type": "boss",
+      "txt_path": "data/maps/map_mindscape.txt",
+      "safe_zone": false,
+      "ambient_tint": [
+        192,
+        208,
+        244
+      ],
+      "regions": [],
+      "warps": [],
+      "monster_spawns": [],
+      "boss_spawn": null,
+      "world_map": {
+        "show": false,
+        "x": 0.5,
+        "y": 0.5,
+        "order": 0,
+        "province": "심상 공간",
+        "subtitle": "청운도사의 도술로 열린 내면의 수련장"
+      }
     }
   ]
 }

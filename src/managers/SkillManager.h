@@ -56,7 +56,19 @@ public:
     bool CanPayCost(const SkillSpec& spec) const;
     bool TryCastSlot(int slotIdx);
     bool TryCastSkillById(const std::string& skillId, bool ignoreCooldown = false);
+    bool ExecuteMirrorSkill(const std::string& skillId, Vector2 origin, Vector2 dir, int mirrorAtk, float mirrorDosulMult);
     std::string FormatSkillCostText(const SkillSpec& spec) const;
+
+    // Mastery Tier System (1성..12성 대성, 극성) & System Breakthrough Quests
+    SkillMasteryState GetSkillMastery(const std::string& skillId) const;
+    void SetSkillMastery(const std::string& skillId, int tier, float masteryPct, int peakStage = 0);
+    bool AddSkillMastery(const std::string& skillId, float deltaPct, bool showToast = true);
+    bool IsBreakthroughReady(const std::string& skillId) const;
+    bool CanStartBreakthrough(const std::string& skillId, std::string* outBlockReason = nullptr) const;
+    bool CompleteSkillBreakthrough(const std::string& skillId, int highestStageCleared);
+    std::vector<SystemBreakthroughQuest> GetAvailableBreakthroughQuests() const;
+    float GetSkillPerformanceMultiplier(const std::string& skillId) const;
+    std::string FormatSkillTierText(int tier) const;
 
     // Passive skills (always-on stat bonuses + conditional combat triggers)
     bool IsPassiveActive(const std::string& skillId) const;
@@ -75,6 +87,7 @@ private:
     void RegisterBuiltinEffects();
     bool DeductCost(const SkillSpec& spec, bool showToast);
     void ShowInsufficientCostFeedback(const SkillSpec& spec) const;
+    void RecordSkillCastMastery(const SkillSpec& spec);
 
     // Atomic Effect Handlers
     void HandleDamageAoe(const SkillEffectSpec& ef, const SkillExecContext& ctx);
@@ -97,5 +110,6 @@ private:
     float m_gyeonggongCooldown = 0.0f;
     std::vector<std::string> m_unlockedSkills;
     std::unordered_map<std::string, float> m_passiveCooldowns;
+    std::unordered_map<std::string, SkillMasteryState> m_mastery;
     bool m_inPassiveTrigger = false;
 };

@@ -155,13 +155,39 @@ struct SkillSpec {
     Color castHaloColor{218, 176, 78, 255};
     Color castGlyphColor{238, 66, 44, 255};
     float castHaloDuration = 0.75f;
+    std::string basePassiveId;             // Foundation passive skill that slowly gains mastery when this active skill is cast
+    float masteryGainPerCast = 8.0f;       // Mastery % gained by this skill per cast (0..100%)
+    float passiveMasteryGainPerCast = 2.0f;// Slower mastery % gained by basePassiveId per cast
     std::vector<SkillEffectSpec> effects;
+};
+
+struct SkillMasteryState {
+    int tier = 1;            // 1..12 (1성..12성 대성), 13 = 극성 (Geukseong)
+    float masteryPct = 0.0f; // 0.0..100.0%
+    int peakTrialStage = 0;  // Highest Mindscape mirror-self stage cleared for this skill
+    int totalTrialWins = 0;
+};
+
+struct SystemBreakthroughQuest {
+    std::string questId;
+    std::string skillId;
+    int fromTier = 1;
+    int toTier = 2;
+    bool isGeukseong = false;
+    bool banPlayerDosul = false; // Martial 12성(대성)->극성: player Dosul banned, mirror can still cast Dosul
+    bool requiresKarma = false;  // Dosul 12성(대성)->극성: requires goodKarma + evilKarma >= karmaRequired
+    int karmaRequired = 100;
 };
 
 struct SkillSystemConfig {
     int defaultEquipSlots = 3;
     int maxEquipSlots = 10;
     int slotExpandGoldCost = 100;
+    int maxNormalTier = 12;                // 12성 (대성)
+    int geukseongTier = 13;                // 극성
+    int dosulGeukseongKarmaRequired = 100; // 선업 + 악업 합계 요구치
+    float tierBonusPctPerTier = 6.0f;      // +6% skill performance per tier above 1성
+    float peakStageBonusPct = 4.0f;        // +4% extra skill performance per Mindscape peak stage
     std::vector<std::string> defaultEquipped;
     std::string defaultGyeonggong;
 };
@@ -497,12 +523,22 @@ struct QuestObjectiveSpec {
     std::string alertEventId;    // Links "stealth" objective to a captain alert event
 };
 
+struct QuestChoiceSpec {
+    std::string id;
+    std::string label;
+    std::string resultText;
+    int goodKarmaDelta = 0;
+    int evilKarmaDelta = 0;
+    int bonusGold = 0;
+};
+
 struct QuestSpec {
     std::string id;
     std::string title;
     std::string description;
     std::string prereqQuestId;
     std::string giverNpcId;
+    bool systemIssued = false; // True for NPC-less system quests
     std::vector<QuestObjectiveSpec> objectives;
     int rewardGold = 0;
     int rewardExp = 0;
@@ -510,6 +546,7 @@ struct QuestSpec {
     int rewardItemCount = 0;
     int rewardStatPoints = 0;
     std::unordered_map<std::string, float> rewardBonusStats;
+    std::vector<QuestChoiceSpec> choices; // Moral resolution choices (선업/악업 분기)
     std::string dialogueOffer;
     std::string dialogueProgress;
     std::string dialogueComplete;
@@ -701,6 +738,11 @@ struct PlayerEntity {
     int baseDoryeok = 0;
     int totalDoryeok = 0;
 
+    // Karma System (업 시스템): unlocked alongside Dosul; goodKarma + evilKarma gates Dosul Geukseong breakthrough
+    bool karmaUnlocked = false;
+    int goodKarma = 0; // 선업 (善業)
+    int evilKarma = 0; // 악업 (惡業)
+
     // Permanent additional stats gained from quests / special content
     std::unordered_map<std::string, float> permanentBonusStats;
 
@@ -863,6 +905,110 @@ struct BossEntity {
     int animFrame = 0;
     float radius = 26.0f;
     StatusEffectState status;
+};
+
+// ---------------- Mindscape Breakthrough Trial & RL-Ready Mirror-Self Types ----------------
+
+enum class MirrorSelfActionId : int {
+    IdleStrafe  = 0,
+    ChaseMelee  = 1,
+    MeleeSlash  = 2,
+    DashEvade   = 3,
+    CastSkill0  = 4,
+    CastSkill1  = 5,
+    CastSkill2  = 6,
+    RetreatKite = 7,
+    Count       = 8
+};
+
+struct MirrorSelfObservation {
+    static constexpr int kDim = 16;
+    // [0] self_hp, [1] self_mp, [2] self_en, [3] self_shield,
+    // [4] player_hp, [5] player_mp, [6] player_en,
+    // [7] dist_norm, [8] dir_x, [9] dir_y,
+    // [10] player_attacking, [11] player_dosul_casting,
+    // [12] melee_cd, [13] dash_cd, [14] skill0_ready, [15] stage_skill_norm
+    std::array<float, kDim> features{};
+};
+
+struct MirrorRLModelProfile {
+    int stage = 1;                  // 1단계, 2단계, 3단계...
+    int trainingEpisodes = 1000;    // RL training episodes count (학습 횟수)
+    int eloRating = 1200;           // Quantified RL model skill rating (성적 수치화)
+    float winRatePct = 55.0f;       // Evaluation win rate %
+    float decisionInterval = 0.42f; // Faster decisions at higher stages
+    float skillUsageProb = 0.45f;   // Smarter skill combos at higher stages
+    float evadeProb = 0.25f;        // Smarter dodge reactions at higher stages
+};
+
+struct MirrorSelfEntity {
+    bool active = false;
+    bool alive = false;
+    std::string displayName;
+    Vector2 pos{0.0f, 0.0f};
+    Vector2 facingVec{0.0f, 1.0f};
+    Direction8 dir = Direction8::Down;
+    AnimState animState = AnimState::Idle;
+    float animTimer = 0.0f;
+    int animFrame = 0;
+
+    // Exact snapshot of player's current stats & skills
+    int hp = 120;
+    int maxHp = 120;
+    float mp = 100.0f;
+    int maxMp = 100;
+    float energy = 100.0f;
+    int maxEnergy = 100;
+    int atk = 16;
+    int def = 4;
+    float moveSpeed = 145.0f;
+    float critChancePct = 5.0f;
+    float critDamageMult = 1.5f;
+    float skillPowerMult = 1.0f;
+    float dosulPowerMult = 1.0f;
+    int totalDoryeok = 0;
+    float radius = 12.0f;
+
+    std::vector<std::string> equippedSkillIds;
+    std::vector<float> skillCooldowns;
+    bool canUseDosul = true;
+
+    Vector2 knockbackVel{0.0f, 0.0f};
+    float attackTimer = 0.0f;
+    float attackCooldownTimer = 0.0f;
+    float dashTimer = 0.0f;
+    float dashCooldownTimer = 0.0f;
+    Vector2 dashDir{0.0f, 1.0f};
+    float dosulCastTimer = 0.0f;
+    float dosulHaloTimer = 0.0f;
+    float dosulHaloDurationTotal = 0.75f;
+    std::string dosulHaloGlyph;
+    Color dosulHaloColor{218, 176, 78, 255};
+    Color dosulGlyphColor{238, 66, 44, 255};
+    float hitFlashTimer = 0.0f;
+    float invulnTimer = 0.0f;
+    StatusEffectState status;
+
+    MirrorRLModelProfile modelProfile;
+    float decisionTimer = 0.0f;
+    MirrorSelfActionId lastAction = MirrorSelfActionId::ChaseMelee;
+    int rlDecisionSteps = 0;
+    float lastStepReward = 0.0f;
+    float strafeSign = 1.0f;
+};
+
+struct MindscapeTrialState {
+    bool active = false;
+    bool awaitingNextDecision = false;
+    std::string targetSkillId;
+    int fromTier = 1;
+    int toTier = 2;
+    bool isGeukseong = false;
+    bool banPlayerDosul = false;
+    int currentStage = 1;
+    int highestStageCleared = 0;
+    std::string returnMapId;
+    Vector2 returnPos{0.0f, 0.0f};
 };
 
 struct Projectile {

@@ -142,7 +142,8 @@ void UIManager::CloseExitDialog() {
 }
 
 bool UIManager::IsBlockingGameplayInput() const {
-    return m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_worldMapOpen || m_settingsOpen || m_exitDialogOpen;
+    return m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_worldMapOpen || m_settingsOpen || m_exitDialogOpen ||
+           GameManager::Get().Entities().GetMindscapeTrial().awaitingNextDecision;
 }
 
 void UIManager::PushToast(const std::string& text, Color color, float duration) {
@@ -749,16 +750,45 @@ void UIManager::RenderHUD() const {
 }
 
 void UIManager::RenderBossBar() const {
-    const auto& boss = GameManager::Get().Entities().GetBoss();
-    if (!boss.active || !boss.alive) return;
+    const auto& ent = GameManager::Get().Entities();
+    const auto& boss = ent.GetBoss();
+    const auto& mirror = ent.GetMirrorSelf();
     const auto& data = GameManager::Get().Data();
     const HudWidgetSpec* specWidget = data.GetHudWidget("boss_bar");
     if (specWidget && !specWidget->visible) return;
+    const auto& res = GameManager::Get().Resources();
+
+    if ((!boss.active || !boss.alive) && mirror.active && mirror.alive) {
+        Rectangle box = WidgetRect(specWidget, Rectangle{340, 54, 600, 50});
+        Color bg = specWidget ? specWidget->bgColor : Color{238, 232, 218, 244};
+        DrawHanjiPanel(box, bg, HanjiTheme::kIndigo, true);
+
+        const auto& prof = mirror.modelProfile;
+        std::string label = data.FormatText("mindscape.boss_bar_fmt", {
+            mirror.displayName,
+            std::to_string(prof.trainingEpisodes),
+            std::to_string(prof.eloRating),
+            std::to_string(static_cast<int>(std::round(prof.winRatePct)))
+        });
+        if (ent.IsPlayerDosulBanned()) {
+            label += "  " + data.GetText("mindscape.dosul_ban_tag");
+        }
+        res.DrawTextKRFit(label, box.x + 12.0f, box.y + 5.0f, std::max(60.0f, box.width - 24.0f), 14.5f,
+                          ent.IsPlayerDosulBanned() ? HanjiTheme::kSealRed : HanjiTheme::kIndigo, 10.5f, 0);
+
+        float barW = std::max(80.0f, box.width - 24.0f);
+        float ratio = std::clamp(static_cast<float>(mirror.hp) / static_cast<float>(std::max(1, mirror.maxHp)), 0.0f, 1.0f);
+        std::string hpTxt = data.FormatText("hud.boss_hp_fmt", {std::to_string(mirror.hp), std::to_string(mirror.maxHp)});
+        DrawInkMeter(Rectangle{box.x + 12.0f, box.y + 26.0f, barW, 16.0f}, ratio,
+                     Color{62, 118, 198, 255}, Color{34, 44, 68, 235}, hpTxt, 12.0f, mirror.status.shieldHp, mirror.maxHp);
+        return;
+    }
+
+    if (!boss.active || !boss.alive) return;
 
     const BossSpec* spec = data.GetBossSpec(boss.specId);
     if (!spec) return;
 
-    const auto& res = GameManager::Get().Resources();
     Rectangle box = WidgetRect(specWidget, Rectangle{360, 54, 560, 48});
     Color bg = specWidget ? specWidget->bgColor : Color{242, 232, 210, 242};
     Color border = boss.enraged ? Color{198, 56, 28, 255} : (specWidget ? specWidget->borderColor : HanjiTheme::kSealRed);
@@ -1003,8 +1033,9 @@ void UIManager::RenderActionBar() {
             s.name = sk->name;
             s.cd = skills.GetSlotCooldown(i);
             s.maxCd = sk->cooldown;
-            s.affordable = skills.CanPayCost(*sk);
-            s.subText = skills.FormatSkillCostText(*sk);
+            bool dosulBanned = (sk->school == SkillSchool::Dosul && gm.Entities().IsPlayerDosulBanned());
+            s.affordable = !dosulBanned && skills.CanPayCost(*sk);
+            s.subText = dosulBanned ? data.GetText("mindscape.slot_banned_tag") : skills.FormatSkillCostText(*sk);
             if (sk->costType == SkillCostType::Mp) s.subColor = HanjiTheme::kIndigo;
             else if (sk->costType == SkillCostType::Energy) s.subColor = HanjiTheme::kBronze;
             else if (sk->costType == SkillCostType::Hp) s.subColor = HanjiTheme::kSealRed;
@@ -1177,10 +1208,28 @@ void UIManager::RenderDialoguePanel() {
             m_dialogueOpen = false;
         }
     } else if (m_dialogueQuestAction == 2) {
-        if (DrawButton(Rectangle{box.x + box.width - 255, box.y + box.height - 46, 115, 34},
-                       data.GetText("ui.btn_claim_reward"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
-            gm.Quests().CompleteQuest(m_dialogueQuestId);
-            m_dialogueOpen = false;
+        const QuestSpec* qSpec = data.GetQuestSpec(m_dialogueQuestId);
+        if (qSpec && qSpec->choices.size() >= 2) {
+            float btnAreaW = std::max(220.0f, box.width - 165.0f);
+            float btnW = (btnAreaW - 10.0f) * 0.5f;
+            const auto& c0 = qSpec->choices[0];
+            const auto& c1 = qSpec->choices[1];
+            if (DrawButton(Rectangle{box.x + 22.0f, box.y + box.height - 46.0f, btnW, 34.0f},
+                           c0.label, HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
+                gm.Quests().CompleteQuest(m_dialogueQuestId, 0);
+                m_dialogueOpen = false;
+            }
+            if (DrawButton(Rectangle{box.x + 32.0f + btnW, box.y + box.height - 46.0f, btnW, 34.0f},
+                           c1.label, HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
+                gm.Quests().CompleteQuest(m_dialogueQuestId, 1);
+                m_dialogueOpen = false;
+            }
+        } else {
+            if (DrawButton(Rectangle{box.x + box.width - 255, box.y + box.height - 46, 115, 34},
+                           data.GetText("ui.btn_claim_reward"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
+                gm.Quests().CompleteQuest(m_dialogueQuestId);
+                m_dialogueOpen = false;
+            }
         }
     }
 
@@ -1517,8 +1566,9 @@ void UIManager::RenderQuestLogPanel() {
         }
     }
 
-    // Two-tab filter in header: Accepted (Active/Ready) vs Completed
-    std::string tabActiveLbl = data.FormatText("ui.quest_tab_active", {std::to_string(activeList.size())});
+    // System-issued breakthrough quests (NPC-less) appear at top of Active tab when any skill hits 100% mastery
+    auto sysQuests = gm.Skills().GetAvailableBreakthroughQuests();
+    std::string tabActiveLbl = data.FormatText("ui.quest_tab_active", {std::to_string(activeList.size() + sysQuests.size())});
     std::string tabDoneLbl = data.FormatText("ui.quest_tab_completed", {std::to_string(completedList.size())});
     Rectangle tabActiveBtn{panel.x + panel.width - 266.0f, panel.y + 11.0f, 118.0f, 28.0f};
     Rectangle tabDoneBtn{panel.x + panel.width - 140.0f, panel.y + 11.0f, 118.0f, 28.0f};
@@ -1538,8 +1588,10 @@ void UIManager::RenderQuestLogPanel() {
     DrawLineEx(Vector2{panel.x + 20, panel.y + 44}, Vector2{panel.x + panel.width - 20, panel.y + 44}, 1.0f, HanjiTheme::kCardBorder);
 
     const auto& visibleList = (m_questLogTab == 0) ? activeList : completedList;
+    const int kSysCount = (m_questLogTab == 0) ? static_cast<int>(sysQuests.size()) : 0;
+    const int totalVisibleCount = kSysCount + static_cast<int>(visibleList.size());
     const int kPerPage = 3;
-    int maxScroll = std::max(0, static_cast<int>(visibleList.size()) - kPerPage);
+    int maxScroll = std::max(0, totalVisibleCount - kPerPage);
     float wheel = GetMouseWheelMove();
     if (!m_exitDialogOpen && wheel != 0.0f) {
         m_questLogScroll -= (wheel > 0.0f) ? 1 : -1;
@@ -1547,7 +1599,7 @@ void UIManager::RenderQuestLogPanel() {
     m_questLogScroll = std::clamp(m_questLogScroll, 0, maxScroll);
 
     float y = panel.y + 56.0f;
-    if (visibleList.empty()) {
+    if (totalVisibleCount == 0) {
         Rectangle emptyCard{panel.x + 20.0f, y + 18.0f, panel.width - 40.0f, 116.0f};
         DrawHanjiCard(emptyCard, false, HanjiTheme::kCardBorder);
         std::string emptyTitle = data.GetText(m_questLogTab == 0 ? "ui.quest_log_empty_active" : "ui.quest_log_empty_completed");
@@ -1558,8 +1610,36 @@ void UIManager::RenderQuestLogPanel() {
                               emptyCard.width - 36.0f, 13.5f, HanjiTheme::kIndigo, 10.5f, 1);
         }
     } else {
-        for (int idx = m_questLogScroll; idx < static_cast<int>(visibleList.size()) && idx < m_questLogScroll + kPerPage; ++idx) {
-            const auto& qp = *visibleList[static_cast<size_t>(idx)];
+        for (int idx = m_questLogScroll; idx < totalVisibleCount && idx < m_questLogScroll + kPerPage; ++idx) {
+            if (idx < kSysCount) {
+                const auto& sq = sysQuests[static_cast<size_t>(idx)];
+                const SkillSpec* sk = data.GetSkillSpec(sq.skillId);
+                if (!sk) continue;
+                Rectangle card{panel.x + 20, y, panel.width - 40, 88};
+                DrawHanjiCard(card, true, HanjiTheme::kIndigo);
+                float cardTextW = std::max(100.0f, card.width - 158.0f);
+                std::string title = data.FormatText("mindscape.sys_quest_title_fmt", {
+                    sk->name, gm.Skills().FormatSkillTierText(sq.fromTier), gm.Skills().FormatSkillTierText(sq.toTier)
+                });
+                res.DrawTextKRFit(title, card.x + 14, card.y + 8, cardTextW, 15.0f, HanjiTheme::kIndigo, 11.0f, 0);
+                std::string descKey = sq.banPlayerDosul
+                    ? "mindscape.sys_quest_desc_martial_geuk"
+                    : (sq.requiresKarma ? "mindscape.sys_quest_desc_dosul_geuk" : "mindscape.sys_quest_desc_normal");
+                res.DrawTextKRFit(data.GetText(descKey), card.x + 14, card.y + 32, cardTextW, 12.0f, HanjiTheme::kInkSub, 9.5f, 0);
+                std::string condTxt;
+                bool canStart = gm.Skills().CanStartBreakthrough(sq.skillId, &condTxt);
+                res.DrawTextKRFit(canStart ? data.GetText("mindscape.sys_quest_ready_hint") : condTxt,
+                                  card.x + 14, card.y + 58, cardTextW, 12.0f, canStart ? HanjiTheme::kJade : HanjiTheme::kSealRed, 9.5f, 0);
+                Rectangle goBtn{card.x + card.width - 134.0f, card.y + 24.0f, 120.0f, 38.0f};
+                if (DrawButton(goBtn, data.GetText("mindscape.btn_enter_trial"),
+                               canStart ? HanjiTheme::kIndigo : HanjiTheme::kWood,
+                               canStart ? HanjiTheme::kIndigoHover : HanjiTheme::kWoodHover)) {
+                    gm.Entities().StartMindscapeTrial(sq.skillId);
+                }
+                y += 96.0f;
+                continue;
+            }
+            const auto& qp = *visibleList[static_cast<size_t>(idx - kSysCount)];
             const QuestSpec* qs = data.GetQuestSpec(qp.questId);
             if (!qs) continue;
 
@@ -1600,8 +1680,8 @@ void UIManager::RenderQuestLogPanel() {
     if (maxScroll > 0) {
         std::string pageInfo = data.FormatText("ui.page_range_fmt", {
             std::to_string(m_questLogScroll + 1),
-            std::to_string(std::min(static_cast<int>(visibleList.size()), m_questLogScroll + kPerPage)),
-            std::to_string(visibleList.size())
+            std::to_string(std::min(totalVisibleCount, m_questLogScroll + kPerPage)),
+            std::to_string(totalVisibleCount)
         });
         res.DrawTextKR(pageInfo, panel.x + 178, panel.y + panel.height - 36, 14.0f, HanjiTheme::kInkSub);
         if (DrawButton(Rectangle{panel.x + 20, panel.y + panel.height - 44, 70, 32},
@@ -1868,65 +1948,64 @@ void UIManager::RenderSkillPanel() {
         float nameX = kindX + kindW + 6.0f;
         float rightBtnX = card.x + card.width - 78.0f;
         float nameMaxW = std::max(40.0f, rightBtnX - nameX - 4.0f);
-        res.DrawTextKRFit(sk.name, nameX, card.y + 6.0f, nameMaxW, 14.5f,
-                          unlocked ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted, 10.5f, 0);
+        SkillMasteryState mst = skills.GetSkillMastery(sk.id);
+        std::string tierTxt = skills.FormatSkillTierText(mst.tier);
+        std::string nameWithTier = sk.name + " [" + tierTxt + "]";
+        res.DrawTextKRFit(nameWithTier, nameX, card.y + 6.0f, nameMaxW, 14.0f,
+                          unlocked ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted, 10.0f, 0);
 
-        // Meta row (Cost/Cooldown for Active & Gyeonggong, Trigger/Internal CD for Passive)
+        // Meta row (Mastery % + Cost/Cooldown for Active & Gyeonggong, Trigger/Internal CD for Passive)
         float metaMaxW = std::max(60.0f, rightBtnX - (card.x + 43.0f) - 4.0f);
         std::string meta;
         Color metaCol = isGyeonggong ? tealCol : HanjiTheme::kIndigo;
+        std::string masteryTxt = data.FormatText("skill.mastery_pct_fmt", {std::to_string(static_cast<int>(std::round(mst.masteryPct)))});
         if (isPassive) {
-            meta = skills.FormatPassiveTriggerText(sk);
+            meta = masteryTxt + " | " + skills.FormatPassiveTriggerText(sk);
             metaCol = (sk.passiveTrigger == PassiveTrigger::Always) ? HanjiTheme::kJade : HanjiTheme::kBronze;
-            if (sk.passiveTrigger != PassiveTrigger::Always && sk.cooldown > 0.0f) {
-                char cdBuf[16];
-                std::snprintf(cdBuf, sizeof(cdBuf), "%.0f", sk.cooldown);
-                meta += "  |  " + data.FormatText("skill.cd_fmt", {cdBuf});
-                float rem = skills.GetPassiveCooldown(sk.id);
-                if (rem > 0.05f) {
-                    char remBuf[16];
-                    std::snprintf(remBuf, sizeof(remBuf), "%.1f", rem);
-                    meta += " (" + std::string(remBuf) + "s)";
-                }
-            }
         } else {
             char cdBuf[16];
             std::snprintf(cdBuf, sizeof(cdBuf), "%.1f", sk.cooldown);
-            meta = skills.FormatSkillCostText(sk) + "  |  " + data.FormatText("skill.cd_fmt", {cdBuf});
+            meta = masteryTxt + " | " + skills.FormatSkillCostText(sk) + " | " + data.FormatText("skill.cd_fmt", {cdBuf});
             if (eqGyeonggong) {
-                meta += "  [" + data.GetText("skill.gyeonggong_equipped_tag") + "]";
+                meta += " [" + data.GetText("skill.gyeonggong_equipped_tag") + "]";
             } else if (eqSlot >= 0) {
-                meta += "  [" + data.FormatText("skill.equipped_slot_fmt", {std::to_string(eqSlot + 1)}) + "]";
+                meta += " [" + data.FormatText("skill.equipped_slot_fmt", {std::to_string(eqSlot + 1)}) + "]";
             }
         }
-        res.DrawTextKRFit(meta, card.x + 43.0f, card.y + 24.5f, metaMaxW, 11.0f, metaCol, 9.0f, 0);
+        res.DrawTextKRFit(meta, card.x + 43.0f, card.y + 24.5f, metaMaxW, 10.8f, metaCol, 8.8f, 0);
 
-        // Detail / Effect Tags row
+        // Detail / Base Passive / Effect Tags row
         float bodyMaxW = std::max(80.0f, card.width - 20.0f);
         if (isPassive && !sk.passiveBonusStats.empty()) {
             std::string statLine = ent.FormatBonusStatsSummary(sk.passiveBonusStats);
-            res.DrawTextKRFit(statLine, card.x + 10.0f, card.y + 42.5f, bodyMaxW, 11.0f, HanjiTheme::kJade, 9.0f, 0);
+            res.DrawTextKRFit(statLine, card.x + 10.0f, card.y + 42.5f, bodyMaxW, 10.8f, HanjiTheme::kJade, 8.8f, 0);
         } else {
+            std::string tagLine;
+            if (!sk.basePassiveId.empty()) {
+                if (const SkillSpec* bp = data.GetSkillSpec(sk.basePassiveId)) {
+                    tagLine = data.FormatText("skill.base_passive_fmt", {bp->name}) + "  ";
+                }
+            }
             std::vector<std::string> tags;
             CollectEffectTags(sk.effects, tags);
-            std::string tagLine;
             for (const auto& t : tags) {
                 if (!tagLine.empty()) tagLine += " ";
                 tagLine += "[" + data.GetText("skill.tag." + t) + "]";
             }
-            res.DrawTextKRFit(tagLine, card.x + 10.0f, card.y + 42.5f, bodyMaxW, 11.0f, HanjiTheme::kBronze, 9.0f, 0);
+            res.DrawTextKRFit(tagLine, card.x + 10.0f, card.y + 42.5f, bodyMaxW, 10.8f, HanjiTheme::kBronze, 8.8f, 0);
         }
-        res.DrawTextKRFit(sk.description, card.x + 10.0f, card.y + 60.0f, bodyMaxW, 11.0f, HanjiTheme::kInkSub, 9.0f, 0);
+        res.DrawTextKRFit(sk.description, card.x + 10.0f, card.y + 60.0f, bodyMaxW, 10.8f, HanjiTheme::kInkSub, 8.8f, 0);
 
-        // Right Action / Status pill
-        Rectangle btnR{rightBtnX, card.y + 7.0f, 70.0f, 27.0f};
+        // Right Action / Status pill (+ Breakthrough Trial button when Mastery == 100%!)
+        bool btReady = unlocked && skills.IsBreakthroughReady(sk.id);
+        Rectangle btnR{rightBtnX, card.y + 7.0f, 70.0f, btReady ? 22.0f : 27.0f};
         if (!unlocked) {
             DrawRectangleRounded(btnR, 0.16f, 4, Color{200, 190, 168, 230});
             DrawRectangleRoundedLinesEx(btnR, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
             std::string lk = data.FormatText("skill.locked_lv_fmt", {std::to_string(sk.unlockLevel)});
             res.DrawTextKRFit(lk, btnR.x + 4.0f, btnR.y + 7.0f, btnR.width - 8.0f, 10.5f, HanjiTheme::kSealRed, 8.5f, 1);
         } else if (isPassive) {
-            DrawSealBadge(btnR, data.GetText("skill.passive_active_badge"), HanjiTheme::kJade, 11.0f);
+            DrawSealBadge(btnR, data.GetText("skill.passive_active_badge"), HanjiTheme::kJade, 10.5f);
         } else if (isGyeonggong) {
             if (DrawButton(btnR, data.GetText("skill.btn_equip"), tealCol, tealHover)) {
                 skills.UnlockSkill(sk.id, false);
@@ -1938,6 +2017,12 @@ void UIManager::RenderSkillPanel() {
             if (DrawButton(btnR, data.GetText("skill.btn_equip"), eqBg, eqHv)) {
                 skills.UnlockSkill(sk.id, false);
                 skills.EquipSkill(m_selectedSkillSlot, sk.id, true);
+            }
+        }
+        if (btReady) {
+            Rectangle btBtn{rightBtnX, card.y + 32.0f, 70.0f, 22.0f};
+            if (DrawButton(btBtn, data.GetText("skill.btn_breakthrough"), HanjiTheme::kBronze, HanjiTheme::kBronzeHover)) {
+                gm.Entities().StartMindscapeTrial(sk.id);
             }
         }
     };
@@ -2095,19 +2180,18 @@ void UIManager::RenderStatsPanel() {
 
     float ry = panel.y + 72.0f;
     for (const auto& r : rows) {
-        Rectangle card{leftX, ry, leftW, 60.0f};
+        Rectangle card{leftX, ry, leftW, 51.0f};
         DrawHanjiCard(card, false, HanjiTheme::kCardBorder);
 
         int bonus = r.totalVal - r.baseVal;
         float statTextW = std::max(80.0f, card.width - 86.0f);
-        res.DrawTextKRFit(data.GetText(r.nameKey), card.x + 12, card.y + 5, statTextW, 15.0f, r.nameColor, 11.5f, 0);
         std::string valTxt = data.FormatText("stats.breakdown_fmt", {
             std::to_string(r.totalVal), std::to_string(r.baseVal), std::to_string(bonus)
         });
-        res.DrawTextKRFit(valTxt, card.x + 12, card.y + 23, statTextW, 13.0f, HanjiTheme::kInkDark, 10.0f, 0);
-        res.DrawTextKRFit(data.GetText(r.descKey), card.x + 12, card.y + 41, statTextW, 11.0f, HanjiTheme::kInkSub, 9.0f, 0);
+        res.DrawTextKRFit(data.GetText(r.nameKey) + "  " + valTxt, card.x + 12, card.y + 5, statTextW, 13.5f, r.nameColor, 10.5f, 0);
+        res.DrawTextKRFit(data.GetText(r.descKey), card.x + 12, card.y + 27, statTextW, 10.8f, HanjiTheme::kInkSub, 8.8f, 0);
 
-        Rectangle addBtn{card.x + card.width - 66.0f, card.y + 12.0f, 54.0f, 34.0f};
+        Rectangle addBtn{card.x + card.width - 64.0f, card.y + 9.0f, 52.0f, 32.0f};
         if (player.statPoints > 0) {
             if (DrawButton(addBtn, data.GetText("stats.btn_add"), HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
                 ent.AllocateStatPoint(r.stat);
@@ -2117,27 +2201,45 @@ void UIManager::RenderStatsPanel() {
             DrawRectangleRoundedLinesEx(addBtn, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
             res.DrawTextKRFit(data.GetText("stats.btn_add"), addBtn.x + 4.0f, addBtn.y + 9.0f, addBtn.width - 8.0f, 14.5f, HanjiTheme::kInkMuted, 11.0f, 1);
         }
-        ry += 64.0f;
+        ry += 55.0f;
     }
 
-    // Special Stat Card: 도력 (道力) — strictly non-allocatable via level-up points
+    // Special Stat Card 1: 도력 (道力) — strictly non-allocatable via level-up points
     {
-        Rectangle spCard{leftX, ry + 4.0f, leftW, 70.0f};
+        Rectangle spCard{leftX, ry + 2.0f, leftW, 56.0f};
         DrawRectangleRounded(spCard, 0.12f, 6, Color{234, 238, 248, 245});
-        DrawRectangleRoundedLinesEx(spCard, 0.12f, 6, 1.6f, HanjiTheme::kIndigo);
+        DrawRectangleRoundedLinesEx(spCard, 0.12f, 6, 1.5f, HanjiTheme::kIndigo);
         float spTextW = std::max(80.0f, spCard.width - 86.0f);
-        res.DrawTextKRFit(data.GetText("stats.doryeok_name"), spCard.x + 12, spCard.y + 6, spTextW, 15.0f, HanjiTheme::kIndigo, 11.5f, 0);
         int dorBonus = player.totalDoryeok - player.baseDoryeok;
         std::string dorVal = (player.totalDoryeok > 0)
             ? data.FormatText("stats.breakdown_fmt", {
                 std::to_string(player.totalDoryeok), std::to_string(player.baseDoryeok), std::to_string(dorBonus)
               })
             : data.GetText("stats.doryeok_unawakened");
-        res.DrawTextKRFit(dorVal, spCard.x + 12, spCard.y + 26, spTextW, 13.0f, HanjiTheme::kInkDark, 10.0f, 0);
-        res.DrawTextKRFit(data.GetText("stats.doryeok_desc"), spCard.x + 12, spCard.y + 46, spCard.width - 24.0f, 10.8f, HanjiTheme::kInkSub, 8.8f, 0);
+        res.DrawTextKRFit(data.GetText("stats.doryeok_name") + "  " + dorVal, spCard.x + 12, spCard.y + 6, spTextW, 13.5f, HanjiTheme::kIndigo, 10.5f, 0);
+        res.DrawTextKRFit(data.GetText("stats.doryeok_desc"), spCard.x + 12, spCard.y + 30, spCard.width - 24.0f, 10.5f, HanjiTheme::kInkSub, 8.5f, 0);
 
-        Rectangle badgeR{spCard.x + spCard.width - 68.0f, spCard.y + 10.0f, 56.0f, 24.0f};
-        DrawSealBadge(badgeR, data.GetText("stats.special_badge"), HanjiTheme::kIndigo, 10.5f);
+        Rectangle badgeR{spCard.x + spCard.width - 68.0f, spCard.y + 6.0f, 56.0f, 22.0f};
+        DrawSealBadge(badgeR, data.GetText("stats.special_badge"), HanjiTheme::kIndigo, 10.0f);
+        ry += 60.0f;
+    }
+
+    // Special Stat Card 2: 업 시스템 (선업 / 악업 — 도술 극성 돌파 조건)
+    {
+        Rectangle kCard{leftX, ry + 2.0f, leftW, 56.0f};
+        DrawRectangleRounded(kCard, 0.12f, 6, Color{244, 236, 224, 245});
+        DrawRectangleRoundedLinesEx(kCard, 0.12f, 6, 1.5f, HanjiTheme::kBronze);
+        int reqKarma = data.GetSkillConfig().dosulGeukseongKarmaRequired;
+        int totalKarma = player.goodKarma + player.evilKarma;
+        std::string kLine = data.FormatText("stats.karma_values_fmt", {
+            std::to_string(player.goodKarma), std::to_string(player.evilKarma),
+            std::to_string(totalKarma), std::to_string(reqKarma)
+        });
+        res.DrawTextKRFit(data.GetText("stats.karma_name"), kCard.x + 12, kCard.y + 6, kCard.width - 90.0f, 13.5f, HanjiTheme::kBronze, 10.5f, 0);
+        res.DrawTextKRFit(kLine, kCard.x + 12, kCard.y + 28, kCard.width - 24.0f, 11.5f,
+                          totalKarma >= reqKarma ? HanjiTheme::kJade : HanjiTheme::kInkDark, 9.5f, 0);
+        Rectangle kBadge{kCard.x + kCard.width - 68.0f, kCard.y + 6.0f, 56.0f, 22.0f};
+        DrawSealBadge(kBadge, data.GetText("stats.karma_badge"), HanjiTheme::kBronze, 10.0f);
     }
 
     // --- Right Column: Combat & Additional Bonus Stats ---
@@ -3101,6 +3203,56 @@ void UIManager::RenderVictoryOverlay() const {
     }
 }
 
+void UIManager::RenderMindscapeDecisionOverlay() {
+    auto& gm = GameManager::Get();
+    auto& ent = gm.Entities();
+    const auto& trial = ent.GetMindscapeTrial();
+    if (!trial.active || !trial.awaitingNextDecision) return;
+
+    const auto& data = gm.Data();
+    const auto& res = gm.Resources();
+    const auto& skills = gm.Skills();
+    const SkillSpec* sk = data.GetSkillSpec(trial.targetSkillId);
+    if (!sk) return;
+
+    int sw = gm.GetScreenWidthPx();
+    int sh = gm.GetScreenHeightPx();
+    DrawRectangle(0, 0, sw, sh, Color{16, 20, 36, 175});
+
+    Rectangle card{sw * 0.5f - 310.0f, sh * 0.24f, 620.0f, 290.0f};
+    DrawHanjiPanel(card, HanjiTheme::kPaperBg, HanjiTheme::kIndigo, true);
+
+    std::string title = data.FormatText("mindscape.modal_title_fmt", {
+        sk->name, skills.FormatSkillTierText(trial.toTier), std::to_string(trial.highestStageCleared)
+    });
+    res.DrawTextKRFit(title, card.x + 24.0f, card.y + 22.0f, card.width - 48.0f, 22.0f, HanjiTheme::kIndigo, 14.0f, 1);
+
+    MirrorRLModelProfile nextProf = EntityManager::ComputeMirrorRLProfile(trial.currentStage + 1);
+    int curBonusPct = static_cast<int>(std::round(trial.highestStageCleared * data.GetSkillConfig().peakStageBonusPct));
+    int nextBonusPct = static_cast<int>(std::round((trial.currentStage + 1) * data.GetSkillConfig().peakStageBonusPct));
+    std::string desc = data.FormatText("mindscape.modal_body_fmt", {
+        std::to_string(trial.highestStageCleared),
+        std::to_string(curBonusPct),
+        std::to_string(nextProf.stage),
+        std::to_string(nextProf.trainingEpisodes),
+        std::to_string(nextProf.eloRating),
+        std::to_string(nextBonusPct)
+    });
+    res.DrawTextKRWrapped(desc, Rectangle{card.x + 28.0f, card.y + 72.0f, card.width - 56.0f, 118.0f},
+                          15.0f, HanjiTheme::kInkDark, 1.35f);
+
+    if (DrawButton(Rectangle{card.x + 28.0f, card.y + 214.0f, 270.0f, 46.0f},
+                   data.FormatText("mindscape.btn_next_stage_fmt", {std::to_string(nextProf.stage)}),
+                   HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
+        ent.AdvanceMindscapeNextStage();
+    }
+    if (DrawButton(Rectangle{card.x + card.width - 298.0f, card.y + 214.0f, 270.0f, 46.0f},
+                   data.FormatText("mindscape.btn_finish_fmt", {std::to_string(trial.highestStageCleared)}),
+                   HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
+        ent.FinishMindscapeTrial(true);
+    }
+}
+
 void UIManager::Render() {
     GameScreen screen = GameManager::Get().GetScreen();
     if (screen == GameScreen::Title) {
@@ -3124,6 +3276,7 @@ void UIManager::Render() {
     RenderStatsPanel();
     RenderWorldMapPanel();
     RenderSettingsPanel();
+    RenderMindscapeDecisionOverlay();
 
     if (screen == GameScreen::GameOver) RenderGameOverOverlay();
     else if (screen == GameScreen::Victory) RenderVictoryOverlay();

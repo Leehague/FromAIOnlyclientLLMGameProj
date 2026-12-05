@@ -25,8 +25,10 @@ public:
 
     void ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector2 fromPos, float knockback);
     void ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 fromPos, float knockback);
+    void ApplyDamageToMirrorSelf(MirrorSelfEntity& m, int rawDamage, Vector2 fromPos, float knockback);
     void ApplyStunToMonster(MonsterEntity& m, float duration);
     void ApplyStunToBoss(BossEntity& b, float duration);
+    void ApplyStunToMirrorSelf(MirrorSelfEntity& m, float duration);
 
     void SpawnProjectile(Vector2 pos, Vector2 vel, int damage, bool fromPlayer, int artId,
                          int casterAtk = 0, const std::vector<SkillEffectSpec>& onHitEffects = {});

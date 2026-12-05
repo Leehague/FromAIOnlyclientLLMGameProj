@@ -37,7 +37,7 @@ public:
     const std::unordered_set<std::string>& GetWorldFlags() const { return m_worldFlags; }
 
     bool AcceptQuest(const std::string& questId);
-    bool CompleteQuest(const std::string& questId);
+    bool CompleteQuest(const std::string& questId, int choiceIndex = -1);
     void NotifyTargetKilled(const std::string& targetId);
     void NotifyNpcTalked(const std::string& npcId);
     void NotifyGathered(const std::string& gatherKey);

@@ -580,6 +580,7 @@ bool DataManager::LoadQuests() {
             spec.description = q.value("description", "");
             spec.prereqQuestId = q.value("prereq_quest_id", "");
             spec.giverNpcId = q.value("giver_npc_id", "npc_elder");
+            spec.systemIssued = q.value("system_issued", false);
             for (const auto& obj : q.at("objectives")) {
                 QuestObjectiveSpec os;
                 os.type = obj.value("type", "kill");
@@ -598,6 +599,18 @@ bool DataManager::LoadQuests() {
             if (q.contains("reward_bonus_stats") && q.at("reward_bonus_stats").is_object()) {
                 for (auto sit = q.at("reward_bonus_stats").begin(); sit != q.at("reward_bonus_stats").end(); ++sit) {
                     spec.rewardBonusStats[sit.key()] = sit.value().get<float>();
+                }
+            }
+            if (q.contains("choices") && q.at("choices").is_array()) {
+                for (const auto& ch : q.at("choices")) {
+                    QuestChoiceSpec cs;
+                    cs.id = ch.value("id", "");
+                    cs.label = ch.value("label", cs.id);
+                    cs.resultText = ch.value("result_text", "");
+                    cs.goodKarmaDelta = ch.value("good_karma", 0);
+                    cs.evilKarmaDelta = ch.value("evil_karma", 0);
+                    cs.bonusGold = ch.value("bonus_gold", 0);
+                    spec.choices.push_back(std::move(cs));
                 }
             }
             spec.dialogueOffer = q.value("dialogue_offer", "");
@@ -847,6 +860,11 @@ bool DataManager::LoadSkills() {
         m_skillConfig.maxEquipSlots = std::clamp(root.value("max_equip_slots", 10), 1, 10);
         m_skillConfig.defaultEquipSlots = std::clamp(root.value("default_equip_slots", 3), 1, m_skillConfig.maxEquipSlots);
         m_skillConfig.slotExpandGoldCost = std::max(0, root.value("slot_expand_gold_cost", 100));
+        m_skillConfig.maxNormalTier = std::clamp(root.value("max_normal_tier", 12), 2, 20);
+        m_skillConfig.geukseongTier = std::max(m_skillConfig.maxNormalTier + 1, root.value("geukseong_tier", 13));
+        m_skillConfig.dosulGeukseongKarmaRequired = std::max(1, root.value("dosul_geukseong_karma_required", 100));
+        m_skillConfig.tierBonusPctPerTier = std::max(0.0f, root.value("tier_bonus_pct_per_tier", 6.0f));
+        m_skillConfig.peakStageBonusPct = std::max(0.0f, root.value("peak_stage_bonus_pct", 4.0f));
         if (root.contains("default_equipped") && root.at("default_equipped").is_array()) {
             for (const auto& sid : root.at("default_equipped")) {
                 m_skillConfig.defaultEquipped.push_back(sid.get<std::string>());
@@ -881,6 +899,9 @@ bool DataManager::LoadSkills() {
             spec.castHaloColor = ParseColorRGBA(s, "cast_halo_color", Color{218, 176, 78, 255});
             spec.castGlyphColor = ParseColorRGBA(s, "cast_glyph_color", Color{238, 66, 44, 255});
             spec.castHaloDuration = std::clamp(s.value("cast_halo_duration", 0.75f), 0.15f, 4.0f);
+            spec.basePassiveId = s.value("base_passive_id", "");
+            spec.masteryGainPerCast = std::clamp(s.value("mastery_gain_per_cast", 8.0f), 0.1f, 100.0f);
+            spec.passiveMasteryGainPerCast = std::clamp(s.value("passive_mastery_gain_per_cast", 2.0f), 0.1f, 50.0f);
             if (s.contains("effects") && s.at("effects").is_array()) {
                 for (const auto& ef : s.at("effects")) {
                     spec.effects.push_back(ParseSkillEffect(ef));

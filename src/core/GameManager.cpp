@@ -1514,6 +1514,162 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Unified Map Object / Prop system (non-square sprite, base collision, Y-sort) verified\n";
     }
 
+    // Smoke Test: Skill Mastery Tiers (1성~12성 대성/극성), Base Passive Growth, System Breakthrough Quest,
+    // Mindscape RL-Ready Mirror-Self Gauntlet, Martial Geukseong Dosul-Ban, Dosul Geukseong Karma Gate & Save/Load
+    {
+        constexpr int kMasterySlot = 94;
+        m_saveManager->DeleteSave(kMasterySlot);
+        StartNewGame("MasteryTester");
+
+        // 0. Generic quest completion string must NOT hardcode 운흥촌
+        if (m_dataManager->GetText("hud.quest_turnin_hint").find("운흥촌") != std::string::npos) {
+            std::cerr << "[SmokeTest] FAIL: hud.quest_turnin_hint still mentions region name\n";
+            return 123;
+        }
+
+        // 1. Active cast raises own mastery faster than linked base passive (whirlwind_slash -> iron_sword_mind)
+        if (!m_skillManager->TryCastSkillById("whirlwind_slash", true)) {
+            std::cerr << "[SmokeTest] FAIL: Failed to cast whirlwind_slash for mastery test\n";
+            return 124;
+        }
+        auto mAct = m_skillManager->GetSkillMastery("whirlwind_slash");
+        auto mPas = m_skillManager->GetSkillMastery("iron_sword_mind");
+        if (mAct.tier != 1 || mAct.masteryPct < 9.5f || mPas.masteryPct < 2.0f || mPas.masteryPct >= mAct.masteryPct) {
+            std::cerr << "[SmokeTest] FAIL: Active/Base-Passive mastery growth rates mismatch\n";
+            return 125;
+        }
+
+        // 2. Reaching 100% mastery must NOT auto-advance tier; must issue NPC-less system breakthrough quest
+        m_skillManager->SetSkillMastery("whirlwind_slash", 1, 100.0f, 0);
+        auto sysQs = m_skillManager->GetAvailableBreakthroughQuests();
+        bool hasWhirlwindBt = false;
+        for (const auto& sq : sysQs) {
+            if (sq.skillId == "whirlwind_slash" && sq.fromTier == 1 && sq.toTier == 2) hasWhirlwindBt = true;
+        }
+        if (!hasWhirlwindBt || m_skillManager->GetSkillMastery("whirlwind_slash").tier != 1) {
+            std::cerr << "[SmokeTest] FAIL: System breakthrough quest missing or auto-leveled without trial\n";
+            return 126;
+        }
+
+        // 3. Enter Mindscape Trial -> Mirror-Self exact stat & skill mirroring + RL Policy Hook + Stage 1->2 Gauntlet
+        int expectedHp = m_entityManager->GetPlayer().maxHp;
+        int expectedAtk = m_entityManager->GetEffectivePlayerAtk();
+        if (!m_entityManager->StartMindscapeTrial("whirlwind_slash") ||
+            m_mapManager->GetCurrentMapId() != "map_mindscape") {
+            std::cerr << "[SmokeTest] FAIL: Failed to enter map_mindscape breakthrough trial\n";
+            return 127;
+        }
+        const auto& mir1 = m_entityManager->GetMirrorSelf();
+        if (!mir1.active || !mir1.alive || mir1.maxHp != expectedHp || mir1.atk != expectedAtk ||
+            mir1.equippedSkillIds.empty() || mir1.modelProfile.stage != 1) {
+            std::cerr << "[SmokeTest] FAIL: Mirror-Self stat/skill mirroring mismatch\n";
+            return 128;
+        }
+        // Plug external RL Policy callback on Mirror-Self and verify observation/execution
+        m_entityManager->SetMirrorRLPolicy([](const MirrorSelfObservation&) { return MirrorSelfActionId::ChaseMelee; });
+        MirrorSelfObservation mObs = m_entityManager->ComputeMirrorObservation();
+        MirrorSelfActionId mActId = m_entityManager->StepMirrorPolicyDecision();
+        bool mExecOk = m_entityManager->ExecuteMirrorAtomicAction(mActId, 1.0f / 60.0f);
+        m_entityManager->ClearMirrorRLPolicy();
+        if (mObs.features[0] <= 0.0f || mActId != MirrorSelfActionId::ChaseMelee || !mExecOk) {
+            std::cerr << "[SmokeTest] FAIL: Mirror-Self RL observation/policy/action execution failed\n";
+            return 129;
+        }
+        RenderFrame();
+
+        // Defeat Stage 1 -> advance to Stage 2 (smarter RL profile) -> defeat Stage 2 -> finish breakthrough
+        int ep1 = mir1.modelProfile.trainingEpisodes;
+        int elo1 = mir1.modelProfile.eloRating;
+        m_combatManager->ApplyDamageToMirrorSelf(m_entityManager->GetMirrorSelfMutable(), expectedHp * 5, m_entityManager->GetPlayer().pos, 0.0f);
+        if (!m_entityManager->GetMindscapeTrial().awaitingNextDecision ||
+            m_entityManager->GetMindscapeTrial().highestStageCleared != 1) {
+            std::cerr << "[SmokeTest] FAIL: Stage 1 mirror defeat did not open next-stage decision\n";
+            return 130;
+        }
+        RenderFrame();
+        if (!m_entityManager->AdvanceMindscapeNextStage() ||
+            m_entityManager->GetMirrorSelf().modelProfile.stage != 2 ||
+            m_entityManager->GetMirrorSelf().modelProfile.trainingEpisodes <= ep1 ||
+            m_entityManager->GetMirrorSelf().modelProfile.eloRating <= elo1) {
+            std::cerr << "[SmokeTest] FAIL: Stage 2 RL profile escalation failed\n";
+            return 131;
+        }
+        m_combatManager->ApplyDamageToMirrorSelf(m_entityManager->GetMirrorSelfMutable(), expectedHp * 5, m_entityManager->GetPlayer().pos, 0.0f);
+        m_entityManager->FinishMindscapeTrial(true);
+        auto mAfter = m_skillManager->GetSkillMastery("whirlwind_slash");
+        if (mAfter.tier != 2 || mAfter.peakTrialStage != 2 || mAfter.masteryPct != 0.0f ||
+            m_skillManager->GetSkillPerformanceMultiplier("whirlwind_slash") <= 1.13f ||
+            m_mapManager->GetCurrentMapId() != "map_hanyang") {
+            std::cerr << "[SmokeTest] FAIL: Breakthrough completion, peak stage bonus, or map return failed\n";
+            return 132;
+        }
+
+        // 4. Martial Geukseong (12성 대성 -> 극성): Player Dosul BANNED, Mirror-Self CAN use Dosul!
+        m_skillManager->SetSkillMastery("whirlwind_slash", 12, 100.0f, 2);
+        if (!m_entityManager->StartMindscapeTrial("whirlwind_slash") ||
+            !m_entityManager->IsPlayerDosulBanned() ||
+            !m_entityManager->GetMirrorSelf().canUseDosul) {
+            std::cerr << "[SmokeTest] FAIL: Martial Geukseong trial did not enforce Dosul ban on player / allow on mirror\n";
+            return 133;
+        }
+        if (m_skillManager->TryCastSkillById("ember_bolt", true)) {
+            std::cerr << "[SmokeTest] FAIL: Player wrongly cast Dosul skill during Martial Geukseong trial\n";
+            return 134;
+        }
+        m_combatManager->ApplyDamageToMirrorSelf(m_entityManager->GetMirrorSelfMutable(), expectedHp * 5, m_entityManager->GetPlayer().pos, 0.0f);
+        m_entityManager->FinishMindscapeTrial(true);
+        if (m_skillManager->GetSkillMastery("whirlwind_slash").tier != 13) {
+            std::cerr << "[SmokeTest] FAIL: Martial Geukseong tier 13 not reached\n";
+            return 135;
+        }
+
+        // 5. Dosul Geukseong (12성 대성 -> 극성): Gated by goodKarma + evilKarma >= 100 via Moral Choice Sub-Quests
+        m_skillManager->SetSkillMastery("ember_bolt", 12, 100.0f, 0);
+        if (m_entityManager->StartMindscapeTrial("ember_bolt")) {
+            std::cerr << "[SmokeTest] FAIL: Dosul Geukseong trial wrongly allowed with 0 Karma\n";
+            return 136;
+        }
+        // Complete 3 Karma choice sub-quests: Choice 0 (+35 good), Choice 1 (+35 evil), Choice 0 (+35 good) => total 105 >= 100!
+        m_questManager->AcceptQuest("sq_karma_hanyang_grain");
+        m_questManager->NotifyNpcTalked("npc_hanyang_official");
+        m_questManager->CompleteQuest("sq_karma_hanyang_grain", 0);
+        m_questManager->AcceptQuest("sq_karma_pocheon_spirit");
+        m_questManager->NotifyTargetKilled("geuseundae");
+        m_questManager->CompleteQuest("sq_karma_pocheon_spirit", 1);
+        m_questManager->AcceptQuest("sq_karma_cheorwon_cargo");
+        m_questManager->NotifyTargetKilled("susalgwi");
+        m_questManager->CompleteQuest("sq_karma_cheorwon_cargo", 0);
+        if (m_entityManager->GetPlayer().goodKarma != 70 || m_entityManager->GetPlayer().evilKarma != 35) {
+            std::cerr << "[SmokeTest] FAIL: Moral choice Karma accumulation mismatch\n";
+            return 137;
+        }
+        if (!m_entityManager->StartMindscapeTrial("ember_bolt")) {
+            std::cerr << "[SmokeTest] FAIL: Dosul Geukseong trial rejected despite sufficient Karma (105 >= 100)\n";
+            return 138;
+        }
+        m_combatManager->ApplyDamageToMirrorSelf(m_entityManager->GetMirrorSelfMutable(), expectedHp * 5, m_entityManager->GetPlayer().pos, 0.0f);
+        m_entityManager->FinishMindscapeTrial(true);
+        if (m_skillManager->GetSkillMastery("ember_bolt").tier != 13) {
+            std::cerr << "[SmokeTest] FAIL: Dosul Geukseong tier 13 not reached\n";
+            return 139;
+        }
+
+        // 6. Save/Load round-trip for Karma & Skill Mastery Tiers
+        if (!m_saveManager->SaveGame(kMasterySlot, true)) return 140;
+        StartNewGame("FreshMasteryReset");
+        if (!ContinueSavedGame(kMasterySlot, true) ||
+            m_entityManager->GetPlayer().goodKarma != 70 ||
+            m_entityManager->GetPlayer().evilKarma != 35 ||
+            m_skillManager->GetSkillMastery("whirlwind_slash").tier != 13 ||
+            m_skillManager->GetSkillMastery("ember_bolt").tier != 13) {
+            m_saveManager->DeleteSave(kMasterySlot);
+            std::cerr << "[SmokeTest] FAIL: SaveManager failed to restore Karma or Skill Mastery tiers\n";
+            return 140;
+        }
+        m_saveManager->DeleteSave(kMasterySlot);
+        std::cout << "[SmokeTest] Skill Mastery (1성~12성 대성/극성), Base Passive Linkage, Mindscape RL Mirror-Self Gauntlet & Karma System verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "

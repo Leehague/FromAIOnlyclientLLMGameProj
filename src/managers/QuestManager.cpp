@@ -186,7 +186,7 @@ bool QuestManager::AcceptQuest(const std::string& questId) {
     return true;
 }
 
-bool QuestManager::CompleteQuest(const std::string& questId) {
+bool QuestManager::CompleteQuest(const std::string& questId, int choiceIndex) {
     const auto& data = GameManager::Get().Data();
     const QuestSpec* spec = data.GetQuestSpec(questId);
     QuestProgress* qp = FindProgressMutable(questId);
@@ -221,6 +221,20 @@ bool QuestManager::CompleteQuest(const std::string& questId) {
     }
     if (!spec->rewardBonusStats.empty()) {
         ent.GrantPermanentBonusStats(spec->rewardBonusStats, true);
+    }
+
+    // Moral Choice Resolution (선업 / 악업 Karma sub-quests)
+    if (!spec->choices.empty()) {
+        size_t idx = (choiceIndex >= 0 && static_cast<size_t>(choiceIndex) < spec->choices.size())
+            ? static_cast<size_t>(choiceIndex) : 0;
+        const auto& ch = spec->choices[idx];
+        if (ch.bonusGold > 0) eco.AddGold(ch.bonusGold);
+        if (ch.goodKarmaDelta != 0 || ch.evilKarmaDelta != 0) {
+            ent.GrantKarma(ch.goodKarmaDelta, ch.evilKarmaDelta, true);
+        }
+        if (!ch.resultText.empty()) {
+            GameManager::Get().AddToast(ch.resultText, ch.goodKarmaDelta >= ch.evilKarmaDelta ? LIME : ORANGE, 3.6f);
+        }
     }
 
     GameManager::Get().AddToast(
