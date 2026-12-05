@@ -55,6 +55,7 @@ public:
     void Deserialize(const nlohmann::json& j);
 
 private:
+    void MarkQuestReadyOrAutoComplete(QuestProgress& qp, const QuestSpec& spec);
     void NotifyObjectiveProgress(const std::string& objType, const std::string& targetId, int delta = 1);
     QuestProgress* FindProgressMutable(const std::string& questId);
     std::vector<QuestProgress> m_progress;

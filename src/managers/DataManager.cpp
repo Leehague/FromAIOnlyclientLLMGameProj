@@ -597,6 +597,8 @@ bool DataManager::LoadQuests() {
             spec.description = q.value("description", "");
             spec.prereqQuestId = q.value("prereq_quest_id", "");
             spec.giverNpcId = q.value("giver_npc_id", "npc_elder");
+            spec.turnInNpcId = q.value("turnin_npc_id", "");
+            spec.autoComplete = q.value("auto_complete", false);
             spec.systemIssued = q.value("system_issued", false);
             for (const auto& obj : q.at("objectives")) {
                 QuestObjectiveSpec os;

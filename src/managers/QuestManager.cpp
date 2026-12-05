@@ -51,7 +51,7 @@ QuestStatus QuestManager::GetQuestStatus(const std::string& questId) const {
 bool QuestManager::NpcHasReadyTurnIn(const std::string& npcId) const {
     const auto& data = GameManager::Get().Data();
     for (const auto& q : data.GetAllQuests()) {
-        if (q.giverNpcId == npcId && GetQuestStatus(q.id) == QuestStatus::ReadyToTurnIn) {
+        if (q.GetTurnInNpcId() == npcId && GetQuestStatus(q.id) == QuestStatus::ReadyToTurnIn) {
             return true;
         }
     }
@@ -155,9 +155,9 @@ bool QuestManager::HasWorldFlag(const std::string& flag) const {
 
 std::string QuestManager::FindRelevantQuestForNpc(const std::string& npcId) const {
     const auto& data = GameManager::Get().Data();
-    // 1. Ready to turn in
+    // 1. Ready to turn in (uses turnInNpcId if specified, otherwise giverNpcId)
     for (const auto& q : data.GetAllQuests()) {
-        if (q.giverNpcId == npcId && GetQuestStatus(q.id) == QuestStatus::ReadyToTurnIn) {
+        if (q.GetTurnInNpcId() == npcId && GetQuestStatus(q.id) == QuestStatus::ReadyToTurnIn) {
             return q.id;
         }
     }
@@ -171,7 +171,8 @@ std::string QuestManager::FindRelevantQuestForNpc(const std::string& npcId) cons
     }
     // 3. Currently active
     for (const auto& q : data.GetAllQuests()) {
-        if (q.giverNpcId == npcId && GetQuestStatus(q.id) == QuestStatus::Active) {
+        if ((q.giverNpcId == npcId || q.GetTurnInNpcId() == npcId) &&
+            GetQuestStatus(q.id) == QuestStatus::Active) {
             return q.id;
         }
     }
@@ -256,6 +257,20 @@ bool QuestManager::CompleteQuest(const std::string& questId, int choiceIndex) {
     return true;
 }
 
+void QuestManager::MarkQuestReadyOrAutoComplete(QuestProgress& qp, const QuestSpec& spec) {
+    const auto& data = GameManager::Get().Data();
+    qp.status = QuestStatus::ReadyToTurnIn;
+    if (spec.autoComplete && spec.choices.empty()) {
+        if (CompleteQuest(spec.id)) {
+            if (!spec.dialogueComplete.empty()) {
+                GameManager::Get().AddToast(spec.dialogueComplete, LIME, 4.2f);
+            }
+            return;
+        }
+    }
+    GameManager::Get().AddToast(data.FormatText("toast.quest_ready", {spec.title}), LIME, 3.5f);
+}
+
 void QuestManager::NotifyObjectiveProgress(const std::string& objType, const std::string& targetId, int delta) {
     if (delta <= 0) return;
     const auto& data = GameManager::Get().Data();
@@ -295,8 +310,7 @@ void QuestManager::NotifyObjectiveProgress(const std::string& objType, const std
         }
 
         if (changed && allDone) {
-            qp.status = QuestStatus::ReadyToTurnIn;
-            GameManager::Get().AddToast(data.FormatText("toast.quest_ready", {spec->title}), LIME, 3.5f);
+            MarkQuestReadyOrAutoComplete(qp, *spec);
         }
     }
 }
@@ -324,8 +338,7 @@ void QuestManager::NotifyTargetKilled(const std::string& targetId) {
             if (qp.counts[i] < obj.requiredCount) allDone = false;
         }
         if (changed && allDone) {
-            qp.status = QuestStatus::ReadyToTurnIn;
-            GameManager::Get().AddToast(data.FormatText("toast.quest_ready", {spec->title}), LIME, 3.5f);
+            MarkQuestReadyOrAutoComplete(qp, *spec);
         }
     }
 }
@@ -400,8 +413,7 @@ void QuestManager::SyncItemObjectives() {
         if (!hasDeliver) continue;
 
         if (qp.status == QuestStatus::Active && allDone) {
-            qp.status = QuestStatus::ReadyToTurnIn;
-            GameManager::Get().AddToast(data.FormatText("toast.quest_ready", {spec->title}), LIME, 3.5f);
+            MarkQuestReadyOrAutoComplete(qp, *spec);
         } else if (qp.status == QuestStatus::ReadyToTurnIn && !allDone) {
             qp.status = QuestStatus::Active;
         }

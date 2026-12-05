@@ -2395,12 +2395,19 @@ class DesignerCore:
         for q in quests:
             if not q.get("system_issued", False) and q.get("giver_npc_id") not in npcs:
                 issues.append(f"[quests.json] Quest '{q['id']}' unknown giver_npc_id '{q.get('giver_npc_id')}'")
+            turnin_npc = q.get("turnin_npc_id", "")
+            if turnin_npc and turnin_npc not in npcs:
+                issues.append(f"[quests.json] Quest '{q['id']}' unknown turnin_npc_id '{turnin_npc}'")
+            if "auto_complete" in q and not isinstance(q.get("auto_complete"), bool):
+                issues.append(f"[quests.json] Quest '{q['id']}' auto_complete must be boolean")
             for ch in q.get("choices", []):
                 if not isinstance(ch, dict) or not ch.get("id") or not ch.get("label"):
                     issues.append(f"[quests.json] Quest '{q['id']}' has invalid choice entry")
             for obj in q.get("objectives", []):
                 otype = obj.get("type", "kill")
                 tid = obj.get("target_id")
+                if obj.get("reward_item_id") and obj["reward_item_id"] not in items:
+                    issues.append(f"[quests.json] Quest '{q['id']}' objective unknown reward_item_id '{obj['reward_item_id']}'")
                 if otype == "kill":
                     if tid not in monsters and tid not in bosses:
                         issues.append(f"[quests.json] Quest '{q['id']}' unknown kill target_id '{tid}'")

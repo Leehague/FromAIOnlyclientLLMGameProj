@@ -1335,7 +1335,7 @@ int GameManager::RunSmokeTestVerification() {
             }
             m_saveManager->DeleteSave(kCurfewSlot);
         }
-        // Step 1-③: Accept ms1_ch1_hanyang_stealth & test Branch A (Undetected clear)
+        // Step 1-③: Accept ms1_ch1_hanyang_stealth & test Branch A (Undetected clear -> auto_complete + Pocheon Ch2 unlocked!)
         if (!m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth")) {
             std::cerr << "[SmokeTest] FAIL: Could not accept ms1_ch1_hanyang_stealth\n";
             return 93;
@@ -1344,12 +1344,35 @@ int GameManager::RunSmokeTestVerification() {
             std::cerr << "[SmokeTest] FAIL: Quest Log active/completed count mismatch (expected 1 active, 2 completed)\n";
             return 113;
         }
+        // Verify turnin_npc_id routing independently (giver=npc_hanyang_scholar, turnin=npc_pocheon_monk)
+        {
+            const QuestSpec* qStealth = m_dataManager->GetQuestSpec("ms1_ch1_hanyang_stealth");
+            if (!qStealth || !qStealth->autoComplete || qStealth->GetTurnInNpcId() != "npc_pocheon_monk") {
+                std::cerr << "[SmokeTest] FAIL: ms1_ch1_hanyang_stealth auto_complete/turnin_npc_id metadata mismatch\n";
+                return 155;
+            }
+            nlohmann::json savedQ = m_questManager->Serialize();
+            nlohmann::json testReady = savedQ;
+            testReady["ms1_ch1_hanyang_stealth"]["status"] = "ready";
+            testReady["ms1_ch1_hanyang_stealth"]["counts"] = nlohmann::json::array({1});
+            m_questManager->Deserialize(testReady);
+            if (m_questManager->NpcHasReadyTurnIn("npc_hanyang_scholar") ||
+                !m_questManager->NpcHasReadyTurnIn("npc_pocheon_monk") ||
+                m_questManager->FindRelevantQuestForNpc("npc_pocheon_monk") != "ms1_ch1_hanyang_stealth") {
+                std::cerr << "[SmokeTest] FAIL: Separate turnin_npc_id routing failed\n";
+                return 156;
+            }
+            m_questManager->Deserialize(savedQ);
+        }
+        int goldBeforeEscape = m_economyManager->GetGold();
         m_entityManager->InteractMapObjectById("hanyang_east_gate");
-        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::ReadyToTurnIn) {
-            std::cerr << "[SmokeTest] FAIL: Undetected stealth branch did not reach ReadyToTurnIn\n";
+        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::Completed ||
+            m_economyManager->GetGold() <= goldBeforeEscape ||
+            !m_questManager->NpcHasAvailableOffer("npc_pocheon_monk")) {
+            std::cerr << "[SmokeTest] FAIL: Undetected stealth branch did not auto-complete & unlock Pocheon Ch2\n";
             return 94;
         }
-        // Branch B: Spotted guard relays alert across chain -> Captain alerted -> must defeat Captain!
+        // Branch B: Spotted guard relays alert across chain -> Captain alerted -> must defeat Captain -> auto_complete!
         StartNewGame("StealthAlertTester");
         m_questManager->AcceptQuest("ms1_ch1_hanyang_stealth");
         m_entityManager->PropagateGuardAlert(0);
@@ -1361,13 +1384,13 @@ int GameManager::RunSmokeTestVerification() {
         }
         // Gate must be blocked once captain alerted
         m_entityManager->InteractMapObjectById("hanyang_east_gate");
-        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") == QuestStatus::ReadyToTurnIn) {
+        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::Active) {
             std::cerr << "[SmokeTest] FAIL: Compromised stealth gate wrongly cleared without defeating Captain\n";
             return 96;
         }
         m_questManager->NotifyTargetKilled("hanyang_podu_captain");
-        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::ReadyToTurnIn) {
-            std::cerr << "[SmokeTest] FAIL: Defeating alerted Podu Captain did not complete stealth branch\n";
+        if (m_questManager->GetQuestStatus("ms1_ch1_hanyang_stealth") != QuestStatus::Completed) {
+            std::cerr << "[SmokeTest] FAIL: Defeating alerted Podu Captain did not auto-complete stealth branch\n";
             return 97;
         }
 

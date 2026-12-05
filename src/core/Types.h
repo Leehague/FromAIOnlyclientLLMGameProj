@@ -548,7 +548,10 @@ struct QuestSpec {
     std::string description;
     std::string prereqQuestId;
     std::string giverNpcId;
+    std::string turnInNpcId;   // Optional separate turn-in NPC (empty -> defaults to giverNpcId)
+    bool autoComplete = false; // If true, auto-completes immediately when all objectives finish
     bool systemIssued = false; // True for NPC-less system quests
+    const std::string& GetTurnInNpcId() const { return turnInNpcId.empty() ? giverNpcId : turnInNpcId; }
     std::vector<QuestObjectiveSpec> objectives;
     int rewardGold = 0;
     int rewardExp = 0;

@@ -461,6 +461,8 @@
       "description": "자신의 치부 장부를 잃어버려 의심병에 사로잡힌 병조 판서가 오늘 사직한 이도를 정적의 첩자나 임금의 감시자로 확신하고 이유조차 함구한 추포령을 내렸습니다! 포졸들의 시야를 피해 흥인지문을 은밀 돌파하세요. (포두 대장에게 발각 전파 시 대장을 격파해야 돌파 가능!)",
       "prereq_quest_id": "ms1_ch0b_hanyang_curfew",
       "giver_npc_id": "npc_hanyang_scholar",
+      "turnin_npc_id": "npc_pocheon_monk",
+      "auto_complete": true,
       "objectives": [
         {
           "type": "stealth",

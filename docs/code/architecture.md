@@ -96,7 +96,7 @@ Shutdown (11 → 1):
 * **상시 능력치 키 추가**: `EntityManager::RecalculatePlayerStats()`와 `FormatBonusStatsSummary()`(`kOrder`)에 키 추가 + `data/strings.json`(`stats.extra.<key>`) 등록.
 
 ### 3.3 비전투 퀘스트 목표 / NPC 역할 / 멀티턴 대화 확장
-* **퀘스트 목표(`type`)**: `QuestManager`에 `Notify*()` 메서드 추가 → `EntityManager`/`UIManager`에서 트리거 → `designer_core.py`(`validate_all`)에 목표 검증 분기 추가. 목표 완료 시 개별 아이템 선물이 필요하면 목표 JSON에 `reward_item_id` / `reward_item_count`를 지정한다(`QuestManager::NotifyObjectiveProgress()`에서 자동 지급).
+* **퀘스트 목표(`type`) & 완료 분기(`turnin_npc_id` / `auto_complete`)**: `QuestManager`에 `Notify*()` 메서드 추가 → `EntityManager`/`UIManager`에서 트리거 → `designer_core.py`(`validate_all`)에 목표 검증 분기 추가. 목표 완료 시 개별 아이템 선물이 필요하면 목표 JSON에 `reward_item_id` / `reward_item_count`를 지정한다(`QuestManager::NotifyObjectiveProgress()`에서 자동 지급). 또한 `QuestSpec`의 선택 필드 **`turnin_npc_id`**(미지정 시 `giver_npc_id` 폴백, HUD 트래커·NPC `?` 마커·전체 지도 연동)로 의뢰 수락·보고 NPC를 분리하거나, **`auto_complete: true`**(`MarkQuestReadyOrAutoComplete`)로 목표 달성 즉시 자동 완료·보상 지급 및 다음 퀘스트 해금을 처리할 수 있다.
 * **멀티턴 대화 시퀀서 (`dialogue_*_turns[]`, `talk_turns[]`)**: `QuestSpec`의 `dialogue_offer_turns`·`dialogue_progress_turns`·`dialogue_complete_turns` 및 `talk` 목표의 `talk_turns`에 `{speaker, portrait_art_id, text}` 배열을 작성하면 `UIManager::RenderDialoguePanel()`이 화자 이름·초상화(`DrawDialoguePortrait`, `$PLAYER` 자동 해석)·턴 진행도(`1 / N`)·`[다음 ▶]`(`Space`/`Enter`/`E`) 흐름으로 1줄씩 재생한다.
 * **NPC 역할(`role`)**: `EntityManager::RenderNpc()`(근접 힌트 키) → `UIManager::InteractWithNpc()` 분기 → `UIManager::RenderNpcServicePanel()` / `RenderShopPanel()` 카드 및 인라인 `[의뢰 대화하기 (!)]`/`[대화하기]` 버튼 추가 → `data/strings.json` 라벨 등록.
 

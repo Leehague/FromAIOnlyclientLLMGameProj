@@ -1040,7 +1040,11 @@ void UIManager::RenderQuestTracker() const {
                 y += 18.0f;
             }
             if (qp.status == QuestStatus::ReadyToTurnIn && y + 13.0f <= maxBottom) {
-                res.DrawTextKRFit(data.GetText("hud.quest_turnin_hint"), box.x + 13, y, contentW, 12.5f, accent, 10.0f, 0);
+                const NpcSpec* turnInNpc = !qs->turnInNpcId.empty() ? data.GetNpcSpec(qs->turnInNpcId) : nullptr;
+                std::string hint = turnInNpc
+                    ? data.FormatText("hud.quest_turnin_npc_fmt", {turnInNpc->name})
+                    : data.GetText("hud.quest_turnin_hint");
+                res.DrawTextKRFit(hint, box.x + 13, y, contentW, 12.5f, accent, 10.0f, 0);
             }
             break;
         }
@@ -3449,7 +3453,9 @@ void UIManager::RenderWorldMapPanel() {
             int shownQ = 0;
             for (const auto& q : data.GetAllQuests()) {
                 const NpcSpec* giver = data.GetNpcSpec(q.giverNpcId);
-                if (!giver || giver->mapId != sel->id) continue;
+                const NpcSpec* turnIn = data.GetNpcSpec(q.GetTurnInNpcId());
+                bool inRegion = (giver && giver->mapId == sel->id) || (turnIn && turnIn->mapId == sel->id);
+                if (!inRegion) continue;
                 QuestStatus st = quests.GetQuestStatus(q.id);
                 if (st == QuestStatus::NotStarted) continue;
                 if (iy + 16.0f > infoPanel.y + infoPanel.height - 8.0f) break;
