@@ -86,8 +86,8 @@
 505 assets/items/item_sword_runic.png
 506 assets/items/item_armor_leather.png
 507 assets/items/item_armor_knight.png
-508 assets/items/item_armor_ashen.png
-509 assets/items/item_ashen_crown.png
+508 assets/items/item_armor_dragonscale.png
+509 assets/items/item_sansin_jade.png
 510 assets/items/item_sword_ember.png
 511 assets/items/item_rice_cake.png
 512 assets/items/item_staff_dosa.png

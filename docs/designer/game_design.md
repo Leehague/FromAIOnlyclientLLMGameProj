@@ -97,8 +97,8 @@
 | `armor_leather` | 무명 도포 | `armor` | 90 | DEF +5, MaxHP +25 (`agi +2, evasion +4%`) | 506 |
 | `robe_dosa` | 청운 도사복 | `armor` | 210 | DEF +8, MaxHP +45 (`int +4, luk +3, evasion +5%, skill_power +10%`) | 506(임시→513) |
 | `armor_knight` | 두정갑 | `armor` | 220 | DEF +11, MaxHP +60 (`str +2, agi +2, evasion +4%`) | 507 |
-| `armor_ashen` | 흑철 용린갑 | `armor` | 400 | DEF +18, MaxHP +110 (`str +3, int +3, evasion +7%, lifesteal +4%`) | 508 |
-| `ashen_crown` | 산신령의 옥패 | `quest` | 0 | 보유 패시브 유물 (`str/agi/int/luk +3, crit_chance +10%, skill_power +20%, gold_bonus +25%`) | 509 |
+| `armor_dragonscale` | 흑철 용린갑 | `armor` | 400 | DEF +18, MaxHP +110 (`str +3, int +3, evasion +7%, lifesteal +4%`) | 508 |
+| `sansin_jade` | 산신령의 옥패 | `quest` | 0 | 보유 패시브 유물 (`str/agi/int/luk +3, crit_chance +10%, skill_power +20%, gold_bonus +25%`) | 509 |
 
 ---
 

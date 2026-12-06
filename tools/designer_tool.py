@@ -1,5 +1,5 @@
 """
-Unified CLI + Desktop UI entrypoint for Chronicle of the Ashen Crown Game Designer Tool.
+Unified CLI + Desktop UI entrypoint for Chronicle of Mount Jangbaek Game Designer Tool.
 
 Usage:
   python tools/designer_tool.py ui                          # Launch Desktop GUI
@@ -59,7 +59,7 @@ def _emit(data: Any, as_json: bool, human_fn=None) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="designer_tool.py",
-        description="Chronicle of the Ashen Crown — Game Designer Tool (UI + CLI)",
+        description="Chronicle of Mount Jangbaek — Game Designer Tool (UI + CLI)",
     )
     parser.add_argument("--root", default=None, help="Optional project root directory override")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON (recommended for LLM/CLI automation)")

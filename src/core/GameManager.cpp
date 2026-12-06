@@ -726,10 +726,10 @@ int GameManager::RunSmokeTestVerification() {
             return 38;
         }
 
-        // Special equipment (sword_ember) & passive relic (ashen_crown) grant additional stats
+        // Special equipment (sword_ember) & passive relic (sansin_jade) grant additional stats
         m_economyManager->AddItem("sword_ember", 1);
         m_economyManager->UseOrEquipItem("sword_ember");
-        m_economyManager->AddItem("ashen_crown", 1);
+        m_economyManager->AddItem("sansin_jade", 1);
         if (p.lifestealPct <= 0.0f || p.armorPen <= 0 || p.totalStr <= p.baseStr || p.totalLuk <= p.baseLuk) {
             std::cerr << "[SmokeTest] FAIL: Special equipment / relic bonus stats not applied\n";
             return 39;
@@ -1092,17 +1092,17 @@ int GameManager::RunSmokeTestVerification() {
         }
 
         const ItemSpec* emberSword = m_dataManager->GetItemSpec("sword_ember");
-        const ItemSpec* ashenArmor = m_dataManager->GetItemSpec("armor_ashen");
+        const ItemSpec* dragonscaleArmor = m_dataManager->GetItemSpec("armor_dragonscale");
         if (!emberSword || !emberSword->visual.hasSlashTint || emberSword->visual.weaponArtId != 510 ||
-            !ashenArmor || !ashenArmor->visual.hasPaletteSwap || !ashenArmor->visual.hasAura) {
-            std::cerr << "[SmokeTest] FAIL: ItemVisualSpec data missing for sword_ember/armor_ashen\n";
+            !dragonscaleArmor || !dragonscaleArmor->visual.hasPaletteSwap || !dragonscaleArmor->visual.hasAura) {
+            std::cerr << "[SmokeTest] FAIL: ItemVisualSpec data missing for sword_ember/armor_dragonscale\n";
             return 78;
         }
 
         m_economyManager->AddItem("sword_ember", 1);
         m_economyManager->UseOrEquipItem("sword_ember");
-        m_economyManager->AddItem("armor_ashen", 1);
-        m_economyManager->UseOrEquipItem("armor_ashen");
+        m_economyManager->AddItem("armor_dragonscale", 1);
+        m_economyManager->UseOrEquipItem("armor_dragonscale");
 
         Color emberSlash = m_combatManager->GetEquippedWeaponSlashTint();
         if (emberSlash.r < 220 || emberSlash.b > 100) {

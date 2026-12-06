@@ -9,7 +9,7 @@
 - **기술 스택**: C++17, `raylib 5.5`, `nlohmann/json 3.11.3`, CMake (Windows Visual Studio 2022 MSVC x64, `/utf-8`)
 - **빌드 및 자동 검증**:
   - 빌드 & 스모크 테스트: `powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest`
-  - 실행 파일: `build\Release\AshenCrownRPG.exe` (검증 모드: `--smoke-test`)
+  - 실행 파일: `build\Release\JangbaekRPG.exe` (검증 모드: `--smoke-test`)
 - **GitHub 원격 저장소**: `https://github.com/Leehague/FromAIOnlyclientLLMGameProj.git` (`build/` 등 빌드 산출물은 `.gitignore`로 제외)
 
 ---
@@ -33,7 +33,7 @@
 4. **몬스터/보스 AI 길찾기**:
    - 몬스터 및 보스 추적은 `MapManager::FindPath`의 8방향 타일 기반 A\*(코너 끼임 방지 + 대형 개체 여유 반경 + 주기적 재탐색)를 사용한다.
 5. **빌드 & 검증**:
-   - `[에이전트 모드]`에서 코드나 데이터를 수정한 경우, 가능하면 Release 빌드 및 `AshenCrownRPG.exe --smoke-test`로 정상 로딩과 동작을 검증한다.
+   - `[에이전트 모드]`에서 코드나 데이터를 수정한 경우, 가능하면 Release 빌드 및 `JangbaekRPG.exe --smoke-test`로 정상 로딩과 동작을 검증한다.
 6. **기획자용 툴 CLI 사용 시 참조**:
    - 맵 제작/수정·아트 업로드·아트 요구사항 조회/등록·기획 JSON 편집·로비/인플레이 UI 편집·스킬 편집·역할별 문서(`docs`) 편집 등 미리 구현된 기획자용 툴을 CLI 기반으로 구동할 때만 [docs/code/designer_tool_cli.md](docs/code/designer_tool_cli.md)를 먼저 읽고 해당 명령을 사용한다.
 7. **`[기획자 모드]` 동작 규칙 (기획자 툴 CLI 전용 · `docs/designer/` 소유)**:
@@ -65,7 +65,7 @@
         - 승격 후 규격·컨셉 설명 보강이 필요하면 `python tools/designer_tool.py docs ... --role art` CLI로 **`docs/art/art_resources.md`** 등 `docs/art/` 하위 문서를 최신화한다.
         - 임시 `art_id`를 쓰던 기획 JSON의 `art_id`/`icon_art_id` 교체만 `designer_tool.py doc set`으로 최소 범위 허용한다.
      5. **검증 및 커밋/푸시 (2단계 확정 시에만)**:
-        - 정식 승격 완료 후 `python tools/designer_tool.py art verify --json`, `python tools/designer_tool.py validate --json`, `AshenCrownRPG.exe --smoke-test`로 누락 텍스처 0건과 정상 로딩을 검증한 뒤 Git 커밋·푸시를 진행한다.
+        - 정식 승격 완료 후 `python tools/designer_tool.py art verify --json`, `python tools/designer_tool.py validate --json`, `JangbaekRPG.exe --smoke-test`로 누락 텍스처 0건과 정상 로딩을 검증한 뒤 Git 커밋·푸시를 진행한다.
    - **금지 사항**:
      - **C++ 소스(`src/`), 빌드 설정(`CMakeLists.txt`, `build.ps1`), 기획자 툴 코드(`tools/designer_*.py`), 맵 타일(`data/maps/*.txt`), 게임 기획 수치/밸런스/퀘스트/스킬 로직, `docs/designer/`, `docs/code/`, `README.md` 등 아트 리소스·`art_staging/`·`docs/art/` 범위를 벗어난 파일은 절대 수정하지 않는다.**
      - 요청에 아트 리소스·`docs/art/` 외의 코드/기획/툴 작업이 포함된 경우 임의로 수정하지 말고, 범위 외 사항임을 안내한 뒤 **`[에이전트 모드]` 또는 `[기획자 모드]` 전환** 여부를 사용자에게 먼저 확인한다.

@@ -1,5 +1,5 @@
 """
-Desktop GUI for Chronicle of the Ashen Crown - Game Designer Tool.
+Desktop GUI for Chronicle of Mount Jangbaek - Game Designer Tool.
 Uses Python standard tkinter + Pillow (PIL.ImageTk) and calls tools/designer_core.py.
 
 Tabs:

@@ -1,5 +1,5 @@
 """
-Core backend for Chronicle of the Ashen Crown - Game Designer Tool.
+Core backend for Chronicle of Mount Jangbaek - Game Designer Tool.
 Shared by BOTH the Desktop GUI (tools/designer_ui.py) and CLI (tools/designer_tool.py).
 
 Features:

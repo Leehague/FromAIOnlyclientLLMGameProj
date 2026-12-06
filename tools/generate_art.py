@@ -1,5 +1,5 @@
 """
-Art Resource Generator for Chronicle of the Ashen Crown
+Art Resource Generator for Chronicle of Mount Jangbaek
 Reads data/art_mapping.txt and produces PNG assets specified in docs/art/art_resources.md
 with cohesive dark-fantasy 2D pixel art and exact sprite-sheet alignment.
 """
@@ -562,7 +562,7 @@ def gen_boss_sheet() -> Image.Image:
 
             # Crowned Horned Helmet
             px_ellipse(d, cx - 12, cy - 30 + bob, cx + 12, cy - 10 + bob, (48, 46, 58, 255), outline)
-            # Ashen Crown horns
+            # Dokkaebi King horns
             d.polygon([(cx - 11, cy - 26 + bob), (cx - 18, cy - 40 + bob), (cx - 5, cy - 28 + bob)], fill=(215, 172, 68, 255), outline=outline)
             d.polygon([(cx + 11, cy - 26 + bob), (cx + 18, cy - 40 + bob), (cx + 5, cy - 28 + bob)], fill=(215, 172, 68, 255), outline=outline)
             d.polygon([(cx - 4, cy - 28 + bob), (cx, cy - 39 + bob), (cx + 4, cy - 28 + bob)], fill=(235, 195, 85, 255), outline=outline)
@@ -665,7 +665,7 @@ def gen_item_icon(art_id: int) -> Image.Image:
         px_rect(d, 11, 10, 20, 18, trim_col)
         px_rect(d, 13, 12, 18, 16, main_col)
 
-    elif art_id == 509:  # Ashen Crown
+    elif art_id == 509:  # Sansin Jade Relic
         d.polygon([
             (4, 24), (5, 10), (11, 16), (16, 7), (21, 16), (27, 10), (28, 24)
         ], fill=(232, 186, 68, 255), outline=outline)

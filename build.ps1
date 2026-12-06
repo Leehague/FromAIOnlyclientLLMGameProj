@@ -28,7 +28,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "CMake build failed with exit code $LASTEXITCODE"
 }
 
-$exe = Join-Path (Get-Location) "build\$Config\AshenCrownRPG.exe"
+$exe = Join-Path (Get-Location) "build\$Config\JangbaekRPG.exe"
 Write-Host "[Build] Executable ready: $exe" -ForegroundColor Green
 
 if ($SmokeTest) {

@@ -1,4 +1,4 @@
-"""Low-overhead JSONL subprocess bridge to `AshenCrownRPG.exe --rl-env`."""
+"""Low-overhead JSONL subprocess bridge to `JangbaekRPG.exe --rl-env`."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ from typing import Any, Dict, List, Optional
 def resolve_default_exe(project_root: Optional[Path] = None) -> Path:
     root = project_root or Path(__file__).resolve().parents[2]
     candidates = [
-        root / "build" / "Release" / "AshenCrownRPG.exe",
-        root / "build" / "RelWithDebInfo" / "AshenCrownRPG.exe",
-        root / "build" / "Debug" / "AshenCrownRPG.exe",
+        root / "build" / "Release" / "JangbaekRPG.exe",
+        root / "build" / "RelWithDebInfo" / "JangbaekRPG.exe",
+        root / "build" / "Debug" / "JangbaekRPG.exe",
     ]
     for cand in candidates:
         if cand.exists():

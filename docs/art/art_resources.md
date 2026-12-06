@@ -118,8 +118,8 @@
 | `505` | `assets/items/item_sword_runic.png` | 32×32 | 푸른 벽사 문양과 별빛이 새겨진 보검 사인참사검 (`-45°` 무기 소켓 겸용) |
 | `506` | `assets/items/item_armor_leather.png` | 32×32 | 움직임이 가벼운 소박한 미색 삼베·무명 도포 아이콘 |
 | `507` | `assets/items/item_armor_knight.png` | 32×32 | 붉은 바탕에 구리·황동 못을 박은 조선 갑주 두정갑 아이콘 |
-| `508` | `assets/items/item_armor_ashen.png` | 32×32 | 도깨비불을 막아내는 흑철 비늘 갑주 흑철 용린갑 아이콘 |
-| `509` | `assets/items/item_ashen_crown.png` | 32×32 | 대도깨비 토벌의 증표인 청옥빛 영험한 산신령의 옥패 아이콘 |
+| `508` | `assets/items/item_armor_dragonscale.png` | 32×32 | 도깨비불을 막아내는 흑철 비늘 갑주 흑철 용린갑 아이콘 |
+| `509` | `assets/items/item_sansin_jade.png` | 32×32 | 대도깨비 토벌의 증표인 청옥빛 영험한 산신령의 옥패 아이콘 |
 | `510` | `assets/items/item_sword_ember.png` | 32×32 | 화귀의 붉은 불꽃이 서린 흑철 신검 적염 칠지도 (`-45°` 무기 소켓 겸용) |
 | `511` | `assets/items/item_rice_cake.png` | 32×32 | 나무 접시 위 초록 쑥떡과 콩고물 — 도깨비 쑥떡 |
 | `512` | `assets/items/item_staff_dosa.png` | 32×32 | 복숭아·대추나무에 노란 도술 부적을 감은 태을 목검 (`-45°` 무기 소켓 겸용) |
@@ -152,7 +152,7 @@
    ```powershell
    python tools/designer_tool.py docs write --role art --file art_resources.md --content-file <파일> --json
    ```
-5. **필수 검증**: `python tools/designer_tool.py art verify --json` → `python tools/designer_tool.py validate --json` → `.\build\Release\AshenCrownRPG.exe --smoke-test`
+5. **필수 검증**: `python tools/designer_tool.py art verify --json` → `python tools/designer_tool.py validate --json` → `.\build\Release\JangbaekRPG.exe --smoke-test`
 
 ### 3.8 툴로 추가 업로드된 아트 리소스
 | Art ID | 경로 | 규격 | 아트 컨셉 |

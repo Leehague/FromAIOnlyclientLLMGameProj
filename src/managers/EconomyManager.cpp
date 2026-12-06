@@ -285,9 +285,15 @@ void EconomyManager::Deserialize(const nlohmann::json& j) {
     m_weaponEnhanceLevel = std::clamp(j.value("weapon_enhance_level", 0), 0, kMaxEnhanceLevel);
     m_armorEnhanceLevel = std::clamp(j.value("armor_enhance_level", 0), 0, kMaxEnhanceLevel);
 
+    auto migrateItemId = [](std::string id) -> std::string {
+        if (id == "armor_ashen") return "armor_dragonscale";
+        if (id == "ashen_crown") return "sansin_jade";
+        return id;
+    };
+
     if (j.contains("inventory") && j["inventory"].is_array()) {
         for (const auto& entry : j["inventory"]) {
-            std::string id = entry.value("item_id", "");
+            std::string id = migrateItemId(entry.value("item_id", ""));
             int cnt = entry.value("count", 0);
             if (!id.empty() && cnt > 0 && data.GetItemSpec(id) != nullptr) {
                 AddItem(id, cnt);
@@ -295,11 +301,11 @@ void EconomyManager::Deserialize(const nlohmann::json& j) {
         }
     }
 
-    std::string eqW = j.value("equipped_weapon_id", "");
+    std::string eqW = migrateItemId(j.value("equipped_weapon_id", ""));
     if (!eqW.empty() && GetItemCount(eqW) > 0 && data.GetItemSpec(eqW) != nullptr) {
         m_equippedWeaponId = eqW;
     }
-    std::string eqA = j.value("equipped_armor_id", "");
+    std::string eqA = migrateItemId(j.value("equipped_armor_id", ""));
     if (!eqA.empty() && GetItemCount(eqA) > 0 && data.GetItemSpec(eqA) != nullptr) {
         m_equippedArmorId = eqA;
     }

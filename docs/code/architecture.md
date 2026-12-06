@@ -127,7 +127,7 @@ Shutdown (11 → 1):
    * 격리된 테스트 슬롯(`93~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
    * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다.
    * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
-   * **헤드리스 RL 브릿지 (`AshenCrownRPG.exe --rl-env`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py))와 `MaskablePPO`/Self-Play 대응 Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py))로 `mindscape`(16d→8a) 및 `boss`(12d→8a) 아레나를 실제 C++ 전투 물리로 고속 실행한다.
+   * **헤드리스 RL 브릿지 (`JangbaekRPG.exe --rl-env`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py))와 `MaskablePPO`/Self-Play 대응 Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py))로 `mindscape`(16d→8a) 및 `boss`(12d→8a) 아레나를 실제 C++ 전투 물리로 고속 실행한다.
 
 ---
 
