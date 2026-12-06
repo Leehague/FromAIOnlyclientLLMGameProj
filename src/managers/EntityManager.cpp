@@ -840,8 +840,8 @@ void EntityManager::UpdatePlayer(float dt) {
     m_player.energy = std::min(static_cast<float>(m_player.maxEnergy), m_player.energy + m_player.energyRegenPerSec * dt);
     m_player.status.Update(dt);
 
-    // Block movement/combat inputs while modal UI or player stun is active
-    bool uiBlocking = ui.IsBlockingGameplayInput();
+    // Block movement/combat inputs while modal UI, headless RL control, or player stun is active
+    bool uiBlocking = m_headlessPlayerControlled || ui.IsBlockingGameplayInput();
     bool stunned = m_player.status.IsStunned();
     const auto& input = GameManager::Get().Input();
 
@@ -999,7 +999,10 @@ void EntityManager::UpdatePlayer(float dt) {
         }
     }
 
-    // Town Healing Fountain aura (restores HP, MP & Energy)
+    // Town Healing Fountain aura & portal warp detection (skipped in headless RL arenas)
+    if (m_headlessPlayerControlled) {
+        return;
+    }
     auto& mapMgr = GameManager::Get().Map();
     bool needsFountain = (m_player.hp < m_player.maxHp) ||
                          (m_player.mp < static_cast<float>(m_player.maxMp)) ||
@@ -1875,6 +1878,11 @@ void EntityManager::UpdateBoss(float dt) {
         if (dist <= m_boss.radius + m_player.radius + 8.0f) {
             combat.DamagePlayer(static_cast<int>(spec->atk * 1.4f), m_boss.pos);
         }
+    } else if (m_bossExternalStepped) {
+        // External RL step loop invokes ExecuteBossAtomicAction directly; keep locomotion smooth between sub-steps
+        if (m_boss.lastAction == BossActionId::ChaseAStar || m_boss.lastAction == BossActionId::IdleReposition) {
+            ExecuteBossAtomicAction(m_boss.lastAction, *spec, nullptr, dt);
+        }
     } else if (m_bossRLPolicy || spec->hasBehaviorTree) {
         // Atomic-Action Behavior Tree / RL MDP Policy Pipeline
         const BossBTNode* chosenNode = nullptr;
@@ -2109,6 +2117,7 @@ void EntityManager::FinishMindscapeTrial(bool applyBreakthrough) {
 }
 
 void EntityManager::OnMirrorSelfDefeated() {
+    if (GameManager::Get().IsHeadless()) return;
     if (!m_mindscapeTrial.active) return;
     m_mindscapeTrial.highestStageCleared = std::max(m_mindscapeTrial.highestStageCleared, m_mindscapeTrial.currentStage);
     m_mindscapeTrial.awaitingNextDecision = true;
@@ -2119,6 +2128,7 @@ void EntityManager::OnMirrorSelfDefeated() {
 }
 
 void EntityManager::OnPlayerDefeatedInMindscape() {
+    if (GameManager::Get().IsHeadless()) return;
     if (!m_mindscapeTrial.active) return;
     const auto& data = GameManager::Get().Data();
     if (m_mindscapeTrial.highestStageCleared >= 1) {
@@ -2154,6 +2164,344 @@ MirrorSelfObservation EntityManager::ComputeMirrorObservation() const {
     obs.features[14] = (!m_mirrorSelf.skillCooldowns.empty() && m_mirrorSelf.skillCooldowns[0] <= 0.0f) ? 1.0f : 0.0f;
     obs.features[15] = std::clamp(static_cast<float>(m_mirrorSelf.modelProfile.stage) / 6.0f, 0.0f, 1.0f);
     return obs;
+}
+
+MirrorSelfObservation EntityManager::ComputePlayerObservation() const {
+    MirrorSelfObservation obs{};
+    Vector2 oppPos = m_player.pos;
+    float oppHpRatio = 0.0f;
+    float oppMpRatio = 0.0f;
+    float oppEnRatio = 0.0f;
+    bool oppAttacking = false;
+    bool oppDosul = false;
+
+    if (m_mirrorSelf.active && m_mirrorSelf.alive) {
+        oppPos = m_mirrorSelf.pos;
+        oppHpRatio = static_cast<float>(m_mirrorSelf.hp) / static_cast<float>(std::max(1, m_mirrorSelf.maxHp));
+        oppMpRatio = m_mirrorSelf.mp / static_cast<float>(std::max(1, m_mirrorSelf.maxMp));
+        oppEnRatio = m_mirrorSelf.energy / static_cast<float>(std::max(1, m_mirrorSelf.maxEnergy));
+        oppAttacking = (m_mirrorSelf.attackTimer > 0.0f);
+        oppDosul = (m_mirrorSelf.dosulCastTimer > 0.0f);
+    } else if (m_boss.active && m_boss.alive) {
+        oppPos = m_boss.pos;
+        oppHpRatio = static_cast<float>(m_boss.hp) / static_cast<float>(std::max(1, m_boss.maxHp));
+        oppAttacking = (m_boss.chargeTelegraphTimer > 0.0f || m_boss.chargeActiveTimer > 0.0f);
+        oppDosul = m_boss.enraged;
+    }
+
+    Vector2 diff{oppPos.x - m_player.pos.x, oppPos.y - m_player.pos.y};
+    float dist = VecLen(diff);
+    Vector2 dir = (dist > 0.001f) ? Vector2{diff.x / dist, diff.y / dist} : Vector2{1.0f, 0.0f};
+    const auto& skills = GameManager::Get().Skills();
+
+    obs.features[0]  = std::clamp(static_cast<float>(m_player.hp) / static_cast<float>(std::max(1, m_player.maxHp)), 0.0f, 1.0f);
+    obs.features[1]  = std::clamp(m_player.mp / static_cast<float>(std::max(1, m_player.maxMp)), 0.0f, 1.0f);
+    obs.features[2]  = std::clamp(m_player.energy / static_cast<float>(std::max(1, m_player.maxEnergy)), 0.0f, 1.0f);
+    obs.features[3]  = std::clamp(static_cast<float>(m_player.status.shieldHp) / static_cast<float>(std::max(1, m_player.maxHp)), 0.0f, 1.0f);
+    obs.features[4]  = std::clamp(oppHpRatio, 0.0f, 1.0f);
+    obs.features[5]  = std::clamp(oppMpRatio, 0.0f, 1.0f);
+    obs.features[6]  = std::clamp(oppEnRatio, 0.0f, 1.0f);
+    obs.features[7]  = std::clamp(dist / 320.0f, 0.0f, 1.0f);
+    obs.features[8]  = dir.x;
+    obs.features[9]  = dir.y;
+    obs.features[10] = oppAttacking ? 1.0f : 0.0f;
+    obs.features[11] = oppDosul ? 1.0f : 0.0f;
+    obs.features[12] = (m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[13] = (m_player.dashCooldownTimer <= 0.0f && m_player.dashTimer <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[14] = (skills.GetUnlockedSlotCount() > 0 && !skills.GetEquippedSkillId(0).empty() && skills.GetSlotCooldown(0) <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[15] = std::clamp(static_cast<float>(m_player.level) / 20.0f, 0.0f, 1.0f);
+    return obs;
+}
+
+std::array<bool, static_cast<size_t>(MirrorSelfActionId::Count)> EntityManager::ComputeMirrorActionMask() const {
+    std::array<bool, static_cast<size_t>(MirrorSelfActionId::Count)> mask{};
+    mask[static_cast<size_t>(MirrorSelfActionId::IdleStrafe)]  = true;
+    mask[static_cast<size_t>(MirrorSelfActionId::ChaseMelee)]  = true;
+    mask[static_cast<size_t>(MirrorSelfActionId::RetreatKite)] = true;
+    mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)]  = (m_mirrorSelf.attackCooldownTimer <= 0.0f);
+    mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)]   = (m_mirrorSelf.dashCooldownTimer <= 0.0f && m_mirrorSelf.dashTimer <= 0.0f);
+
+    const auto& data = GameManager::Get().Data();
+    for (size_t i = 0; i < 3; ++i) {
+        bool valid = false;
+        if (i < m_mirrorSelf.equippedSkillIds.size() &&
+            (i >= m_mirrorSelf.skillCooldowns.size() || m_mirrorSelf.skillCooldowns[i] <= 0.0f)) {
+            const SkillSpec* sk = data.GetSkillSpec(m_mirrorSelf.equippedSkillIds[i]);
+            if (sk && (sk->school != SkillSchool::Dosul || m_mirrorSelf.canUseDosul)) {
+                bool canPay = true;
+                if (sk->costType == SkillCostType::Mp) canPay = (m_mirrorSelf.mp >= static_cast<float>(sk->costAmount));
+                else if (sk->costType == SkillCostType::Energy) canPay = (m_mirrorSelf.energy >= static_cast<float>(sk->costAmount));
+                else if (sk->costType == SkillCostType::Hp) canPay = (m_mirrorSelf.hp > sk->costAmount);
+                valid = canPay;
+            }
+        }
+        mask[static_cast<size_t>(MirrorSelfActionId::CastSkill0) + i] = valid;
+    }
+    return mask;
+}
+
+std::array<bool, static_cast<size_t>(MirrorSelfActionId::Count)> EntityManager::ComputePlayerActionMask() const {
+    std::array<bool, static_cast<size_t>(MirrorSelfActionId::Count)> mask{};
+    mask[static_cast<size_t>(MirrorSelfActionId::IdleStrafe)]  = true;
+    mask[static_cast<size_t>(MirrorSelfActionId::ChaseMelee)]  = true;
+    mask[static_cast<size_t>(MirrorSelfActionId::RetreatKite)] = true;
+    mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)]  =
+        (m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll));
+    mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)]   =
+        (m_player.dashCooldownTimer <= 0.0f && m_player.dashTimer <= 0.0f);
+
+    const auto& data = GameManager::Get().Data();
+    const auto& skills = GameManager::Get().Skills();
+    int slots = skills.GetUnlockedSlotCount();
+    for (int i = 0; i < 3; ++i) {
+        bool valid = false;
+        if (i < slots && skills.GetSlotCooldown(i) <= 0.0f) {
+            const std::string& sid = skills.GetEquippedSkillId(i);
+            if (!sid.empty()) {
+                const SkillSpec* sk = data.GetSkillSpec(sid);
+                if (sk && sk->kind == SkillKind::Active &&
+                    !(sk->school == SkillSchool::Dosul && IsPlayerDosulBanned()) &&
+                    skills.CanPayCost(*sk)) {
+                    valid = true;
+                }
+            }
+        }
+        mask[static_cast<size_t>(MirrorSelfActionId::CastSkill0) + static_cast<size_t>(i)] = valid;
+    }
+    return mask;
+}
+
+std::array<bool, static_cast<size_t>(BossActionId::Count)> EntityManager::ComputeBossActionMask() const {
+    std::array<bool, static_cast<size_t>(BossActionId::Count)> mask{};
+    mask[static_cast<size_t>(BossActionId::IdleReposition)] = true;
+    mask[static_cast<size_t>(BossActionId::ChaseAStar)]     = true;
+    const BossSpec* spec = GameManager::Get().Data().GetBossSpec(m_boss.specId);
+    if (!spec || !m_boss.active || !m_boss.alive) return mask;
+
+    float dist = VecLen(Vector2{m_player.pos.x - m_boss.pos.x, m_player.pos.y - m_boss.pos.y});
+    mask[static_cast<size_t>(BossActionId::MeleeSlam)] =
+        (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::MeleeSlam)] <= 0.0f && dist <= spec->attackRange + m_player.radius + 14.0f);
+    mask[static_cast<size_t>(BossActionId::FireballRing)] =
+        (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::FireballRing)] <= 0.0f);
+    mask[static_cast<size_t>(BossActionId::AoeTelegraph)] =
+        (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::AoeTelegraph)] <= 0.0f);
+    mask[static_cast<size_t>(BossActionId::ChargeDash)] =
+        (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::ChargeDash)] <= 0.0f &&
+         m_boss.chargeTelegraphTimer <= 0.0f && m_boss.chargeActiveTimer <= 0.0f);
+    mask[static_cast<size_t>(BossActionId::SummonMinions)] =
+        (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::SummonMinions)] <= 0.0f && m_boss.summonedCount < 4);
+    mask[static_cast<size_t>(BossActionId::EnrageRoar)] =
+        (!m_boss.enraged && static_cast<float>(m_boss.hp) <= static_cast<float>(m_boss.maxHp) * spec->enrageHpRatio);
+    return mask;
+}
+
+bool EntityManager::ResetMindscapeRLArena(int stage, int playerLevel, const std::vector<std::string>& equippedSkills, bool banPlayerDosul) {
+    auto& gm = GameManager::Get();
+    const auto& data = gm.Data();
+    auto& skills = gm.Skills();
+    if (!data.GetMapSpec("map_mindscape")) return false;
+
+    gm.Combat().ClearTransientEffects();
+    gm.Economy().Reset();
+    skills.Reset();
+    ResetPlayerFromSpec("RLPlayer");
+
+    int lvl = std::clamp(playerLevel, 1, data.GetPlayerSpec().maxLevel);
+    m_player.level = lvl;
+    m_player.baseDoryeok = std::max(m_player.baseDoryeok, 3);
+    skills.RefreshUnlocksForLevel(lvl, false);
+    if (!equippedSkills.empty()) {
+        int wantSlots = std::max(3, static_cast<int>(equippedSkills.size()));
+        skills.SetUnlockedSlotCount(wantSlots);
+        for (size_t i = 0; i < equippedSkills.size(); ++i) {
+            skills.UnlockSkill(equippedSkills[i], false);
+            skills.EquipSkill(static_cast<int>(i), equippedSkills[i], false);
+        }
+    }
+    RecalculatePlayerStats();
+    RevivePlayerFull();
+    m_player.invulnTimer = 0.0f;
+
+    if (gm.Map().GetCurrentMapId() != "map_mindscape") {
+        if (!gm.ChangeMap("map_mindscape", 7, 10, false)) return false;
+    } else {
+        m_monsters.clear();
+        m_boss = BossEntity{};
+        m_player.pos = gm.Map().TileToWorldCenter(7, 10);
+        m_player.dir = Direction8::Right;
+        m_player.facingVec = Direction8ToVector(m_player.dir);
+    }
+
+    m_mindscapeTrial = MindscapeTrialState{};
+    m_mindscapeTrial.active = true;
+    m_mindscapeTrial.banPlayerDosul = banPlayerDosul;
+    m_mindscapeTrial.currentStage = std::max(1, stage);
+    m_mindscapeTrial.awaitingNextDecision = false;
+    m_playerStrafeSign = 1.0f;
+
+    SpawnMirrorSelfFromPlayer(std::max(1, stage));
+    m_mirrorSelf.skillCooldowns.assign(m_mirrorSelf.equippedSkillIds.size(), 0.0f);
+    m_mirrorSelf.decisionTimer = 0.0f;
+    m_mirrorSelf.lastStepReward = 0.0f;
+    RebuildSpatialGrids();
+    return true;
+}
+
+bool EntityManager::ResetBossRLArena(int playerLevel, const std::vector<std::string>& equippedSkills) {
+    auto& gm = GameManager::Get();
+    const auto& data = gm.Data();
+    auto& skills = gm.Skills();
+    if (!data.GetMapSpec("boss_room")) return false;
+
+    gm.Combat().ClearTransientEffects();
+    gm.Economy().Reset();
+    skills.Reset();
+    ResetPlayerFromSpec("RLPlayer");
+
+    int lvl = std::clamp(playerLevel, 1, data.GetPlayerSpec().maxLevel);
+    m_player.level = lvl;
+    m_player.baseDoryeok = std::max(m_player.baseDoryeok, 5);
+    skills.RefreshUnlocksForLevel(lvl, false);
+    if (!equippedSkills.empty()) {
+        int wantSlots = std::max(3, static_cast<int>(equippedSkills.size()));
+        skills.SetUnlockedSlotCount(wantSlots);
+        for (size_t i = 0; i < equippedSkills.size(); ++i) {
+            skills.UnlockSkill(equippedSkills[i], false);
+            skills.EquipSkill(static_cast<int>(i), equippedSkills[i], false);
+        }
+    }
+    RecalculatePlayerStats();
+    RevivePlayerFull();
+    m_player.invulnTimer = 0.0f;
+
+    m_mindscapeTrial = MindscapeTrialState{};
+    m_mirrorSelf = MirrorSelfEntity{};
+    m_playerStrafeSign = 1.0f;
+
+    if (!gm.ChangeMap("boss_room", 11, 13, false)) return false;
+    m_player.dir = Direction8::Up;
+    m_player.facingVec = Direction8ToVector(m_player.dir);
+    m_boss.lastStepReward = 0.0f;
+    m_boss.actionCooldowns.fill(0.0f);
+    RebuildSpatialGrids();
+    return m_boss.active && m_boss.alive;
+}
+
+bool EntityManager::ExecutePlayerAtomicAction(MirrorSelfActionId actionId, float dt) {
+    if (m_player.hp <= 0 || m_player.status.IsStunned()) return false;
+    auto& gm = GameManager::Get();
+    const auto& pSpec = gm.Data().GetPlayerSpec();
+
+    Vector2 oppPos = m_player.pos;
+    if (m_mirrorSelf.active && m_mirrorSelf.alive) {
+        oppPos = m_mirrorSelf.pos;
+    } else if (m_boss.active && m_boss.alive) {
+        oppPos = m_boss.pos;
+    }
+
+    Vector2 toOpp{oppPos.x - m_player.pos.x, oppPos.y - m_player.pos.y};
+    float dist = VecLen(toOpp);
+    Vector2 dir = (dist > 0.001f) ? Vector2{toOpp.x / dist, toOpp.y / dist} : Vector2{1.0f, 0.0f};
+    if (m_player.dashTimer <= 0.0f) {
+        m_player.facingVec = dir;
+        m_player.dir = VectorToDirection8(dir.x, dir.y, m_player.dir);
+    }
+
+    float spd = pSpec.moveSpeed * m_player.moveSpeedMult * m_player.status.speedBuffMult;
+    switch (actionId) {
+        case MirrorSelfActionId::IdleStrafe: {
+            if (m_player.dashTimer > 0.0f) return true;
+            Vector2 perp{-dir.y * m_playerStrafeSign, dir.x * m_playerStrafeSign};
+            MoveEntityWithCollision(m_player.pos, m_player.radius, Vector2{perp.x * spd * 0.72f * dt, perp.y * spd * 0.72f * dt});
+            m_player.animState = AnimState::Walk;
+            return true;
+        }
+        case MirrorSelfActionId::ChaseMelee: {
+            if (m_player.dashTimer > 0.0f) return true;
+            if (dist > 34.0f) {
+                MoveEntityWithCollision(m_player.pos, m_player.radius, Vector2{dir.x * spd * dt, dir.y * spd * dt});
+                m_player.animState = AnimState::Walk;
+            }
+            return true;
+        }
+        case MirrorSelfActionId::RetreatKite: {
+            if (m_player.dashTimer > 0.0f) return true;
+            MoveEntityWithCollision(m_player.pos, m_player.radius, Vector2{-dir.x * spd * 0.85f * dt, -dir.y * spd * 0.85f * dt});
+            m_player.animState = AnimState::Walk;
+            return true;
+        }
+        case MirrorSelfActionId::DashEvade: {
+            if (m_player.dashCooldownTimer > 0.0f || m_player.dashTimer > 0.0f) return false;
+            m_player.dashTimer = pSpec.dashDuration;
+            m_player.dashDurationTotal = std::max(0.05f, pSpec.dashDuration);
+            m_player.dashCooldownTimer = pSpec.dashCooldown;
+            m_player.dashSpeed = pSpec.dashSpeed;
+            m_player.dashIsRoll = true;
+            m_player.invulnTimer = std::max(m_player.invulnTimer, pSpec.dashDuration + 0.04f);
+            m_playerStrafeSign = -m_playerStrafeSign;
+            m_player.dashDir = VecNorm(Vector2{-dir.y * m_playerStrafeSign - dir.x * 0.45f,
+                                               dir.x * m_playerStrafeSign - dir.y * 0.45f});
+            m_player.dir = VectorToDirection8(m_player.dashDir.x, m_player.dashDir.y, m_player.dir);
+            m_player.facingVec = Direction8ToVector(m_player.dir);
+            m_player.attackTimer = 0.0f;
+            m_player.dosulCastTimer = 0.0f;
+            m_player.animState = AnimState::Roll;
+            return true;
+        }
+        case MirrorSelfActionId::MeleeSlash: {
+            if (m_player.attackCooldownTimer > 0.0f || m_player.attackTimer > 0.0f ||
+                (m_player.dashTimer > 0.0f && m_player.dashIsRoll)) return false;
+            m_player.attackTimer = pSpec.attackDuration;
+            m_player.attackCooldownTimer = pSpec.attackCooldown;
+            m_player.attackHitApplied = false;
+            m_player.dosulCastTimer = 0.0f;
+            m_player.animState = AnimState::Attack;
+            m_player.animFrame = 0;
+            return true;
+        }
+        case MirrorSelfActionId::CastSkill0:
+        case MirrorSelfActionId::CastSkill1:
+        case MirrorSelfActionId::CastSkill2: {
+            int slotIdx = static_cast<int>(actionId) - static_cast<int>(MirrorSelfActionId::CastSkill0);
+            return gm.Skills().TryCastSlot(slotIdx);
+        }
+        default:
+            return false;
+    }
+}
+
+MirrorSelfActionId EntityManager::StepPlayerHeuristicDecision() {
+    auto mask = ComputePlayerActionMask();
+    MirrorSelfObservation obs = ComputePlayerObservation();
+    float dist = obs.features[7] * 320.0f;
+    float selfHp = obs.features[0];
+    bool oppAttacking = (obs.features[10] > 0.5f || obs.features[11] > 0.5f);
+
+    if (oppAttacking && dist < 80.0f && mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)] && GetRandomValue(1, 100) <= 45) {
+        return MirrorSelfActionId::DashEvade;
+    }
+    const auto& data = GameManager::Get().Data();
+    const auto& skills = GameManager::Get().Skills();
+    for (int i = 0; i < 3; ++i) {
+        size_t ai = static_cast<size_t>(MirrorSelfActionId::CastSkill0) + static_cast<size_t>(i);
+        if (!mask[ai]) continue;
+        const SkillSpec* sk = data.GetSkillSpec(skills.GetEquippedSkillId(i));
+        if (!sk) continue;
+        bool isDef = false, isRanged = false;
+        for (const auto& ef : sk->effects) {
+            if (ef.type == "heal" || ef.type == "shield") isDef = true;
+            if (ef.type == "spawn_projectile" || ef.type == "spawn_zone") isRanged = true;
+        }
+        if (isDef && selfHp > 0.65f) continue;
+        if (!isDef && !isRanged && dist > 86.0f) continue;
+        if (isRanged && dist > 260.0f) continue;
+        return static_cast<MirrorSelfActionId>(ai);
+    }
+    if (dist <= 48.0f && mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)]) {
+        return MirrorSelfActionId::MeleeSlash;
+    }
+    if (dist > 44.0f) return MirrorSelfActionId::ChaseMelee;
+    return MirrorSelfActionId::IdleStrafe;
 }
 
 MirrorSelfActionId EntityManager::StepMirrorPolicyDecision() {
@@ -2355,6 +2703,13 @@ void EntityManager::UpdateMirrorSelf(float dt) {
                                 Vector2{m_mirrorSelf.dashDir.x * pSpec.dashSpeed * dt,
                                         m_mirrorSelf.dashDir.y * pSpec.dashSpeed * dt});
         m_mirrorSelf.animState = AnimState::Roll;
+    } else if (m_mirrorExternalStepped) {
+        // External RL step loop invokes ExecuteMirrorAtomicAction directly; keep locomotion smooth between sub-steps
+        if (m_mirrorSelf.lastAction == MirrorSelfActionId::ChaseMelee ||
+            m_mirrorSelf.lastAction == MirrorSelfActionId::IdleStrafe ||
+            m_mirrorSelf.lastAction == MirrorSelfActionId::RetreatKite) {
+            ExecuteMirrorAtomicAction(m_mirrorSelf.lastAction, dt);
+        }
     } else {
         m_mirrorSelf.decisionTimer -= dt;
         if (m_mirrorSelf.decisionTimer <= 0.0f) {

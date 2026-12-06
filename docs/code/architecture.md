@@ -123,10 +123,11 @@ Shutdown (11 → 1):
    * `MapManager::PrepareVisibleChunks()`는 반드시 `BeginDrawing()` **직전**에 호출해 `BeginMode2D` 카메라 행렬이 FBO 전환으로 초기화되지 않도록 유지하며, 청크는 무색(`WHITE`)으로 베이크하고 `m_currentAmbientTint`는 드로우 시 적용한다.
    * `EntityManager`는 `SpatialGrid`(`src/core/SpatialGrid.h`, `512px = 16×16` 타일 섹터)로 몬스터·NPC를 색인해 활성 버블(`kActiveBubbleRadiusPx = 768px`) 외곽 AI를 Sleep시키고, `CombatManager`·`SkillManager`·`UIManager::RenderMinimap()`은 전역 배열 대신 공간 쿼리를 사용한다.
    * `MapManager::FindPath()`는 `LoadMap()` 시 1회 할당한 세대 스탬프(Generation-Stamped) 버퍼를 재사용하고 로컬 박스(`±24` 타일) 및 확장 상한(`maxExpandedNodes = 600`)으로 탐색 비용을 고정한다.
-6. **스모크 테스트(`--smoke-test`) 작성 규칙**:
-   * 격리된 테스트 슬롯(`96~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
+6. **스모크 테스트(`--smoke-test`) & 헤드리스 RL 브릿지(`--rl-env`) 작성 규칙**:
+   * 격리된 테스트 슬롯(`93~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
    * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다.
    * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
+   * **헤드리스 RL 브릿지 (`AshenCrownRPG.exe --rl-env`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py))와 `MaskablePPO`/Self-Play 대응 Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py))로 `mindscape`(16d→8a) 및 `boss`(12d→8a) 아레나를 실제 C++ 전투 물리로 고속 실행한다.
 
 ---
 
@@ -138,4 +139,7 @@ python tools/designer_tool.py art verify --json
 
 # 2. Release 빌드 + 리소스 미러링 + 전체 자동 스모크 테스트
 powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest
+
+# 3. 헤드리스 C++ <-> Python RL 브릿지 검증 & 처리량 벤치마크
+python tools/rl_env/benchmark_bridge.py --episodes 30
 ```

@@ -52,6 +52,7 @@ void CombatManager::SpawnTelegraphZone(Vector2 pos, float radius, float duration
 }
 
 void CombatManager::SpawnVisualEffect(Vector2 pos, float rotationDeg, float scale, int artId, float duration, Color tint) {
+    if (GameManager::Get().IsHeadless()) return;
     VisualEffect fx;
     fx.pos = pos;
     fx.rotationDeg = rotationDeg;
@@ -63,6 +64,7 @@ void CombatManager::SpawnVisualEffect(Vector2 pos, float rotationDeg, float scal
 }
 
 void CombatManager::SpawnFloatingText(Vector2 pos, const std::string& text, Color color, float fontSize) {
+    if (GameManager::Get().IsHeadless()) return;
     FloatingText ft;
     ft.pos = pos;
     ft.text = text;
@@ -269,9 +271,12 @@ void CombatManager::ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 from
     if (b.hp <= 0) {
         b.hp = 0;
         b.alive = false;
+        ClearTransientEffects();
+        if (GameManager::Get().IsHeadless()) {
+            return;
+        }
         b.defeatedOnce = true;
 
-        ClearTransientEffects();
         int goldGain = static_cast<int>(std::round(spec->goldReward * (1.0f + player.goldBonusPct * 0.01f)));
         GameManager::Get().Economy().AddGold(goldGain);
         GameManager::Get().Entities().GainExp(spec->expReward);
@@ -404,6 +409,9 @@ void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
     player.hitFlashTimer = 0.18f;
 
     if (player.hp <= 0) {
+        if (GameManager::Get().IsHeadless()) {
+            return;
+        }
         if (GameManager::Get().Entities().IsInMindscapeTrial()) {
             GameManager::Get().Entities().OnPlayerDefeatedInMindscape();
         } else {
@@ -423,77 +431,92 @@ void CombatManager::Update(float dt) {
 
     // Update projectiles (both enemy and player skill projectiles with on_hit chaining)
     for (size_t idx = 0; idx < m_projectiles.size();) {
-        auto& proj = m_projectiles[idx];
-        proj.pos.x += proj.vel.x * dt;
-        proj.pos.y += proj.vel.y * dt;
-        proj.lifetime -= dt;
-        proj.animTimer += dt * 10.0f;
+        m_projectiles[idx].pos.x += m_projectiles[idx].vel.x * dt;
+        m_projectiles[idx].pos.y += m_projectiles[idx].vel.y * dt;
+        m_projectiles[idx].lifetime -= dt;
+        m_projectiles[idx].animTimer += dt * 10.0f;
 
-        bool hitWall = !mapMgr.IsCircleWalkable(proj.pos, 4.0f);
+        // Snapshot fields before damage callbacks (which may clear or reallocate m_projectiles!)
+        const Vector2 pPos = m_projectiles[idx].pos;
+        const Vector2 pVel = m_projectiles[idx].vel;
+        const float pRadius = m_projectiles[idx].radius;
+        const float pLife = m_projectiles[idx].lifetime;
+        const int pDamage = m_projectiles[idx].damage;
+        const int pCasterAtk = m_projectiles[idx].casterAtk;
+        const bool pFromPlayer = m_projectiles[idx].fromPlayer;
+        const bool hasOnHit = !m_projectiles[idx].onHitEffects.empty();
+
+        bool hitWall = !mapMgr.IsCircleWalkable(pPos, 4.0f);
         bool hitTarget = false;
         int hitMonsterId = -1;
         bool hitBoss = false;
 
-        if (!proj.fromPlayer) {
-            float rSum = proj.radius + player.radius;
-            if (Dist2(proj.pos, player.pos) <= rSum * rSum) {
-                DamagePlayer(proj.damage, proj.pos);
+        std::vector<SkillEffectSpec> onHitCopy;
+        if (hasOnHit) {
+            onHitCopy = m_projectiles[idx].onHitEffects;
+        }
+
+        if (!pFromPlayer) {
+            float rSum = pRadius + player.radius;
+            if (Dist2(pPos, player.pos) <= rSum * rSum) {
                 hitTarget = true;
+                DamagePlayer(pDamage, pPos);
             }
         } else {
             std::vector<size_t> candidates;
-            ent.QueryMonstersInRadius(proj.pos, proj.radius + 32.0f, candidates);
+            ent.QueryMonstersInRadius(pPos, pRadius + 32.0f, candidates);
             auto& monsters = ent.GetMonsters();
             for (size_t mIdx : candidates) {
                 if (mIdx >= monsters.size()) continue;
                 auto& m = monsters[mIdx];
                 if (!m.alive) continue;
-                float rSum = proj.radius + m.radius;
-                if (Dist2(proj.pos, m.pos) <= rSum * rSum) {
+                float rSum = pRadius + m.radius;
+                if (Dist2(pPos, m.pos) <= rSum * rSum) {
                     hitTarget = true;
                     hitMonsterId = m.instanceId;
-                    ApplyDamageToMonster(m, proj.damage, proj.pos, 150.0f);
+                    ApplyDamageToMonster(m, pDamage, pPos, 150.0f);
                     break;
                 }
             }
             if (!hitTarget) {
                 auto& boss = ent.GetBoss();
                 if (boss.active && boss.alive) {
-                    float rSum = proj.radius + boss.radius;
-                    if (Dist2(proj.pos, boss.pos) <= rSum * rSum) {
+                    float rSum = pRadius + boss.radius;
+                    if (Dist2(pPos, boss.pos) <= rSum * rSum) {
                         hitTarget = true;
                         hitBoss = true;
-                        ApplyDamageToBoss(boss, proj.damage, proj.pos, 70.0f);
+                        ApplyDamageToBoss(boss, pDamage, pPos, 70.0f);
                     }
                 }
             }
             if (!hitTarget) {
                 auto& mirror = ent.GetMirrorSelfMutable();
                 if (mirror.active && mirror.alive) {
-                    float rSum = proj.radius + mirror.radius;
-                    if (Dist2(proj.pos, mirror.pos) <= rSum * rSum) {
+                    float rSum = pRadius + mirror.radius;
+                    if (Dist2(pPos, mirror.pos) <= rSum * rSum) {
                         hitTarget = true;
                         hitBoss = true;
-                        ApplyDamageToMirrorSelf(mirror, proj.damage, proj.pos, 110.0f);
+                        ApplyDamageToMirrorSelf(mirror, pDamage, pPos, 110.0f);
                     }
                 }
             }
         }
 
-        if (proj.lifetime <= 0.0f || hitWall || hitTarget) {
-            std::vector<SkillEffectSpec> onHitCopy;
-            SkillExecContext hitCtx;
-            if (hitTarget && !proj.onHitEffects.empty()) {
-                onHitCopy = proj.onHitEffects;
-                hitCtx.origin = proj.pos;
-                hitCtx.direction = proj.vel;
-                hitCtx.casterAtk = proj.casterAtk > 0 ? proj.casterAtk : ent.GetEffectivePlayerAtk();
-                hitCtx.fromPlayer = proj.fromPlayer;
+        if (idx >= m_projectiles.size()) {
+            // ClearTransientEffects() was called by a Boss/Mirror-Self KO callback; stop iterating safely
+            break;
+        }
+
+        if (pLife <= 0.0f || hitWall || hitTarget) {
+            m_projectiles.erase(m_projectiles.begin() + static_cast<ptrdiff_t>(idx));
+            if (hitTarget && !onHitCopy.empty()) {
+                SkillExecContext hitCtx;
+                hitCtx.origin = pPos;
+                hitCtx.direction = pVel;
+                hitCtx.casterAtk = pCasterAtk > 0 ? pCasterAtk : ent.GetEffectivePlayerAtk();
+                hitCtx.fromPlayer = pFromPlayer;
                 hitCtx.hitMonsterId = hitMonsterId;
                 hitCtx.hitBoss = hitBoss;
-            }
-            m_projectiles.erase(m_projectiles.begin() + static_cast<ptrdiff_t>(idx));
-            if (!onHitCopy.empty()) {
                 GameManager::Get().Skills().ExecuteEffects(onHitCopy, hitCtx);
             }
         } else {

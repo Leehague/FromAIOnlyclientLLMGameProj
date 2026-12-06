@@ -29,8 +29,11 @@ public:
     GameManager(GameManager&&) = delete;
     GameManager& operator=(GameManager&&) = delete;
 
-    // Main entry point (interactive mode or automated verification mode)
+    // Main entry point (interactive mode, automated smoke-test mode, or headless RL simulation bridge)
     int Run(bool smokeTest = false);
+    int RunHeadlessRLEnv();
+    bool IsHeadless() const { return m_headless; }
+    void StepHeadlessSimulation(float dt);
 
     // Sub-manager accessors
     ResourceManager& Resources();
@@ -82,6 +85,7 @@ private:
     int m_screenWidth = 1280;
     int m_screenHeight = 720;
     GameScreen m_screen = GameScreen::Title;
+    bool m_headless = false;
     bool m_shouldQuit = false;
     std::string m_basePath;
     Camera2D m_camera{};

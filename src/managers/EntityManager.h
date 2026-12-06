@@ -89,8 +89,24 @@ public:
     void SetMirrorRLPolicy(MirrorRLPolicyFn policyFn) { m_mirrorRLPolicy = std::move(policyFn); }
     void ClearMirrorRLPolicy() { m_mirrorRLPolicy = nullptr; }
     MirrorSelfObservation ComputeMirrorObservation() const;
+    MirrorSelfObservation ComputePlayerObservation() const;
+    std::array<bool, static_cast<size_t>(MirrorSelfActionId::Count)> ComputeMirrorActionMask() const;
+    std::array<bool, static_cast<size_t>(MirrorSelfActionId::Count)> ComputePlayerActionMask() const;
+    std::array<bool, static_cast<size_t>(BossActionId::Count)> ComputeBossActionMask() const;
     MirrorSelfActionId StepMirrorPolicyDecision();
     bool ExecuteMirrorAtomicAction(MirrorSelfActionId actionId, float dt);
+
+    // Headless RL Arena & Dual-Agent (Self-Play) Control Hooks
+    void SetHeadlessPlayerControlled(bool enabled) { m_headlessPlayerControlled = enabled; }
+    bool IsHeadlessPlayerControlled() const { return m_headlessPlayerControlled; }
+    void SetExternalRLStepControl(bool mirrorExternal, bool bossExternal) {
+        m_mirrorExternalStepped = mirrorExternal;
+        m_bossExternalStepped = bossExternal;
+    }
+    bool ResetMindscapeRLArena(int stage, int playerLevel, const std::vector<std::string>& equippedSkills, bool banPlayerDosul);
+    bool ResetBossRLArena(int playerLevel, const std::vector<std::string>& equippedSkills);
+    bool ExecutePlayerAtomicAction(MirrorSelfActionId actionId, float dt);
+    MirrorSelfActionId StepPlayerHeuristicDecision();
 
     const PlayerEntity& GetPlayer() const { return m_player; }
     PlayerEntity& GetPlayerMutable() { return m_player; }
@@ -162,6 +178,10 @@ private:
     MindscapeTrialState m_mindscapeTrial;
     MirrorSelfEntity m_mirrorSelf;
     MirrorRLPolicyFn m_mirrorRLPolicy;
+    bool m_headlessPlayerControlled = false;
+    bool m_mirrorExternalStepped = false;
+    bool m_bossExternalStepped = false;
+    float m_playerStrafeSign = 1.0f;
 
     // Lightweight Uniform Spatial Grid AOI (reused each frame with zero per-frame allocations)
     SpatialGrid m_monsterGrid;

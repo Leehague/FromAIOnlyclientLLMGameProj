@@ -106,7 +106,11 @@ bool GameManager::InitializeAllManagers() {
             std::cerr << "[GameManager] Failed to initialize manager: " << mgr->GetName() << "\n";
             return false;
         }
-        std::cout << "[GameManager] Initialized: " << mgr->GetName() << "\n";
+        if (m_headless) {
+            std::cerr << "[GameManager] Initialized (headless): " << mgr->GetName() << "\n";
+        } else {
+            std::cout << "[GameManager] Initialized: " << mgr->GetName() << "\n";
+        }
     }
     return true;
 }
@@ -182,6 +186,7 @@ void GameManager::OnBossDefeated() {
 }
 
 void GameManager::AddToast(const std::string& message, Color color, float duration) {
+    if (m_headless) return;
     if (m_uiManager) {
         m_uiManager->PushToast(message, color, duration);
     }
@@ -2011,4 +2016,310 @@ int GameManager::Run(bool smokeTest) {
     ShutdownAllManagers();
     CloseWindow();
     return exitCode;
+}
+
+void GameManager::StepHeadlessSimulation(float dt) {
+    m_mapManager->Update(dt);
+    m_entityManager->Update(dt);
+    m_combatManager->Update(dt);
+    m_skillManager->Update(dt);
+}
+
+int GameManager::RunHeadlessRLEnv() {
+    using json = nlohmann::json;
+
+    m_headless = true;
+    SetTraceLogLevel(LOG_NONE);
+
+    ResolveProjectBasePath();
+    std::cerr << "[RL-Env] Headless Base Path: " << m_basePath << "\n";
+
+    if (!InitializeAllManagers()) {
+        ShutdownAllManagers();
+        return 1;
+    }
+
+    m_saveManager->SetAutoSaveEnabled(false);
+    m_entityManager->SetHeadlessPlayerControlled(true);
+    m_screen = GameScreen::Playing;
+
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+
+    std::string arena = "mindscape";
+    std::string playerMode = "heuristic";
+    float simDt = 1.0f / 30.0f;
+    int frameSkip = 4;
+    int maxSteps = 450;
+    int currentStep = 0;
+    bool episodeActive = false;
+
+    auto sendJson = [](const json& resp) {
+        std::cout << resp.dump() << '\n' << std::flush;
+    };
+
+    auto buildStatePayload = [&](bool includeStepFields, float reward, bool terminated, bool truncated, const std::string& winner) -> json {
+        json obsArr = json::array();
+        json maskArr = json::array();
+        const auto& p = m_entityManager->GetPlayer();
+        int selfHp = 0;
+        int selfMaxHp = 1;
+        float dist = 0.0f;
+
+        if (arena == "boss") {
+            BossObservation bo = m_entityManager->ComputeBossObservation();
+            for (float v : bo.features) obsArr.push_back(v);
+            auto bm = m_entityManager->ComputeBossActionMask();
+            for (bool b : bm) maskArr.push_back(b);
+            const auto& boss = m_entityManager->GetBoss();
+            selfHp = boss.hp;
+            selfMaxHp = std::max(1, boss.maxHp);
+            float dx = p.pos.x - boss.pos.x;
+            float dy = p.pos.y - boss.pos.y;
+            dist = std::sqrt(dx * dx + dy * dy);
+        } else {
+            MirrorSelfObservation mo = m_entityManager->ComputeMirrorObservation();
+            for (float v : mo.features) obsArr.push_back(v);
+            auto mm = m_entityManager->ComputeMirrorActionMask();
+            for (bool b : mm) maskArr.push_back(b);
+            const auto& ms = m_entityManager->GetMirrorSelf();
+            selfHp = ms.hp;
+            selfMaxHp = std::max(1, ms.maxHp);
+            float dx = p.pos.x - ms.pos.x;
+            float dy = p.pos.y - ms.pos.y;
+            dist = std::sqrt(dx * dx + dy * dy);
+        }
+
+        MirrorSelfObservation pObs = m_entityManager->ComputePlayerObservation();
+        json pObsArr = json::array();
+        for (float v : pObs.features) pObsArr.push_back(v);
+        auto pMask = m_entityManager->ComputePlayerActionMask();
+        json pMaskArr = json::array();
+        for (bool b : pMask) pMaskArr.push_back(b);
+
+        json out = {
+            {"ok", true},
+            {"obs", obsArr},
+            {"action_mask", maskArr},
+            {"player_obs", pObsArr},
+            {"player_action_mask", pMaskArr},
+            {"info", {
+                {"arena", arena},
+                {"step", currentStep},
+                {"self_hp", selfHp},
+                {"self_max_hp", selfMaxHp},
+                {"player_hp", p.hp},
+                {"player_max_hp", std::max(1, p.maxHp)},
+                {"dist", dist},
+                {"winner", winner}
+            }}
+        };
+        if (includeStepFields) {
+            out["reward"] = reward;
+            out["terminated"] = terminated;
+            out["truncated"] = truncated;
+        }
+        return out;
+    };
+
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (line.empty()) continue;
+        json req;
+        try {
+            req = json::parse(line);
+        } catch (const std::exception& e) {
+            sendJson({{"ok", false}, {"error", std::string("invalid_json: ") + e.what()}});
+            continue;
+        }
+
+        std::string cmd = req.value("cmd", "");
+        if (cmd == "ping") {
+            sendJson({
+                {"ok", true},
+                {"protocol", "jangbaek_rl_v1"},
+                {"arenas", {"mindscape", "boss"}},
+                {"mirror_obs_dim", MirrorSelfObservation::kDim},
+                {"mirror_action_dim", static_cast<int>(MirrorSelfActionId::Count)},
+                {"boss_obs_dim", BossObservation::kDim},
+                {"boss_action_dim", static_cast<int>(BossActionId::Count)}
+            });
+            continue;
+        }
+
+        if (cmd == "close" || cmd == "quit") {
+            sendJson({{"ok", true}});
+            break;
+        }
+
+        if (cmd == "reset") {
+            arena = req.value("arena", "mindscape");
+            playerMode = req.value("player_mode", "heuristic");
+            simDt = std::clamp(req.value("dt", 1.0f / 30.0f), 0.005f, 0.1f);
+            frameSkip = std::clamp(req.value("frame_skip", 4), 1, 30);
+            maxSteps = std::clamp(req.value("max_steps", 450), 1, 10000);
+            int stage = std::max(1, req.value("stage", 1));
+            int playerLevel = std::clamp(req.value("player_level", 5), 1, 30);
+            bool banPlayerDosul = req.value("ban_player_dosul", false);
+            unsigned int seed = req.value("seed", 42u);
+            SetRandomSeed(seed);
+
+            std::vector<std::string> skills;
+            if (req.contains("skills") && req["skills"].is_array()) {
+                for (const auto& s : req["skills"]) {
+                    if (s.is_string() && !s.get<std::string>().empty()) {
+                        skills.push_back(s.get<std::string>());
+                    }
+                }
+            }
+            if (skills.empty()) {
+                skills = {"whirlwind_slash", "ember_bolt", "healing_surge"};
+            }
+
+            bool ok = false;
+            if (arena == "boss") {
+                m_entityManager->SetExternalRLStepControl(false, true);
+                ok = m_entityManager->ResetBossRLArena(playerLevel, skills);
+            } else {
+                arena = "mindscape";
+                m_entityManager->SetExternalRLStepControl(true, false);
+                ok = m_entityManager->ResetMindscapeRLArena(stage, playerLevel, skills, banPlayerDosul);
+            }
+            if (!ok) {
+                sendJson({{"ok", false}, {"error", "arena_reset_failed"}});
+                continue;
+            }
+            currentStep = 0;
+            episodeActive = true;
+            sendJson(buildStatePayload(false, 0.0f, false, false, "none"));
+            continue;
+        }
+
+        if (cmd == "step") {
+            if (!episodeActive) {
+                sendJson({{"ok", false}, {"error", "call_reset_first"}});
+                continue;
+            }
+
+            int rawAct = req.value("action", 0);
+            bool hasExtPlayerAct = req.contains("player_action") && req["player_action"].is_number_integer();
+            int rawPlayerAct = hasExtPlayerAct ? req["player_action"].get<int>() : -1;
+
+            const auto& pBefore = m_entityManager->GetPlayer();
+            float prevPlayerHpRatio = static_cast<float>(pBefore.hp) / static_cast<float>(std::max(1, pBefore.maxHp));
+            float prevSelfHpRatio = 0.0f;
+            if (arena == "boss") {
+                const auto& b = m_entityManager->GetBoss();
+                prevSelfHpRatio = static_cast<float>(b.hp) / static_cast<float>(std::max(1, b.maxHp));
+            } else {
+                const auto& ms = m_entityManager->GetMirrorSelf();
+                prevSelfHpRatio = static_cast<float>(ms.hp) / static_cast<float>(std::max(1, ms.maxHp));
+            }
+
+            // Issue agent atomic action at the start of the frame_skip window
+            if (arena == "boss") {
+                int clamped = std::clamp(rawAct, 0, static_cast<int>(BossActionId::Count) - 1);
+                BossActionId bAct = static_cast<BossActionId>(clamped);
+                const BossSpec* bSpec = m_dataManager->GetBossSpec(m_entityManager->GetBoss().specId);
+                if (bSpec && m_entityManager->GetBoss().alive) {
+                    m_entityManager->GetBoss().lastAction = bAct;
+                    if (!m_entityManager->ExecuteBossAtomicAction(bAct, *bSpec, nullptr, simDt)) {
+                        m_entityManager->GetBoss().lastAction = BossActionId::ChaseAStar;
+                        m_entityManager->ExecuteBossAtomicAction(BossActionId::ChaseAStar, *bSpec, nullptr, simDt);
+                    }
+                }
+            } else {
+                int clamped = std::clamp(rawAct, 0, static_cast<int>(MirrorSelfActionId::Count) - 1);
+                MirrorSelfActionId mAct = static_cast<MirrorSelfActionId>(clamped);
+                if (m_entityManager->GetMirrorSelf().alive) {
+                    m_entityManager->GetMirrorSelfMutable().lastAction = mAct;
+                    if (!m_entityManager->ExecuteMirrorAtomicAction(mAct, simDt)) {
+                        m_entityManager->GetMirrorSelfMutable().lastAction = MirrorSelfActionId::ChaseMelee;
+                        m_entityManager->ExecuteMirrorAtomicAction(MirrorSelfActionId::ChaseMelee, simDt);
+                    }
+                }
+            }
+
+            // Issue player-side atomic action (external for Self-Play, or built-in heuristic opponent)
+            MirrorSelfActionId pAct = MirrorSelfActionId::IdleStrafe;
+            if (hasExtPlayerAct || playerMode == "external") {
+                int clampedP = std::clamp(hasExtPlayerAct ? rawPlayerAct : 0, 0, static_cast<int>(MirrorSelfActionId::Count) - 1);
+                pAct = static_cast<MirrorSelfActionId>(clampedP);
+            } else {
+                pAct = m_entityManager->StepPlayerHeuristicDecision();
+            }
+
+            bool playerLoco = (pAct == MirrorSelfActionId::ChaseMelee ||
+                               pAct == MirrorSelfActionId::IdleStrafe ||
+                               pAct == MirrorSelfActionId::RetreatKite);
+            if (!m_entityManager->ExecutePlayerAtomicAction(pAct, simDt)) {
+                pAct = MirrorSelfActionId::ChaseMelee;
+                playerLoco = true;
+                m_entityManager->ExecutePlayerAtomicAction(pAct, simDt);
+            }
+
+            bool terminated = false;
+            for (int f = 0; f < frameSkip; ++f) {
+                if (f > 0 && playerLoco && m_entityManager->GetPlayer().hp > 0) {
+                    m_entityManager->ExecutePlayerAtomicAction(pAct, simDt);
+                }
+                StepHeadlessSimulation(simDt);
+                bool playerDead = (m_entityManager->GetPlayer().hp <= 0);
+                bool agentDead = (arena == "boss")
+                    ? !m_entityManager->GetBoss().alive
+                    : !m_entityManager->GetMirrorSelf().alive;
+                if (playerDead || agentDead) {
+                    terminated = true;
+                    break;
+                }
+            }
+
+            ++currentStep;
+            const auto& pAfter = m_entityManager->GetPlayer();
+            float curPlayerHpRatio = static_cast<float>(pAfter.hp) / static_cast<float>(std::max(1, pAfter.maxHp));
+            float curSelfHpRatio = 0.0f;
+            bool agentAlive = false;
+            if (arena == "boss") {
+                const auto& b = m_entityManager->GetBoss();
+                curSelfHpRatio = static_cast<float>(b.hp) / static_cast<float>(std::max(1, b.maxHp));
+                agentAlive = b.alive;
+            } else {
+                const auto& ms = m_entityManager->GetMirrorSelf();
+                curSelfHpRatio = static_cast<float>(ms.hp) / static_cast<float>(std::max(1, ms.maxHp));
+                agentAlive = ms.alive;
+            }
+
+            bool truncated = (!terminated && currentStep >= maxSteps);
+            float dmgDealtRatio = std::max(0.0f, prevPlayerHpRatio - curPlayerHpRatio);
+            float dmgTakenRatio = std::max(0.0f, prevSelfHpRatio - curSelfHpRatio);
+            float reward = dmgDealtRatio * 2.5f - dmgTakenRatio * 2.5f - 0.004f;
+            std::string winner = "none";
+
+            if (terminated) {
+                episodeActive = false;
+                if (pAfter.hp <= 0 && !agentAlive) {
+                    winner = "draw";
+                } else if (pAfter.hp <= 0) {
+                    winner = "agent";
+                    reward += 10.0f;
+                } else {
+                    winner = "player";
+                    reward -= 10.0f;
+                }
+            } else if (truncated) {
+                episodeActive = false;
+                if (curSelfHpRatio > curPlayerHpRatio + 0.02f) winner = "agent";
+                else if (curPlayerHpRatio > curSelfHpRatio + 0.02f) winner = "player";
+                else winner = "draw";
+            }
+
+            sendJson(buildStatePayload(true, reward, terminated, truncated, winner));
+            continue;
+        }
+
+        sendJson({{"ok", false}, {"error", "unknown_cmd"}});
+    }
+
+    ShutdownAllManagers();
+    return 0;
 }

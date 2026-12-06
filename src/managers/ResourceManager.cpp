@@ -329,6 +329,9 @@ void ResourceManager::EndPlayerPaletteShader() const {
 }
 
 bool ResourceManager::Init() {
+    if (GameManager::Get().IsHeadless()) {
+        return true;
+    }
     CreateFallbackTexture();
     LoadUIFont();
     LoadEquipmentShaders();

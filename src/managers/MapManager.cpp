@@ -132,7 +132,7 @@ void MapManager::RebuildMinimapTexture() {
         m_minimapTex = Texture2D{};
         m_minimapValid = false;
     }
-    if (m_width <= 0 || m_height <= 0 || !IsWindowReady()) return;
+    if (m_width <= 0 || m_height <= 0 || GameManager::Get().IsHeadless() || !IsWindowReady()) return;
 
     Image img = GenImageColor(m_width, m_height, Color{178, 184, 144, 255});
     for (int ty = 0; ty < m_height; ++ty) {
