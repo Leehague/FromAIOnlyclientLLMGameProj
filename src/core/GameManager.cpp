@@ -2135,6 +2135,7 @@ int GameManager::RunHeadlessRLEnv() {
     int maxSteps = 450;
     int currentStep = 0;
     bool episodeActive = false;
+    std::unordered_map<std::string, RLPolicyModel> inferModelCache;
 
     auto sendJson = [](const json& resp) {
         std::cout << resp.dump() << '\n' << std::flush;
@@ -2232,6 +2233,67 @@ int GameManager::RunHeadlessRLEnv() {
         if (cmd == "close" || cmd == "quit") {
             sendJson({{"ok", true}});
             break;
+        }
+
+        if (cmd == "infer") {
+            std::string relPath = req.value("model_path", "");
+            if (relPath.empty() || !req.contains("obs") || !req["obs"].is_array()) {
+                sendJson({{"ok", false}, {"error", "missing_model_path_or_obs"}});
+                continue;
+            }
+            auto it = inferModelCache.find(relPath);
+            if (it == inferModelCache.end()) {
+                namespace fs = std::filesystem;
+                fs::path fullPath(relPath);
+                if (fullPath.is_relative()) {
+                    fullPath = fs::path(m_basePath) / fullPath;
+                }
+                RLPolicyModel loaded;
+                if (!loaded.LoadFromFile(fullPath.string())) {
+                    sendJson({{"ok", false}, {"error", "model_load_failed: " + fullPath.string()}});
+                    continue;
+                }
+                it = inferModelCache.emplace(relPath, std::move(loaded)).first;
+            }
+            const RLPolicyModel& mdl = it->second;
+            std::vector<float> obsVec;
+            obsVec.reserve(req["obs"].size());
+            for (const auto& v : req["obs"]) obsVec.push_back(v.get<float>());
+
+            std::unique_ptr<bool[]> maskBuf;
+            bool* maskPtr = nullptr;
+            int maskDim = mdl.ActionDim();
+            if (req.contains("action_mask") && req["action_mask"].is_array() && !req["action_mask"].empty()) {
+                maskDim = static_cast<int>(req["action_mask"].size());
+                maskBuf = std::make_unique<bool[]>(static_cast<size_t>(maskDim));
+                for (int i = 0; i < maskDim; ++i) {
+                    maskBuf[i] = req["action_mask"][static_cast<size_t>(i)].get<bool>();
+                }
+                maskPtr = maskBuf.get();
+            }
+
+            float temp = req.value("temperature", 0.0f);
+            std::vector<float> logits = mdl.ForwardLogits(obsVec.data(), static_cast<int>(obsVec.size()));
+            int act = mdl.SelectAction(obsVec.data(), static_cast<int>(obsVec.size()), maskPtr, maskDim, temp);
+
+            json logitsArr = json::array();
+            for (float lv : logits) logitsArr.push_back(lv);
+            const auto& meta = mdl.Metadata();
+            sendJson({
+                {"ok", true},
+                {"obs_dim", mdl.ObsDim()},
+                {"action_dim", mdl.ActionDim()},
+                {"logits", logitsArr},
+                {"action", act},
+                {"metadata", {
+                    {"model_id", meta.modelId},
+                    {"arena", meta.arena},
+                    {"training_episodes", meta.trainingEpisodes},
+                    {"elo_rating", meta.eloRating},
+                    {"win_rate_pct", meta.winRatePct}
+                }}
+            });
+            continue;
         }
 
         if (cmd == "reset") {

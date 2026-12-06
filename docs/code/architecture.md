@@ -127,7 +127,7 @@ Shutdown (11 → 1):
    * 격리된 테스트 슬롯(`93~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
    * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다.
    * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
-   * **헤드리스 RL 브릿지 (`JangbaekRPG.exe --rl-env`) & 순수 C++ MLP 추론기 (`RLPolicyModel`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py)), Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py)), 멀티프로세스 MaskablePPO + Fictitious Self-Play 학습기([tools/rl_env/train_ppo.py](tools/rl_env/train_ppo.py))로 확장 관측(`mindscape` 30d→8a, `boss` 24d→8a: 투사체·장판·4방향 벽/프롭·스킬 3슬롯)과 정형화 보상 기반 학습을 수행하며, 익스포트된 `data/rl_models/*.json` 가중치는 `EntityManager::LoadBuiltInRLModels()`가 순수 C++17 `RLPolicyModel`로 직접 로드해 외부 런타임 없이 인게임 마스킹 추론을 실행한다.
+   * **헤드리스 RL 브릿지 (`JangbaekRPG.exe --rl-env`) & 순수 C++ MLP 추론기 (`RLPolicyModel`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `infer` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py)), Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py)), 멀티프로세스 MaskablePPO + Fictitious Self-Play 학습기([tools/rl_env/train_ppo.py](tools/rl_env/train_ppo.py)), 사람+LLM 공용 통합 평가/정합성 리포트 생성기([tools/rl_env/eval_report.py](tools/rl_env/eval_report.py))로 확장 관측(`mindscape` 30d→8a, `boss` 24d→8a) 학습과 Python↔C++ 추론 대조 검증을 일괄 수행한다.
 
 ---
 
@@ -145,4 +145,7 @@ python tools/rl_env/benchmark_bridge.py --episodes 30
 
 # 4. MaskablePPO + Self-Play 정책 학습 & 순수 C++ MLP 가중치(data/rl_models/*.json) 내보내기
 python tools/rl_env/train_ppo.py --arena all --num-envs 4 --mirror-steps 180000 --boss-steps 120000
+
+# 5. 2·3단계 통합 평가 & Python↔C++ 추론 정합성 리포트 생성 (사람+LLM 공용 단일 파일)
+python tools/rl_env/eval_report.py --episodes 20 --parity-samples 48 --out docs/code/rl_eval_report.md
 ```

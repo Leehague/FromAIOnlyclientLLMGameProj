@@ -109,6 +109,24 @@ class JangbaekRLProcess:
             req["player_action"] = int(player_action)
         return self._send(req)
 
+    def infer(
+        self,
+        model_path: str,
+        obs: List[float],
+        action_mask: Optional[List[bool]] = None,
+        temperature: float = 0.0,
+    ) -> Dict[str, Any]:
+        """Executes real compiled C++ `RLPolicyModel` forward pass & masked selection."""
+        req: Dict[str, Any] = {
+            "cmd": "infer",
+            "model_path": str(model_path),
+            "obs": [float(x) for x in obs],
+            "temperature": float(temperature),
+        }
+        if action_mask is not None:
+            req["action_mask"] = [bool(b) for b in action_mask]
+        return self._send(req)
+
     def close(self) -> None:
         if self._proc is None:
             return
