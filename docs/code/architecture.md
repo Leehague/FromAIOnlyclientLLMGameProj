@@ -69,7 +69,7 @@ Shutdown (11 → 1):
 | `data/art_mapping.txt` + `assets/**` | `ResourceManager::LoadAllTextures` (`ArtID → Texture2D`) | `designer_core.py`(`art upload`/`verify`), `docs/art/art_resources.md` |
 | `art_staging/<session>/` (로컬 전용 `.gitignore`) | 미확정 시안 검토 공간 (`CMakeLists.txt` `assets/` 미러링 대상 외) | `designer_core.py`(`*_art_stage_*`, `preview_sheet.png` 자동 생성), `designer_tool.py`(`art-stage`) |
 | `docs/{code,designer,art}/*.md` | 역할별 설계 문서 (`code`: 개발자, `designer`: 기획자, `art`: 아트 생산자) 및 `docs/designer/story/` 시나리오 검토·피드백 대본 | `designer_core.py`(`DOC_ROLE_DIRS`, `*_role_doc*`, `*_story*`), `designer_tool.py`(`docs --role <role>`, `story`) |
-| `data/player.json` / `monsters.json` / `bosses.json` | `Types.h`(`AnimState::DosulCast`, 특수 스탯 `baseDoryeok`/`totalDoryeok`/`dosulPowerMult`, **몬스터 선제성 스펙 `defaultAggressive`/`aggroTriggerFlag` · 런타임 `MonsterAggroState::Passive/Aggressive`**, **병사 시야/경보 전파 `aiRole`/`visionRange`/`relayRange`**, **보스 RL MDP `BossActionId`(0..7)·`BossObservation`[12]·`BossBTNode`**), `DataManager`, `EntityManager`(`EvaluateMonsterAggroState`, `RefreshMonsterAggressionStates`, `PropagateGuardAlert`, `StepBossPolicyDecision`, `SetBossRLPolicy`, `ExecuteBossAtomicAction`), `CombatManager`(피격 시 `provokedByPlayer` 전환), `UIManager::RenderStatsPanel` | `designer_core.py`(`boss-bt`, `validate_boss_bts`, `validate_all` — `default_aggressive` 필수 검증) |
+| `data/player.json` / `monsters.json` / `bosses.json` / `data/rl_models/*.json` | `Types.h`(`AnimState::DosulCast`, 특수 스탯 `baseDoryeok`/`totalDoryeok`/`dosulPowerMult`, **몬스터 선제성 스펙 `defaultAggressive`/`aggroTriggerFlag` · 런타임 `MonsterAggroState::Passive/Aggressive`**, **병사 시야/경보 전파 `aiRole`/`visionRange`/`relayRange`**, **보스 RL MDP `BossActionId`(0..7)·`BossObservation`[24]·`BossSpec::rlModelPath`·`BossBTNode`**, **심상 거울 자아 `MirrorSelfObservation`[30]**), `RLPolicyModel`(순수 C++17 MLP 추론기), `DataManager`, `EntityManager`(`EvaluateMonsterAggroState`, `RefreshMonsterAggressionStates`, `PropagateGuardAlert`, `LoadBuiltInRLModels`, `ComputeHazardAndWallFeatures`, `StepBossPolicyDecision`, `StepMirrorPolicyDecision`, `SetBossRLPolicy`, `ExecuteBossAtomicAction`), `CombatManager`(피격 시 `provokedByPlayer` 전환, 투사체/장판 읽기 전용 조회), `UIManager::RenderStatsPanel` | `designer_core.py`(`boss-bt`, `validate_boss_bts`, `validate_all`), `tools/rl_env/train_ppo.py`(MaskablePPO + Fictitious Self-Play 학습 및 `jangbaek_mlp_v1` JSON 익스포트) |
 | `data/weapon_sockets.json` | `Types.h`(`WeaponSocketFrame`/`WeaponSocketSheet`), `DataManager::LoadWeaponSockets`/`GetWeaponSocket`, `EntityManager::RenderPlayer`(시트별 8방향×4프레임 수동 소켓 매핑) | `designer_core.py`(`*_weapon_socket*`, `validate_weapon_sockets`), `designer_ui.py`(탭 8 `무기 손 소켓`), `designer_tool.py`(`socket`) |
 | `data/keybindings.json` | `InputManager`(27개 액션 매핑 + `saves/keybindings.json`, `world_map`=`M` 포함) + `Win32Ime`(`ImmAssociateContextEx` 자동 IME 전환·`GetAsyncKeyState` 물리 키 폴백), `UIManager::RenderSettingsPanel` | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
 
@@ -127,7 +127,7 @@ Shutdown (11 → 1):
    * 격리된 테스트 슬롯(`93~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
    * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다.
    * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
-   * **헤드리스 RL 브릿지 (`JangbaekRPG.exe --rl-env`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py))와 `MaskablePPO`/Self-Play 대응 Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py))로 `mindscape`(16d→8a) 및 `boss`(12d→8a) 아레나를 실제 C++ 전투 물리로 고속 실행한다.
+   * **헤드리스 RL 브릿지 (`JangbaekRPG.exe --rl-env`) & 순수 C++ MLP 추론기 (`RLPolicyModel`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py)), Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py)), 멀티프로세스 MaskablePPO + Fictitious Self-Play 학습기([tools/rl_env/train_ppo.py](tools/rl_env/train_ppo.py))로 확장 관측(`mindscape` 30d→8a, `boss` 24d→8a: 투사체·장판·4방향 벽/프롭·스킬 3슬롯)과 정형화 보상 기반 학습을 수행하며, 익스포트된 `data/rl_models/*.json` 가중치는 `EntityManager::LoadBuiltInRLModels()`가 순수 C++17 `RLPolicyModel`로 직접 로드해 외부 런타임 없이 인게임 마스킹 추론을 실행한다.
 
 ---
 
@@ -142,4 +142,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest
 
 # 3. 헤드리스 C++ <-> Python RL 브릿지 검증 & 처리량 벤치마크
 python tools/rl_env/benchmark_bridge.py --episodes 30
+
+# 4. MaskablePPO + Self-Play 정책 학습 & 순수 C++ MLP 가중치(data/rl_models/*.json) 내보내기
+python tools/rl_env/train_ppo.py --arena all --num-envs 4 --mirror-steps 180000 --boss-steps 120000
 ```

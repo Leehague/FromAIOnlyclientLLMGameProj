@@ -1,8 +1,8 @@
 """Gymnasium-compatible (and standalone) RL Environment wrapper for Jangbaek arenas.
 
 Supports:
-  - arena="mindscape": 1v1 Mirror-Self breakthrough arena (16-dim obs, 8 discrete actions)
-  - arena="boss":      Dokkaebi King Soeppul (dokkaebi_king) boss arena (12-dim obs, 8 discrete actions)
+  - arena="mindscape": 1v1 Mirror-Self breakthrough arena (30-dim obs, 8 discrete actions)
+  - arena="boss":      Dokkaebi King Soeppul (dokkaebi_king) boss arena (24-dim obs, 8 discrete actions)
   - Self-Play via `set_opponent_policy(fn(player_obs, player_action_mask) -> int)`
   - MaskablePPO (`sb3-contrib`) compatible `action_masks()` method
 """
@@ -54,7 +54,7 @@ class JangbaekArenaEnv(_BaseEnv):
         self.arena = arena
         self.stage = stage
         self.player_level = player_level
-        self.skills = skills or ["whirlwind_slash", "ember_bolt", "healing_surge"]
+        self.skills = skills or ["whirlwind_slash", "ember_bolt", "aegis_heal"]
         self.ban_player_dosul = ban_player_dosul
         self.dt = dt
         self.frame_skip = frame_skip
@@ -78,8 +78,8 @@ class JangbaekArenaEnv(_BaseEnv):
             self.action_space = spaces.Discrete(self.action_dim)
 
         self._last_action_mask: List[bool] = [True] * self.action_dim
-        self._last_player_obs: List[float] = [0.0] * 16
-        self._last_player_mask: List[bool] = [True] * 8
+        self._last_player_obs: List[float] = [0.0] * int(meta["mirror_obs_dim"])
+        self._last_player_mask: List[bool] = [True] * int(meta["mirror_action_dim"])
         self._episode_seed: int = 42
 
     def set_opponent_policy(self, policy_fn: Optional[OpponentPolicyFn]) -> None:

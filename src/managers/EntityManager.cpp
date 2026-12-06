@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <iostream>
 #include <queue>
 
 static float VecLen(Vector2 v) {
@@ -28,6 +30,7 @@ static Vector2 VecNorm(Vector2 v) {
 
 bool EntityManager::Init() {
     ResetPlayerFromSpec();
+    LoadBuiltInRLModels();
     return true;
 }
 
@@ -39,6 +42,154 @@ void EntityManager::Shutdown() {
     m_mindscapeTrial = MindscapeTrialState{};
     m_mirrorSelf = MirrorSelfEntity{};
     m_mirrorRLPolicy = nullptr;
+    m_bossRLPolicy = nullptr;
+    m_mirrorPolicyModel.Clear();
+    m_mirrorStageModels.clear();
+    m_bossPolicyModels.clear();
+}
+
+void EntityManager::LoadBuiltInRLModels() {
+    m_mirrorPolicyModel.Clear();
+    m_mirrorStageModels.clear();
+    m_bossPolicyModels.clear();
+
+    namespace fs = std::filesystem;
+    const fs::path base(GameManager::Get().GetBasePath());
+    const bool headless = GameManager::Get().IsHeadless();
+
+    fs::path mirrorDefault = base / "data" / "rl_models" / "mirror_policy.json";
+    if (fs::exists(mirrorDefault) && m_mirrorPolicyModel.LoadFromFile(mirrorDefault.string())) {
+        if (!headless) {
+            std::cout << "[EntityManager] Loaded RL Mirror Policy: " << m_mirrorPolicyModel.Metadata().modelId
+                      << " (obs=" << m_mirrorPolicyModel.ObsDim() << ", elo=" << m_mirrorPolicyModel.Metadata().eloRating << ")\n";
+        }
+    }
+
+    for (int s = 1; s <= 5; ++s) {
+        fs::path stagePath = base / "data" / "rl_models" / ("mirror_stage" + std::to_string(s) + ".json");
+        if (fs::exists(stagePath)) {
+            RLPolicyModel m;
+            if (m.LoadFromFile(stagePath.string())) {
+                m_mirrorStageModels[s] = std::move(m);
+            }
+        }
+    }
+
+    for (const auto& kv : GameManager::Get().Data().GetAllBosses()) {
+        const BossSpec& bSpec = kv.second;
+        fs::path bossModelPath = !bSpec.rlModelPath.empty()
+            ? (base / bSpec.rlModelPath)
+            : (base / "data" / "rl_models" / ("boss_" + bSpec.id + ".json"));
+        if (fs::exists(bossModelPath)) {
+            RLPolicyModel bm;
+            if (bm.LoadFromFile(bossModelPath.string())) {
+                if (!headless) {
+                    std::cout << "[EntityManager] Loaded RL Boss Policy (" << bSpec.id << "): "
+                              << bm.Metadata().modelId << " (obs=" << bm.ObsDim() << ")\n";
+                }
+                m_bossPolicyModels[bSpec.id] = std::move(bm);
+            }
+        }
+    }
+}
+
+const RLPolicyModel* EntityManager::GetActiveMirrorPolicyModel(int stage) const {
+    auto it = m_mirrorStageModels.find(stage);
+    if (it != m_mirrorStageModels.end() && it->second.IsLoaded()) {
+        return &it->second;
+    }
+    return m_mirrorPolicyModel.IsLoaded() ? &m_mirrorPolicyModel : nullptr;
+}
+
+const RLPolicyModel* EntityManager::GetBossPolicyModel(const std::string& bossId) const {
+    auto it = m_bossPolicyModels.find(bossId);
+    if (it != m_bossPolicyModels.end() && it->second.IsLoaded()) {
+        return &it->second;
+    }
+    return nullptr;
+}
+
+bool EntityManager::HasLoadedMirrorPolicyModel() const {
+    return m_mirrorPolicyModel.IsLoaded() || !m_mirrorStageModels.empty();
+}
+
+bool EntityManager::HasLoadedBossPolicyModel(const std::string& bossId) const {
+    return GetBossPolicyModel(bossId) != nullptr;
+}
+
+EntityManager::HazardWallFeatures EntityManager::ComputeHazardAndWallFeatures(Vector2 pos, float radius, bool threatFromPlayer) const {
+    HazardWallFeatures hw{};
+    const auto& combat = GameManager::Get().Combat();
+    const auto& mapMgr = GameManager::Get().Map();
+
+    // 1. Nearest threatening projectile within 320px
+    float bestProjDist = 320.0f;
+    for (const auto& pr : combat.GetProjectiles()) {
+        if (pr.lifetime <= 0.0f || pr.fromPlayer != threatFromPlayer) continue;
+        Vector2 d{pr.pos.x - pos.x, pr.pos.y - pos.y};
+        float dist = VecLen(d);
+        if (dist < bestProjDist) {
+            bestProjDist = dist;
+            if (dist > 0.001f) {
+                hw.projDx = d.x / dist;
+                hw.projDy = d.y / dist;
+            }
+            hw.projProx = std::clamp(1.0f - dist / 320.0f, 0.0f, 1.0f);
+            float vLen = VecLen(pr.vel);
+            if (vLen > 0.01f && dist > 0.001f) {
+                // dot(vel_norm, dir_from_proj_to_self)
+                float approach = (pr.vel.x / vLen) * (-hw.projDx) + (pr.vel.y / vLen) * (-hw.projDy);
+                hw.projApproaching = std::clamp(approach, 0.0f, 1.0f);
+            } else {
+                hw.projApproaching = 0.0f;
+            }
+        }
+    }
+
+    // 2. Most urgent active enemy telegraph AoE zone within 260px
+    float bestZoneScore = 0.0f;
+    for (const auto& tz : combat.GetTelegraphs()) {
+        if (tz.triggered || tz.fromPlayer != threatFromPlayer) continue;
+        Vector2 d{tz.pos.x - pos.x, tz.pos.y - pos.y};
+        float dist = VecLen(d);
+        float dangerRad = tz.radius + radius + 6.0f;
+        float detectRad = std::max(dangerRad + 128.0f, 260.0f);
+        if (dist >= detectRad) continue;
+        float urg = std::clamp(1.0f - dist / detectRad, 0.0f, 1.0f);
+        if (dist <= dangerRad) {
+            urg = std::max(urg, 0.75f + 0.25f * std::clamp(tz.timer / std::max(0.1f, tz.duration), 0.0f, 1.0f));
+        }
+        if (urg > bestZoneScore) {
+            bestZoneScore = urg;
+            if (dist > 0.001f) {
+                hw.zoneDx = d.x / dist;
+                hw.zoneDy = d.y / dist;
+            } else {
+                hw.zoneDx = 0.0f;
+                hw.zoneDy = 0.0f;
+            }
+            hw.zoneUrgency = urg;
+            hw.zoneInDanger = (dist <= dangerRad) ? 1.0f : 0.0f;
+        }
+    }
+
+    // 3. 4-Way wall & map prop clearance raycast up to 128px (4 tiles)
+    auto measureClearance = [&](float dx, float dy) -> float {
+        constexpr float kStep = 16.0f;
+        constexpr int kMaxSteps = 8; // 128px
+        for (int s = 1; s <= kMaxSteps; ++s) {
+            Vector2 probe{pos.x + dx * (kStep * s), pos.y + dy * (kStep * s)};
+            if (!mapMgr.IsCircleWalkable(probe, radius) || IsBlockedByMapProps(probe, radius)) {
+                return static_cast<float>(s - 1) / static_cast<float>(kMaxSteps);
+            }
+        }
+        return 1.0f;
+    };
+    hw.wallN = measureClearance(0.0f, -1.0f);
+    hw.wallS = measureClearance(0.0f,  1.0f);
+    hw.wallW = measureClearance(-1.0f, 0.0f);
+    hw.wallE = measureClearance(1.0f,  0.0f);
+    return hw;
 }
 
 void EntityManager::ResetPlayerFromSpec(const std::string& customName) {
@@ -1619,18 +1770,35 @@ BossObservation EntityManager::ComputeBossObservation() const {
     Vector2 toP{m_player.pos.x - m_boss.pos.x, m_player.pos.y - m_boss.pos.y};
     float dist = VecLen(toP);
     Vector2 dir = (dist > 0.01f) ? Vector2{toP.x / dist, toP.y / dist} : Vector2{0.0f, 1.0f};
-    obs.features[0] = std::clamp(static_cast<float>(m_boss.hp) / static_cast<float>(std::max(1, m_boss.maxHp)), 0.0f, 1.0f);
-    obs.features[1] = m_boss.enraged ? 1.0f : 0.0f;
-    obs.features[2] = std::clamp(dist / 360.0f, 0.0f, 1.0f);
-    obs.features[3] = dir.x;
-    obs.features[4] = dir.y;
-    obs.features[5] = std::clamp(static_cast<float>(m_player.hp) / static_cast<float>(std::max(1, m_player.maxHp)), 0.0f, 1.0f);
-    obs.features[6] = (m_player.animState == AnimState::Attack) ? 1.0f : 0.0f;
-    obs.features[7] = (m_player.animState == AnimState::DosulCast) ? 1.0f : 0.0f;
+    const BossSpec* spec = GameManager::Get().Data().GetBossSpec(m_boss.specId);
+    float enrageRatio = spec ? spec->enrageHpRatio : 0.5f;
+
+    obs.features[0]  = std::clamp(static_cast<float>(m_boss.hp) / static_cast<float>(std::max(1, m_boss.maxHp)), 0.0f, 1.0f);
+    obs.features[1]  = m_boss.enraged ? 1.0f : 0.0f;
+    obs.features[2]  = std::clamp(dist / 360.0f, 0.0f, 1.0f);
+    obs.features[3]  = dir.x;
+    obs.features[4]  = dir.y;
+    obs.features[5]  = std::clamp(static_cast<float>(m_player.hp) / static_cast<float>(std::max(1, m_player.maxHp)), 0.0f, 1.0f);
+    obs.features[6]  = (m_player.animState == AnimState::Attack) ? 1.0f : 0.0f;
+    obs.features[7]  = (m_player.animState == AnimState::DosulCast) ? 1.0f : 0.0f;
     obs.features[8]  = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::MeleeSlam)] <= 0.0f) ? 1.0f : 0.0f;
     obs.features[9]  = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::FireballRing)] <= 0.0f) ? 1.0f : 0.0f;
     obs.features[10] = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::AoeTelegraph)] <= 0.0f) ? 1.0f : 0.0f;
     obs.features[11] = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::ChargeDash)] <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[12] = (m_boss.actionCooldowns[static_cast<size_t>(BossActionId::SummonMinions)] <= 0.0f && m_boss.summonedCount < 4) ? 1.0f : 0.0f;
+    obs.features[13] = (!m_boss.enraged && obs.features[0] <= enrageRatio) ? 1.0f : 0.0f;
+
+    HazardWallFeatures hw = ComputeHazardAndWallFeatures(m_boss.pos, m_boss.radius, true);
+    obs.features[14] = hw.projDx;
+    obs.features[15] = hw.projDy;
+    obs.features[16] = hw.projProx;
+    obs.features[17] = hw.projApproaching;
+    obs.features[18] = hw.zoneUrgency;
+    obs.features[19] = hw.zoneInDanger;
+    obs.features[20] = hw.wallN;
+    obs.features[21] = hw.wallS;
+    obs.features[22] = hw.wallW;
+    obs.features[23] = hw.wallE;
     return obs;
 }
 
@@ -1685,14 +1853,31 @@ BossActionId EntityManager::StepBossPolicyDecision(const BossSpec& spec, const B
     BossObservation obs = ComputeBossObservation();
     ++m_boss.rlDecisionSteps;
 
-    // 1. Pluggable External RL Policy (MDP: obs -> discrete action space 0..7)
+    // 1. Pluggable External RL Policy callback (MDP: obs -> discrete action space 0..7)
     if (m_bossRLPolicy) {
         BossActionId act = m_bossRLPolicy(obs);
         int ai = std::clamp(static_cast<int>(act), 0, static_cast<int>(BossActionId::Count) - 1);
         return static_cast<BossActionId>(ai);
     }
 
-    // 2. Data-Driven Behavior Tree Policy (data/bosses.json -> behavior_tree)
+    // 2. Guaranteed Phase 2 transition trigger when HP drops below enrageHpRatio
+    if (!m_boss.enraged && static_cast<float>(m_boss.hp) <= static_cast<float>(m_boss.maxHp) * spec.enrageHpRatio) {
+        return BossActionId::EnrageRoar;
+    }
+
+    // 3. Built-in Pure C++ MLP Inference Model (loaded from data/rl_models/boss_*.json)
+    if (const RLPolicyModel* model = GetBossPolicyModel(spec.id)) {
+        if (model->ObsDim() == BossObservation::kDim &&
+            model->ActionDim() == static_cast<int>(BossActionId::Count)) {
+            auto mask = ComputeBossActionMask();
+            int ai = model->SelectAction(obs.features.data(), BossObservation::kDim,
+                                         mask.data(), static_cast<int>(BossActionId::Count), 0.10f);
+            ai = std::clamp(ai, 0, static_cast<int>(BossActionId::Count) - 1);
+            return static_cast<BossActionId>(ai);
+        }
+    }
+
+    // 4. Data-Driven Behavior Tree Policy fallback (data/bosses.json -> behavior_tree)
     if (spec.hasBehaviorTree) {
         if (EvaluateBossBTNode(spec.behaviorTree, obs, spec, outActionNode) && outActionNode) {
             return outActionNode->actionId;
@@ -1883,16 +2068,35 @@ void EntityManager::UpdateBoss(float dt) {
         if (m_boss.lastAction == BossActionId::ChaseAStar || m_boss.lastAction == BossActionId::IdleReposition) {
             ExecuteBossAtomicAction(m_boss.lastAction, *spec, nullptr, dt);
         }
-    } else if (m_bossRLPolicy || spec->hasBehaviorTree) {
-        // Atomic-Action Behavior Tree / RL MDP Policy Pipeline
-        const BossBTNode* chosenNode = nullptr;
-        BossActionId act = StepBossPolicyDecision(*spec, chosenNode);
-        if (!ExecuteBossAtomicAction(act, *spec, chosenNode, dt)) {
-            ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
-        }
-        // Keep A* movement flowing smoothly between periodic ranged/AoE casts
-        if (act != BossActionId::ChaseAStar && act != BossActionId::IdleReposition && act != BossActionId::ChargeDash) {
-            ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
+    } else if (m_bossRLPolicy || HasLoadedBossPolicyModel(spec->id) || spec->hasBehaviorTree) {
+        // Match RL training cadence (0.133s) when running built-in MLP inference so locomotion stays smooth
+        const bool usingMLP = (!m_bossRLPolicy && HasLoadedBossPolicyModel(spec->id));
+        if (usingMLP) {
+            m_bossRLDecisionTimer -= dt;
+            if (m_bossRLDecisionTimer <= 0.0f) {
+                m_bossRLDecisionTimer = 0.133f;
+                const BossBTNode* chosenNode = nullptr;
+                BossActionId act = StepBossPolicyDecision(*spec, chosenNode);
+                m_boss.lastAction = act;
+                if (!ExecuteBossAtomicAction(act, *spec, chosenNode, dt)) {
+                    m_boss.lastAction = BossActionId::ChaseAStar;
+                    ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
+                }
+            } else if (m_boss.lastAction == BossActionId::ChaseAStar || m_boss.lastAction == BossActionId::IdleReposition) {
+                ExecuteBossAtomicAction(m_boss.lastAction, *spec, nullptr, dt);
+            }
+        } else {
+            // Atomic-Action Behavior Tree / External RL Callback Pipeline
+            const BossBTNode* chosenNode = nullptr;
+            BossActionId act = StepBossPolicyDecision(*spec, chosenNode);
+            m_boss.lastAction = act;
+            if (!ExecuteBossAtomicAction(act, *spec, chosenNode, dt)) {
+                ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
+            }
+            // Keep A* movement flowing smoothly between periodic ranged/AoE casts
+            if (act != BossActionId::ChaseAStar && act != BossActionId::IdleReposition && act != BossActionId::ChargeDash) {
+                ExecuteBossAtomicAction(BossActionId::ChaseAStar, *spec, nullptr, dt);
+            }
         }
     } else {
         // Legacy fallback when a boss has no behavior_tree defined
@@ -2063,6 +2267,14 @@ bool EntityManager::SpawnMirrorSelfFromPlayer(int stage) {
     }
     ms.skillCooldowns.assign(ms.equippedSkillIds.size(), 0.35f);
     ms.modelProfile = ComputeMirrorRLProfile(stage);
+    if (const RLPolicyModel* trainedModel = GetActiveMirrorPolicyModel(stage)) {
+        const auto& meta = trainedModel->Metadata();
+        if (meta.trainingEpisodes > 0) ms.modelProfile.trainingEpisodes = meta.trainingEpisodes;
+        if (meta.eloRating > 0)        ms.modelProfile.eloRating = meta.eloRating;
+        if (meta.winRatePct > 0.0f)    ms.modelProfile.winRatePct = meta.winRatePct;
+        // Align decision cadence closely to RL training interval (0.133s at higher stages)
+        ms.modelProfile.decisionInterval = std::max(0.133f, 0.28f - static_cast<float>(std::max(1, stage) - 1) * 0.038f);
+    }
     ms.decisionTimer = 0.25f;
     ms.strafeSign = (stage % 2 == 0) ? -1.0f : 1.0f;
 
@@ -2147,6 +2359,8 @@ MirrorSelfObservation EntityManager::ComputeMirrorObservation() const {
     Vector2 diff{m_player.pos.x - m_mirrorSelf.pos.x, m_player.pos.y - m_mirrorSelf.pos.y};
     float dist = VecLen(diff);
     Vector2 dir = (dist > 0.001f) ? Vector2{diff.x / dist, diff.y / dist} : Vector2{-1.0f, 0.0f};
+    auto mask = ComputeMirrorActionMask();
+
     obs.features[0]  = std::clamp(static_cast<float>(m_mirrorSelf.hp) / static_cast<float>(std::max(1, m_mirrorSelf.maxHp)), 0.0f, 1.0f);
     obs.features[1]  = std::clamp(m_mirrorSelf.mp / static_cast<float>(std::max(1, m_mirrorSelf.maxMp)), 0.0f, 1.0f);
     obs.features[2]  = std::clamp(m_mirrorSelf.energy / static_cast<float>(std::max(1, m_mirrorSelf.maxEnergy)), 0.0f, 1.0f);
@@ -2159,10 +2373,26 @@ MirrorSelfObservation EntityManager::ComputeMirrorObservation() const {
     obs.features[9]  = dir.y;
     obs.features[10] = (m_player.attackTimer > 0.0f) ? 1.0f : 0.0f;
     obs.features[11] = (m_player.dosulCastTimer > 0.0f) ? 1.0f : 0.0f;
-    obs.features[12] = (m_mirrorSelf.attackCooldownTimer <= 0.0f) ? 1.0f : 0.0f;
-    obs.features[13] = (m_mirrorSelf.dashCooldownTimer <= 0.0f) ? 1.0f : 0.0f;
-    obs.features[14] = (!m_mirrorSelf.skillCooldowns.empty() && m_mirrorSelf.skillCooldowns[0] <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[12] = mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)] ? 1.0f : 0.0f;
+    obs.features[13] = mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)] ? 1.0f : 0.0f;
+    obs.features[14] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill0)] ? 1.0f : 0.0f;
     obs.features[15] = std::clamp(static_cast<float>(m_mirrorSelf.modelProfile.stage) / 6.0f, 0.0f, 1.0f);
+    obs.features[16] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill1)] ? 1.0f : 0.0f;
+    obs.features[17] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill2)] ? 1.0f : 0.0f;
+
+    HazardWallFeatures hw = ComputeHazardAndWallFeatures(m_mirrorSelf.pos, m_mirrorSelf.radius, true);
+    obs.features[18] = hw.projDx;
+    obs.features[19] = hw.projDy;
+    obs.features[20] = hw.projProx;
+    obs.features[21] = hw.projApproaching;
+    obs.features[22] = hw.zoneDx;
+    obs.features[23] = hw.zoneDy;
+    obs.features[24] = hw.zoneUrgency;
+    obs.features[25] = hw.zoneInDanger;
+    obs.features[26] = hw.wallN;
+    obs.features[27] = hw.wallS;
+    obs.features[28] = hw.wallW;
+    obs.features[29] = hw.wallE;
     return obs;
 }
 
@@ -2192,7 +2422,7 @@ MirrorSelfObservation EntityManager::ComputePlayerObservation() const {
     Vector2 diff{oppPos.x - m_player.pos.x, oppPos.y - m_player.pos.y};
     float dist = VecLen(diff);
     Vector2 dir = (dist > 0.001f) ? Vector2{diff.x / dist, diff.y / dist} : Vector2{1.0f, 0.0f};
-    const auto& skills = GameManager::Get().Skills();
+    auto mask = ComputePlayerActionMask();
 
     obs.features[0]  = std::clamp(static_cast<float>(m_player.hp) / static_cast<float>(std::max(1, m_player.maxHp)), 0.0f, 1.0f);
     obs.features[1]  = std::clamp(m_player.mp / static_cast<float>(std::max(1, m_player.maxMp)), 0.0f, 1.0f);
@@ -2206,10 +2436,26 @@ MirrorSelfObservation EntityManager::ComputePlayerObservation() const {
     obs.features[9]  = dir.y;
     obs.features[10] = oppAttacking ? 1.0f : 0.0f;
     obs.features[11] = oppDosul ? 1.0f : 0.0f;
-    obs.features[12] = (m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) ? 1.0f : 0.0f;
-    obs.features[13] = (m_player.dashCooldownTimer <= 0.0f && m_player.dashTimer <= 0.0f) ? 1.0f : 0.0f;
-    obs.features[14] = (skills.GetUnlockedSlotCount() > 0 && !skills.GetEquippedSkillId(0).empty() && skills.GetSlotCooldown(0) <= 0.0f) ? 1.0f : 0.0f;
+    obs.features[12] = mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)] ? 1.0f : 0.0f;
+    obs.features[13] = mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)] ? 1.0f : 0.0f;
+    obs.features[14] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill0)] ? 1.0f : 0.0f;
     obs.features[15] = std::clamp(static_cast<float>(m_player.level) / 20.0f, 0.0f, 1.0f);
+    obs.features[16] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill1)] ? 1.0f : 0.0f;
+    obs.features[17] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill2)] ? 1.0f : 0.0f;
+
+    HazardWallFeatures hw = ComputeHazardAndWallFeatures(m_player.pos, m_player.radius, false);
+    obs.features[18] = hw.projDx;
+    obs.features[19] = hw.projDy;
+    obs.features[20] = hw.projProx;
+    obs.features[21] = hw.projApproaching;
+    obs.features[22] = hw.zoneDx;
+    obs.features[23] = hw.zoneDy;
+    obs.features[24] = hw.zoneUrgency;
+    obs.features[25] = hw.zoneInDanger;
+    obs.features[26] = hw.wallN;
+    obs.features[27] = hw.wallS;
+    obs.features[28] = hw.wallW;
+    obs.features[29] = hw.wallE;
     return obs;
 }
 
@@ -2513,7 +2759,24 @@ MirrorSelfActionId EntityManager::StepMirrorPolicyDecision() {
         return act;
     }
 
-    // Built-in stage-scaled tactical policy (placeholder until external RL model weights are plugged into SetMirrorRLPolicy)
+    // Pure C++ MLP Inference Model (loaded from data/rl_models/mirror_stage{N}.json or mirror_policy.json)
+    if (const RLPolicyModel* model = GetActiveMirrorPolicyModel(m_mirrorSelf.modelProfile.stage)) {
+        if (model->ObsDim() == MirrorSelfObservation::kDim &&
+            model->ActionDim() == static_cast<int>(MirrorSelfActionId::Count)) {
+            auto mask = ComputeMirrorActionMask();
+            // Stage-calibrated softmax temperature: Stage 1 exploratory -> Stage 5+ greedy optimal
+            static constexpr float kStageTemps[5] = {0.55f, 0.32f, 0.18f, 0.08f, 0.0f};
+            int s = std::clamp(m_mirrorSelf.modelProfile.stage, 1, 5);
+            float temp = kStageTemps[s - 1];
+            int ai = model->SelectAction(obs.features.data(), MirrorSelfObservation::kDim,
+                                         mask.data(), static_cast<int>(MirrorSelfActionId::Count), temp);
+            ai = std::clamp(ai, 0, static_cast<int>(MirrorSelfActionId::Count) - 1);
+            m_mirrorSelf.lastAction = static_cast<MirrorSelfActionId>(ai);
+            return m_mirrorSelf.lastAction;
+        }
+    }
+
+    // Built-in stage-scaled tactical policy fallback when no trained RL weights file exists
     const auto& prof = m_mirrorSelf.modelProfile;
     float dist = obs.features[7] * 320.0f;
     float selfHp = obs.features[0];

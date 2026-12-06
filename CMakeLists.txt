@@ -31,6 +31,7 @@ FetchContent_MakeAvailable(raylib nlohmann_json)
 add_executable(${PROJECT_NAME}
     src/main.cpp
     src/core/GameManager.cpp
+    src/core/RLPolicyModel.cpp
     src/core/Win32Ime.cpp
     src/managers/ResourceManager.cpp
     src/managers/DataManager.cpp

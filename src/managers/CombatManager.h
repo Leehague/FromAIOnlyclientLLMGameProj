@@ -38,6 +38,9 @@ public:
     void SpawnVisualEffect(Vector2 pos, float rotationDeg, float scale, int artId, float duration, Color tint = WHITE);
     void SpawnFloatingText(Vector2 pos, const std::string& text, Color color, float fontSize = 14.0f);
 
+    const std::vector<Projectile>& GetProjectiles() const { return m_projectiles; }
+    const std::vector<TelegraphZone>& GetTelegraphs() const { return m_telegraphs; }
+
 private:
     std::vector<Projectile> m_projectiles;
     std::vector<TelegraphZone> m_telegraphs;

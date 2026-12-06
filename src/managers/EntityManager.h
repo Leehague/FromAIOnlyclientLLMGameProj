@@ -1,11 +1,13 @@
 #pragma once
 
 #include "core/IManager.h"
+#include "core/RLPolicyModel.h"
 #include "core/SpatialGrid.h"
 #include "core/Types.h"
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -96,6 +98,13 @@ public:
     MirrorSelfActionId StepMirrorPolicyDecision();
     bool ExecuteMirrorAtomicAction(MirrorSelfActionId actionId, float dt);
 
+    // Pure C++ MLP RL Policy Inference Models (loaded from data/rl_models/*.json)
+    void LoadBuiltInRLModels();
+    const RLPolicyModel* GetActiveMirrorPolicyModel(int stage) const;
+    const RLPolicyModel* GetBossPolicyModel(const std::string& bossId) const;
+    bool HasLoadedMirrorPolicyModel() const;
+    bool HasLoadedBossPolicyModel(const std::string& bossId) const;
+
     // Headless RL Arena & Dual-Agent (Self-Play) Control Hooks
     void SetHeadlessPlayerControlled(bool enabled) { m_headlessPlayerControlled = enabled; }
     bool IsHeadlessPlayerControlled() const { return m_headlessPlayerControlled; }
@@ -144,6 +153,22 @@ private:
     void UpdateBoss(float dt);
     void UpdateMirrorSelf(float dt);
     void UpdateEscortMission(float dt);
+    struct HazardWallFeatures {
+        float projDx = 0.0f;
+        float projDy = 0.0f;
+        float projProx = 0.0f;
+        float projApproaching = 0.0f;
+        float zoneDx = 0.0f;
+        float zoneDy = 0.0f;
+        float zoneUrgency = 0.0f;
+        float zoneInDanger = 0.0f;
+        float wallN = 1.0f;
+        float wallS = 1.0f;
+        float wallW = 1.0f;
+        float wallE = 1.0f;
+    };
+    HazardWallFeatures ComputeHazardAndWallFeatures(Vector2 pos, float radius, bool threatFromPlayer) const;
+
     bool EvaluateBossBTNode(const BossBTNode& node, const BossObservation& obs, const BossSpec& spec, const BossBTNode*& outActionNode) const;
     void MoveEntityWithCollision(Vector2& pos, float radius, Vector2 delta);
 
@@ -178,6 +203,10 @@ private:
     MindscapeTrialState m_mindscapeTrial;
     MirrorSelfEntity m_mirrorSelf;
     MirrorRLPolicyFn m_mirrorRLPolicy;
+    RLPolicyModel m_mirrorPolicyModel;
+    std::unordered_map<int, RLPolicyModel> m_mirrorStageModels;
+    std::unordered_map<std::string, RLPolicyModel> m_bossPolicyModels;
+    float m_bossRLDecisionTimer = 0.0f;
     bool m_headlessPlayerControlled = false;
     bool m_mirrorExternalStepped = false;
     bool m_bossExternalStepped = false;

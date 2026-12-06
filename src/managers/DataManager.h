@@ -30,6 +30,7 @@ public:
     const std::vector<QuestSpec>& GetAllQuests() const { return m_quests; }
     const std::vector<ItemSpec>& GetAllItems() const { return m_items; }
     const std::vector<SkillSpec>& GetAllSkills() const { return m_skills; }
+    const std::unordered_map<std::string, BossSpec>& GetAllBosses() const { return m_bossMap; }
     const std::unordered_map<std::string, MapSpec>& GetAllMaps() const { return m_mapMap; }
     const std::vector<std::string>& GetMapOrder() const { return m_mapOrder; }
 

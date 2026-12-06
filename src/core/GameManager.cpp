@@ -1970,6 +1970,88 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Named monster persistent defeat (Save/Load + no respawn) & retroactive quest clear on accept verified\n";
     }
 
+    // Test Expanded RL Observations (30d Mirror / 24d Boss) & Pure C++ MLP Inference Engine (RLPolicyModel)
+    {
+        // 1. In-memory JSON MLP inference & strict action-masking verification
+        RLPolicyModel unitModel;
+        nlohmann::json mockJson = {
+            {"format", "jangbaek_mlp_v1"},
+            {"model_id", "unit_test_mlp"},
+            {"arena", "mindscape"},
+            {"obs_dim", 4},
+            {"action_dim", 3},
+            {"activation", "tanh"},
+            {"layers", {
+                {{"weight", {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}}}, {"bias", {0.0f, 0.0f}}},
+                {{"weight", {{2.0f, 0.0f}, {0.5f, 1.0f}, {-1.0f, 0.0f}}}, {"bias", {0.0f, 0.1f, -0.5f}}}
+            }}
+        };
+        if (!unitModel.LoadFromJson(mockJson) || !unitModel.IsLoaded() ||
+            unitModel.ObsDim() != 4 || unitModel.ActionDim() != 3) {
+            std::cerr << "[SmokeTest] FAIL: RLPolicyModel failed to load valid JSON weights\n";
+            return 175;
+        }
+        float mockObs[4] = {1.0f, 0.2f, 0.0f, 0.0f};
+        bool maskAll[3] = {true, true, true};
+        bool maskNo0[3] = {false, true, true};
+        int bestUnmasked = unitModel.SelectAction(mockObs, 4, maskAll, 3, 0.0f);
+        int bestMasked = unitModel.SelectAction(mockObs, 4, maskNo0, 3, 0.0f);
+        if (bestUnmasked != 0 || bestMasked != 1) {
+            std::cerr << "[SmokeTest] FAIL: RLPolicyModel action masking mismatch (got "
+                      << bestUnmasked << ", " << bestMasked << ")\n";
+            return 176;
+        }
+
+        // 2. Verify expanded 30d Mirror-Self & 24d Boss observations stay strictly within [-1, 1]
+        m_entityManager->ResetMindscapeRLArena(1, 5, {"whirlwind_slash", "ember_bolt", "aegis_heal"}, false);
+        MirrorSelfObservation mo = m_entityManager->ComputeMirrorObservation();
+        for (float v : mo.features) {
+            if (!std::isfinite(v) || v < -1.001f || v > 1.001f) {
+                std::cerr << "[SmokeTest] FAIL: Expanded 30d MirrorSelfObservation out of [-1, 1]\n";
+                return 177;
+            }
+        }
+        // Check wall clearance features [26..29] are active and non-zero in open mindscape arena
+        if (mo.features[26] <= 0.0f && mo.features[27] <= 0.0f && mo.features[28] <= 0.0f && mo.features[29] <= 0.0f) {
+            std::cerr << "[SmokeTest] FAIL: MirrorSelfObservation wall clearance raycasts all zero\n";
+            return 178;
+        }
+        m_entityManager->ResetBossRLArena(8, {"whirlwind_slash", "ember_bolt", "aegis_heal"});
+        BossObservation bo = m_entityManager->ComputeBossObservation();
+        for (float v : bo.features) {
+            if (!std::isfinite(v) || v < -1.001f || v > 1.001f) {
+                std::cerr << "[SmokeTest] FAIL: Expanded 24d BossObservation out of [-1, 1]\n";
+                return 179;
+            }
+        }
+        // If trained models are present in data/rl_models/, verify live masked C++ inference
+        if (m_entityManager->HasLoadedMirrorPolicyModel()) {
+            m_entityManager->ResetMindscapeRLArena(1, 5, {"whirlwind_slash", "ember_bolt", "aegis_heal"}, false);
+            auto mm = m_entityManager->ComputeMirrorActionMask();
+            MirrorSelfActionId ma = m_entityManager->StepMirrorPolicyDecision();
+            if (!mm[static_cast<size_t>(ma)]) {
+                std::cerr << "[SmokeTest] FAIL: Trained Mirror RLPolicyModel selected a masked-out invalid action\n";
+                return 180;
+            }
+        }
+        if (m_entityManager->HasLoadedBossPolicyModel("dokkaebi_king")) {
+            m_entityManager->ResetBossRLArena(8, {"whirlwind_slash", "ember_bolt", "aegis_heal"});
+            const BossSpec* dkSpec = m_dataManager->GetBossSpec("dokkaebi_king");
+            auto bm = m_entityManager->ComputeBossActionMask();
+            const BossBTNode* btOut = nullptr;
+            BossActionId ba = m_entityManager->StepBossPolicyDecision(*dkSpec, btOut);
+            if (!bm[static_cast<size_t>(ba)]) {
+                std::cerr << "[SmokeTest] FAIL: Trained Boss RLPolicyModel selected a masked-out invalid action\n";
+                return 181;
+            }
+        }
+        m_entityManager->SetExternalRLStepControl(false, false);
+        std::cout << "[SmokeTest] Expanded RL observations (30d/24d) & Pure C++ MLP inference (mirror="
+                  << (m_entityManager->HasLoadedMirrorPolicyModel() ? "loaded" : "fallback")
+                  << ", boss=" << (m_entityManager->HasLoadedBossPolicyModel("dokkaebi_king") ? "loaded" : "fallback")
+                  << ") verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "
@@ -2173,7 +2255,7 @@ int GameManager::RunHeadlessRLEnv() {
                 }
             }
             if (skills.empty()) {
-                skills = {"whirlwind_slash", "ember_bolt", "healing_surge"};
+                skills = {"whirlwind_slash", "ember_bolt", "aegis_heal"};
             }
 
             bool ok = false;
@@ -2208,18 +2290,32 @@ int GameManager::RunHeadlessRLEnv() {
             const auto& pBefore = m_entityManager->GetPlayer();
             float prevPlayerHpRatio = static_cast<float>(pBefore.hp) / static_cast<float>(std::max(1, pBefore.maxHp));
             float prevSelfHpRatio = 0.0f;
+            float prevDist = 0.0f;
+            bool prevThreatImminent = false;
             if (arena == "boss") {
                 const auto& b = m_entityManager->GetBoss();
                 prevSelfHpRatio = static_cast<float>(b.hp) / static_cast<float>(std::max(1, b.maxHp));
+                BossObservation prevBo = m_entityManager->ComputeBossObservation();
+                prevDist = prevBo.features[2] * 360.0f;
+                prevThreatImminent = (prevBo.features[16] > 0.55f && prevBo.features[17] > 0.5f) || (prevBo.features[19] > 0.5f);
             } else {
                 const auto& ms = m_entityManager->GetMirrorSelf();
                 prevSelfHpRatio = static_cast<float>(ms.hp) / static_cast<float>(std::max(1, ms.maxHp));
+                MirrorSelfObservation prevMo = m_entityManager->ComputeMirrorObservation();
+                prevDist = prevMo.features[7] * 320.0f;
+                // Only count actual incoming projectiles or AoE telegraph zones as dodgeable threats (prevents melee-bait farming)
+                prevThreatImminent = (prevMo.features[20] > 0.50f && prevMo.features[21] > 0.5f) ||
+                    (prevMo.features[25] > 0.5f);
             }
 
             // Issue agent atomic action at the start of the frame_skip window
+            bool agentDashed = false;
+            bool agentPassiveOrRetreat = false;
             if (arena == "boss") {
                 int clamped = std::clamp(rawAct, 0, static_cast<int>(BossActionId::Count) - 1);
                 BossActionId bAct = static_cast<BossActionId>(clamped);
+                agentDashed = (bAct == BossActionId::ChargeDash);
+                agentPassiveOrRetreat = (bAct == BossActionId::IdleReposition);
                 const BossSpec* bSpec = m_dataManager->GetBossSpec(m_entityManager->GetBoss().specId);
                 if (bSpec && m_entityManager->GetBoss().alive) {
                     m_entityManager->GetBoss().lastAction = bAct;
@@ -2231,6 +2327,8 @@ int GameManager::RunHeadlessRLEnv() {
             } else {
                 int clamped = std::clamp(rawAct, 0, static_cast<int>(MirrorSelfActionId::Count) - 1);
                 MirrorSelfActionId mAct = static_cast<MirrorSelfActionId>(clamped);
+                agentDashed = (mAct == MirrorSelfActionId::DashEvade);
+                agentPassiveOrRetreat = (mAct == MirrorSelfActionId::RetreatKite || mAct == MirrorSelfActionId::IdleStrafe);
                 if (m_entityManager->GetMirrorSelf().alive) {
                     m_entityManager->GetMirrorSelfMutable().lastAction = mAct;
                     if (!m_entityManager->ExecuteMirrorAtomicAction(mAct, simDt)) {
@@ -2292,7 +2390,48 @@ int GameManager::RunHeadlessRLEnv() {
             bool truncated = (!terminated && currentStep >= maxSteps);
             float dmgDealtRatio = std::max(0.0f, prevPlayerHpRatio - curPlayerHpRatio);
             float dmgTakenRatio = std::max(0.0f, prevSelfHpRatio - curSelfHpRatio);
-            float reward = dmgDealtRatio * 2.5f - dmgTakenRatio * 2.5f - 0.004f;
+            float healGainRatio = std::max(0.0f, curSelfHpRatio - prevSelfHpRatio);
+
+            // Stage 2 Shaped Reward: damage exchange + non-exploitable healing + threat evasion + spacing + corner anti-stall
+            float curDist = 0.0f;
+            bool curInDangerZone = false;
+            float minWallClearance = 1.0f;
+            if (arena == "boss") {
+                BossObservation curBo = m_entityManager->ComputeBossObservation();
+                curDist = curBo.features[2] * 360.0f;
+                curInDangerZone = (curBo.features[19] > 0.5f);
+                minWallClearance = std::min({curBo.features[20], curBo.features[21], curBo.features[22], curBo.features[23]});
+            } else {
+                MirrorSelfObservation curMo = m_entityManager->ComputeMirrorObservation();
+                curDist = curMo.features[7] * 320.0f;
+                curInDangerZone = (curMo.features[25] > 0.5f);
+                minWallClearance = std::min({curMo.features[26], curMo.features[27], curMo.features[28], curMo.features[29]});
+            }
+
+            float reward = dmgDealtRatio * 3.6f
+                         - dmgTakenRatio * 2.4f
+                         + healGainRatio * 0.7f
+                         - 0.008f;
+
+            // Bonus for cleanly dodging an imminent projectile/AoE without taking damage
+            if (agentDashed && prevThreatImminent && dmgTakenRatio <= 0.0001f) {
+                reward += 0.12f;
+            }
+            // Penalty for lingering inside an active enemy telegraph zone
+            if (curInDangerZone) {
+                reward -= 0.035f;
+            }
+            // Engagement shaping: reward closing large gaps; discourage far-range passive stalling/kiting
+            if (prevDist > 88.0f && curDist < prevDist - 3.0f) {
+                reward += 0.025f;
+            }
+            if (agentPassiveOrRetreat && curDist > 125.0f) {
+                reward -= 0.018f;
+            }
+            if (minWallClearance < 0.12f && agentPassiveOrRetreat) {
+                reward -= 0.015f;
+            }
+
             std::string winner = "none";
 
             if (terminated) {
@@ -2301,13 +2440,14 @@ int GameManager::RunHeadlessRLEnv() {
                     winner = "draw";
                 } else if (pAfter.hp <= 0) {
                     winner = "agent";
-                    reward += 10.0f;
+                    reward += 10.0f + 2.0f * curSelfHpRatio;
                 } else {
                     winner = "player";
                     reward -= 10.0f;
                 }
             } else if (truncated) {
                 episodeActive = false;
+                reward += 3.0f * (curSelfHpRatio - curPlayerHpRatio);
                 if (curSelfHpRatio > curPlayerHpRatio + 0.02f) winner = "agent";
                 else if (curPlayerHpRatio > curSelfHpRatio + 0.02f) winner = "player";
                 else winner = "draw";

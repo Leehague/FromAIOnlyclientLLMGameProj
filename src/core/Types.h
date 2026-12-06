@@ -448,10 +448,14 @@ enum class BossActionId : int {
 };
 
 struct BossObservation {
-    static constexpr int kDim = 12;
+    static constexpr int kDim = 24;
     // [0] hp_ratio, [1] enraged, [2] dist_norm, [3] dir_x, [4] dir_y,
     // [5] player_hp_ratio, [6] player_attacking, [7] player_dosul_cast,
-    // [8] cd_melee, [9] cd_fireball, [10] cd_aoe, [11] cd_charge
+    // [8] cd_melee, [9] cd_fireball, [10] cd_aoe, [11] cd_charge,
+    // [12] cd_summon_ready, [13] can_enrage_roar,
+    // [14] proj_dx, [15] proj_dy, [16] proj_proximity, [17] proj_approaching,
+    // [18] zone_urgency, [19] zone_in_danger,
+    // [20] wall_n, [21] wall_s, [22] wall_w, [23] wall_e
     std::array<float, kDim> features{};
 };
 
@@ -501,6 +505,7 @@ struct BossSpec {
     int frames = 4;
     bool hasBehaviorTree = false;
     BossBTNode behaviorTree;
+    std::string rlModelPath; // Optional pure C++ MLP weights JSON (e.g. data/rl_models/boss_dokkaebi_king.json)
 };
 
 struct NpcSpec {
@@ -981,12 +986,16 @@ enum class MirrorSelfActionId : int {
 };
 
 struct MirrorSelfObservation {
-    static constexpr int kDim = 16;
+    static constexpr int kDim = 30;
     // [0] self_hp, [1] self_mp, [2] self_en, [3] self_shield,
-    // [4] player_hp, [5] player_mp, [6] player_en,
+    // [4] opp_hp, [5] opp_mp, [6] opp_en,
     // [7] dist_norm, [8] dir_x, [9] dir_y,
-    // [10] player_attacking, [11] player_dosul_casting,
-    // [12] melee_cd, [13] dash_cd, [14] skill0_ready, [15] stage_skill_norm
+    // [10] opp_attacking, [11] opp_dosul_casting,
+    // [12] melee_ready, [13] dash_ready, [14] skill0_ready, [15] stage_or_level_norm,
+    // [16] skill1_ready, [17] skill2_ready,
+    // [18] proj_dx, [19] proj_dy, [20] proj_proximity, [21] proj_approaching,
+    // [22] zone_dx, [23] zone_dy, [24] zone_urgency, [25] zone_in_danger,
+    // [26] wall_n, [27] wall_s, [28] wall_w, [29] wall_e
     std::array<float, kDim> features{};
 };
 

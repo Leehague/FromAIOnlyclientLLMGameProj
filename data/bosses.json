@@ -28,6 +28,7 @@
       "frame_size": 160,
       "frames": 4,
       "render_size": 80,
+      "rl_model_path": "data/rl_models/boss_dokkaebi_king.json",
       "behavior_tree": {
         "type": "selector",
         "name": "DokkaebiKing_Root",

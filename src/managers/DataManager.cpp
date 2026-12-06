@@ -524,6 +524,7 @@ bool DataManager::LoadBosses() {
                 spec.hasBehaviorTree = true;
                 spec.behaviorTree = ParseBossBTNode(b.at("behavior_tree"));
             }
+            spec.rlModelPath = b.value("rl_model_path", "");
             m_bossMap[spec.id] = spec;
         }
         return true;
