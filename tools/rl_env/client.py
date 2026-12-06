@@ -83,6 +83,8 @@ class JangbaekRLProcess:
         skills: Optional[List[str]] = None,
         ban_player_dosul: bool = False,
         player_mode: str = "heuristic",
+        reward_profile: str = "ingame_fun",
+        trace: bool = False,
         dt: float = 1.0 / 30.0,
         frame_skip: int = 4,
         max_steps: int = 450,
@@ -95,6 +97,8 @@ class JangbaekRLProcess:
             "player_level": int(player_level),
             "ban_player_dosul": bool(ban_player_dosul),
             "player_mode": player_mode,
+            "reward_profile": reward_profile,
+            "trace": bool(trace),
             "dt": float(dt),
             "frame_skip": int(frame_skip),
             "max_steps": int(max_steps),
@@ -102,6 +106,10 @@ class JangbaekRLProcess:
         if skills is not None:
             req["skills"] = list(skills)
         return self._send(req)
+
+    def register_skill(self, skill_spec: Dict[str, Any]) -> Dict[str, Any]:
+        """Dynamically registers/updates a transient procedural skill spec in C++ DataManager."""
+        return self._send({"cmd": "register_skill", "skill": skill_spec})
 
     def step(self, action: int, player_action: Optional[int] = None) -> Dict[str, Any]:
         req: Dict[str, Any] = {"cmd": "step", "action": int(action)}

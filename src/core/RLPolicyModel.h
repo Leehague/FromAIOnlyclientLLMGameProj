@@ -38,6 +38,9 @@ public:
     const RLModelMetadata& Metadata() const { return m_meta; }
 
     std::vector<float> ForwardLogits(const float* obs, int obsDim) const;
+    std::vector<float> ComputeMaskedProbabilities(const float* obs, int obsDim,
+                                                  const bool* actionMask, int actionDim,
+                                                  float temperature = 1.0f) const;
 
     // Selects a discrete action respecting boolean actionMask.
     // temperature <= 0.0001f -> deterministic greedy argmax over valid actions.

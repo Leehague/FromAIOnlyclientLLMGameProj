@@ -468,6 +468,10 @@
     "npc.choice_quest_ready_fmt": "[보고] {0}",
     "npc.choice_quest_active_fmt": "[진행] {0}",
     "npc.choice_farewell": "별일 없소. 이만 가보겠소.",
+    "rl.debug_title": "RL 정책 실시간 관측 [F9]",
+    "rl.debug_toggle_on": "RL 실시간 디버그 오버레이 켜짐 (F9)",
+    "rl.debug_toggle_off": "RL 실시간 디버그 오버레이 꺼짐 (F9)",
+    "rl.debug_waiting": "대기 중 (보스전 또는 심상 공간 진입 시 활성화)",
     "toast.quest_retroactive_named_clear": "이미 처치한 네임드 적 [{0}] 기록이 반영되었습니다!"
   }
 }

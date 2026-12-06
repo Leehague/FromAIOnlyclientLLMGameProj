@@ -99,11 +99,31 @@ public:
     bool ExecuteMirrorAtomicAction(MirrorSelfActionId actionId, float dt);
 
     // Pure C++ MLP RL Policy Inference Models (loaded from data/rl_models/*.json)
+    struct RLDebugSnapshot {
+        bool valid = false;
+        std::string arena;
+        std::string modelId;
+        int eloRating = 1200;
+        int obsDim = 0;
+        int chosenAction = 0;
+        std::array<float, 8> probs{};
+        std::array<bool, 8> mask{};
+        Vector2 entityPos{0.0f, 0.0f};
+        float wallN = 1.0f, wallS = 1.0f, wallW = 1.0f, wallE = 1.0f;
+        float projDx = 0.0f, projDy = 0.0f, projProx = 0.0f;
+        bool inZoneDanger = false;
+        float distPx = 0.0f;
+    };
     void LoadBuiltInRLModels();
     const RLPolicyModel* GetActiveMirrorPolicyModel(int stage) const;
     const RLPolicyModel* GetBossPolicyModel(const std::string& bossId) const;
     bool HasLoadedMirrorPolicyModel() const;
     bool HasLoadedBossPolicyModel(const std::string& bossId) const;
+    const RLDebugSnapshot& GetRLDebugSnapshot() const { return m_rlDebugSnapshot; }
+    bool IsRLDebugOverlayEnabled() const { return m_rlDebugOverlayEnabled; }
+    void ToggleRLDebugOverlay() { m_rlDebugOverlayEnabled = !m_rlDebugOverlayEnabled; }
+    void SetRLDebugOverlayEnabled(bool enabled) { m_rlDebugOverlayEnabled = enabled; }
+    void RenderRLDebugWorldOverlay() const;
 
     // Headless RL Arena & Dual-Agent (Self-Play) Control Hooks
     void SetHeadlessPlayerControlled(bool enabled) { m_headlessPlayerControlled = enabled; }
@@ -115,7 +135,7 @@ public:
     bool ResetMindscapeRLArena(int stage, int playerLevel, const std::vector<std::string>& equippedSkills, bool banPlayerDosul);
     bool ResetBossRLArena(int playerLevel, const std::vector<std::string>& equippedSkills);
     bool ExecutePlayerAtomicAction(MirrorSelfActionId actionId, float dt);
-    MirrorSelfActionId StepPlayerHeuristicDecision();
+    MirrorSelfActionId StepPlayerHeuristicDecision(const std::string& style = "rush");
 
     const PlayerEntity& GetPlayer() const { return m_player; }
     PlayerEntity& GetPlayerMutable() { return m_player; }
@@ -206,6 +226,8 @@ private:
     RLPolicyModel m_mirrorPolicyModel;
     std::unordered_map<int, RLPolicyModel> m_mirrorStageModels;
     std::unordered_map<std::string, RLPolicyModel> m_bossPolicyModels;
+    RLDebugSnapshot m_rlDebugSnapshot;
+    bool m_rlDebugOverlayEnabled = false;
     float m_bossRLDecisionTimer = 0.0f;
     bool m_headlessPlayerControlled = false;
     bool m_mirrorExternalStepped = false;

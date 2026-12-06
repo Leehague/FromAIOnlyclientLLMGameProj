@@ -3824,6 +3824,7 @@ void UIManager::Render() {
     RenderQuestTracker();
     RenderMinimap();
     RenderActionBar();
+    RenderRLDebugOverlay();
     RenderToasts();
 
     RenderDialoguePanel();
@@ -3842,4 +3843,69 @@ void UIManager::Render() {
 
     RenderExitDialog();
     if (m_exitDialogOpen) RenderToasts();
+}
+
+void UIManager::RenderRLDebugOverlay() const {
+    const auto& ent = GameManager::Get().Entities();
+    if (!ent.IsRLDebugOverlayEnabled()) return;
+    const auto& res = GameManager::Get().Resources();
+    const auto& data = GameManager::Get().Data();
+    const auto& snap = ent.GetRLDebugSnapshot();
+
+    Rectangle box{14.0f, 168.0f, 296.0f, 244.0f};
+    DrawRectangleRec(box, Color{12, 16, 24, 218});
+    DrawRectangleLinesEx(box, 1.5f, Color{95, 220, 195, 235});
+
+    res.DrawTextKRFit(data.GetText("rl.debug_title"), box.x + 10.0f, box.y + 8.0f, box.width - 20.0f, 16.0f, Color{120, 245, 215, 255});
+    DrawLine(static_cast<int>(box.x + 8), static_cast<int>(box.y + 28), static_cast<int>(box.x + box.width - 8), static_cast<int>(box.y + 28), Color{75, 130, 125, 180});
+
+    if (!snap.valid) {
+        res.DrawTextKRWrapped(data.GetText("rl.debug_waiting"),
+                              Rectangle{box.x + 10.0f, box.y + 42.0f, box.width - 20.0f, box.height - 52.0f},
+                              13.0f, Color{205, 215, 225, 230});
+        return;
+    }
+
+    char headerBuf[160];
+    std::snprintf(headerBuf, sizeof(headerBuf), "%s | ELO %d | %dd | d=%.0fpx",
+                  snap.modelId.c_str(), snap.eloRating, snap.obsDim, snap.distPx);
+    res.DrawTextKRFit(headerBuf, box.x + 10.0f, box.y + 34.0f, box.width - 20.0f, 12.5f, Color{235, 225, 185, 255});
+
+    char sensorBuf[160];
+    std::snprintf(sensorBuf, sizeof(sensorBuf), "Proj:%.2f Zone:%d Wall[N%.1f S%.1f W%.1f E%.1f]",
+                  snap.projProx, snap.inZoneDanger ? 1 : 0, snap.wallN, snap.wallS, snap.wallW, snap.wallE);
+    res.DrawTextKRFit(sensorBuf, box.x + 10.0f, box.y + 52.0f, box.width - 20.0f, 11.5f,
+                      snap.inZoneDanger ? Color{255, 110, 95, 255} : Color{175, 210, 225, 235});
+
+    static const char* kMirrorNames[8] = {
+        "IdleStrafe", "ChaseMelee", "MeleeSlash", "DashEvade",
+        "CastSkill0", "CastSkill1", "CastSkill2", "RetreatKite"
+    };
+    static const char* kBossNames[8] = {
+        "IdleRepos", "ChaseAStar", "MeleeSlam", "FireballRing",
+        "AoeZone", "ChargeDash", "Summon", "EnrageRoar"
+    };
+    const char** names = (snap.arena == "boss") ? kBossNames : kMirrorNames;
+
+    float y = box.y + 74.0f;
+    for (int i = 0; i < 8; ++i) {
+        bool valid = snap.mask[static_cast<size_t>(i)];
+        bool chosen = (i == snap.chosenAction);
+        float prob = snap.probs[static_cast<size_t>(i)];
+        Color labelCol = chosen ? GOLD : (valid ? RAYWHITE : Color{110, 118, 130, 180});
+        res.DrawTextKRFit(names[i], box.x + 10.0f, y, 88.0f, 12.0f, labelCol);
+
+        Rectangle barBg{box.x + 102.0f, y + 2.0f, 136.0f, 12.0f};
+        DrawRectangleRec(barBg, Color{28, 34, 46, 220});
+        if (valid && prob > 0.001f) {
+            Rectangle barFg{barBg.x, barBg.y, barBg.width * std::clamp(prob, 0.0f, 1.0f), barBg.height};
+            DrawRectangleRec(barFg, chosen ? Color{245, 195, 65, 240} : Color{85, 185, 235, 215});
+        }
+        DrawRectangleLinesEx(barBg, 1.0f, chosen ? GOLD : Color{70, 82, 102, 190});
+
+        char pctBuf[24];
+        std::snprintf(pctBuf, sizeof(pctBuf), valid ? "%4.1f%%" : "MASK", prob * 100.0f);
+        res.DrawTextKRFit(pctBuf, box.x + 244.0f, y, 44.0f, 11.5f, labelCol);
+        y += 20.0f;
+    }
 }

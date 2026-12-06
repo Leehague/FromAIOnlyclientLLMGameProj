@@ -287,6 +287,15 @@ void GameManager::UpdateFrame(float dt) {
         return;
     }
 
+    // F9 toggles live RL Policy Debug Overlay (shows MLP action probabilities, sensors, wall rays)
+    if (IsKeyPressed(KEY_F9)) {
+        m_entityManager->ToggleRLDebugOverlay();
+        AddToast(m_dataManager->GetText(m_entityManager->IsRLDebugOverlayEnabled()
+                                            ? "rl.debug_toggle_on"
+                                            : "rl.debug_toggle_off"),
+                 Color{120, 245, 215, 255}, 2.0f);
+    }
+
     // Playing state: invoke sub-managers through unified IManager interface
     for (IManager* mgr : m_managers) {
         mgr->Update(dt);
@@ -309,6 +318,7 @@ void GameManager::RenderFrame() {
         m_mapManager->Render();
         m_combatManager->RenderGroundEffects();
         m_entityManager->Render();
+        m_entityManager->RenderRLDebugWorldOverlay();
         m_mapManager->RenderWarpLabels();
         m_combatManager->Render();
         EndMode2D();
@@ -2130,10 +2140,13 @@ int GameManager::RunHeadlessRLEnv() {
 
     std::string arena = "mindscape";
     std::string playerMode = "heuristic";
+    std::string rewardProfile = "ingame_fun";
+    bool traceMode = false;
     float simDt = 1.0f / 30.0f;
     int frameSkip = 4;
     int maxSteps = 450;
     int currentStep = 0;
+    int consecutiveIdleRepos = 0;
     bool episodeActive = false;
     std::unordered_map<std::string, RLPolicyModel> inferModelCache;
 
@@ -2235,6 +2248,20 @@ int GameManager::RunHeadlessRLEnv() {
             break;
         }
 
+        if (cmd == "register_skill") {
+            if (!req.contains("skill") || !req["skill"].is_object()) {
+                sendJson({{"ok", false}, {"error", "missing_skill_object"}});
+                continue;
+            }
+            std::string regId;
+            if (!m_dataManager->RegisterTransientSkillFromJson(req["skill"], &regId)) {
+                sendJson({{"ok", false}, {"error", "register_skill_failed"}});
+                continue;
+            }
+            sendJson({{"ok", true}, {"skill_id", regId}});
+            continue;
+        }
+
         if (cmd == "infer") {
             std::string relPath = req.value("model_path", "");
             if (relPath.empty() || !req.contains("obs") || !req["obs"].is_array()) {
@@ -2299,6 +2326,8 @@ int GameManager::RunHeadlessRLEnv() {
         if (cmd == "reset") {
             arena = req.value("arena", "mindscape");
             playerMode = req.value("player_mode", "heuristic");
+            rewardProfile = req.value("reward_profile", "ingame_fun");
+            traceMode = req.value("trace", false);
             simDt = std::clamp(req.value("dt", 1.0f / 30.0f), 0.005f, 0.1f);
             frameSkip = std::clamp(req.value("frame_skip", 4), 1, 30);
             maxSteps = std::clamp(req.value("max_steps", 450), 1, 10000);
@@ -2334,8 +2363,28 @@ int GameManager::RunHeadlessRLEnv() {
                 continue;
             }
             currentStep = 0;
+            consecutiveIdleRepos = 0;
             episodeActive = true;
-            sendJson(buildStatePayload(false, 0.0f, false, false, "none"));
+            json resetResp = buildStatePayload(false, 0.0f, false, false, "none");
+            if (traceMode) {
+                int mw = m_mapManager->GetWidth();
+                int mh = m_mapManager->GetHeight();
+                json rows = json::array();
+                for (int ty = 0; ty < mh; ++ty) {
+                    json row = json::array();
+                    for (int tx = 0; tx < mw; ++tx) {
+                        row.push_back(m_mapManager->IsTileWalkable(tx, ty) ? 0 : 1);
+                    }
+                    rows.push_back(std::move(row));
+                }
+                resetResp["arena_grid"] = {
+                    {"w", mw},
+                    {"h", mh},
+                    {"tile_size", m_mapManager->GetTileSize()},
+                    {"solid", rows}
+                };
+            }
+            sendJson(resetResp);
             continue;
         }
 
@@ -2352,20 +2401,23 @@ int GameManager::RunHeadlessRLEnv() {
             const auto& pBefore = m_entityManager->GetPlayer();
             float prevPlayerHpRatio = static_cast<float>(pBefore.hp) / static_cast<float>(std::max(1, pBefore.maxHp));
             float prevSelfHpRatio = 0.0f;
+            float prevSelfShieldRatio = 0.0f;
             float prevDist = 0.0f;
             bool prevThreatImminent = false;
+            bool prevBossEnraged = false;
             if (arena == "boss") {
                 const auto& b = m_entityManager->GetBoss();
                 prevSelfHpRatio = static_cast<float>(b.hp) / static_cast<float>(std::max(1, b.maxHp));
+                prevBossEnraged = b.enraged;
                 BossObservation prevBo = m_entityManager->ComputeBossObservation();
                 prevDist = prevBo.features[2] * 360.0f;
                 prevThreatImminent = (prevBo.features[16] > 0.55f && prevBo.features[17] > 0.5f) || (prevBo.features[19] > 0.5f);
             } else {
                 const auto& ms = m_entityManager->GetMirrorSelf();
                 prevSelfHpRatio = static_cast<float>(ms.hp) / static_cast<float>(std::max(1, ms.maxHp));
+                prevSelfShieldRatio = static_cast<float>(ms.status.shieldHp) / static_cast<float>(std::max(1, ms.maxHp));
                 MirrorSelfObservation prevMo = m_entityManager->ComputeMirrorObservation();
                 prevDist = prevMo.features[7] * 320.0f;
-                // Only count actual incoming projectiles or AoE telegraph zones as dodgeable threats (prevents melee-bait farming)
                 prevThreatImminent = (prevMo.features[20] > 0.50f && prevMo.features[21] > 0.5f) ||
                     (prevMo.features[25] > 0.5f);
             }
@@ -2373,15 +2425,24 @@ int GameManager::RunHeadlessRLEnv() {
             // Issue agent atomic action at the start of the frame_skip window
             bool agentDashed = false;
             bool agentPassiveOrRetreat = false;
+            bool agentUsedMelee = false;
+            bool agentUsedMeleeSkill = false;
+            bool agentUsedDefSkill = false;
+            int executedAgentAct = 0;
+
             if (arena == "boss") {
                 int clamped = std::clamp(rawAct, 0, static_cast<int>(BossActionId::Count) - 1);
                 BossActionId bAct = static_cast<BossActionId>(clamped);
+                executedAgentAct = clamped;
                 agentDashed = (bAct == BossActionId::ChargeDash);
                 agentPassiveOrRetreat = (bAct == BossActionId::IdleReposition);
+                if (bAct == BossActionId::IdleReposition) ++consecutiveIdleRepos;
+                else consecutiveIdleRepos = 0;
                 const BossSpec* bSpec = m_dataManager->GetBossSpec(m_entityManager->GetBoss().specId);
                 if (bSpec && m_entityManager->GetBoss().alive) {
                     m_entityManager->GetBoss().lastAction = bAct;
                     if (!m_entityManager->ExecuteBossAtomicAction(bAct, *bSpec, nullptr, simDt)) {
+                        executedAgentAct = static_cast<int>(BossActionId::ChaseAStar);
                         m_entityManager->GetBoss().lastAction = BossActionId::ChaseAStar;
                         m_entityManager->ExecuteBossAtomicAction(BossActionId::ChaseAStar, *bSpec, nullptr, simDt);
                     }
@@ -2389,24 +2450,43 @@ int GameManager::RunHeadlessRLEnv() {
             } else {
                 int clamped = std::clamp(rawAct, 0, static_cast<int>(MirrorSelfActionId::Count) - 1);
                 MirrorSelfActionId mAct = static_cast<MirrorSelfActionId>(clamped);
+                executedAgentAct = clamped;
                 agentDashed = (mAct == MirrorSelfActionId::DashEvade);
                 agentPassiveOrRetreat = (mAct == MirrorSelfActionId::RetreatKite || mAct == MirrorSelfActionId::IdleStrafe);
+                agentUsedMelee = (mAct == MirrorSelfActionId::MeleeSlash);
+                if (mAct == MirrorSelfActionId::CastSkill0 || mAct == MirrorSelfActionId::CastSkill1 || mAct == MirrorSelfActionId::CastSkill2) {
+                    size_t si = static_cast<size_t>(clamped - static_cast<int>(MirrorSelfActionId::CastSkill0));
+                    const auto& msRef = m_entityManager->GetMirrorSelf();
+                    if (si < msRef.equippedSkillIds.size()) {
+                        if (const SkillSpec* sk = m_dataManager->GetSkillSpec(msRef.equippedSkillIds[si])) {
+                            bool hasRanged = false, hasDef = false, hasMeleeDmg = false;
+                            for (const auto& ef : sk->effects) {
+                                if (ef.type == "spawn_projectile" || ef.type == "spawn_zone" || ef.type == "dash_impulse") hasRanged = true;
+                                if (ef.type == "heal" || ef.type == "shield" || ef.type == "buff_stat" || ef.type == "restore_resource") hasDef = true;
+                                if (ef.type == "damage_aoe" || ef.type == "damage_target") hasMeleeDmg = true;
+                            }
+                            agentUsedDefSkill = hasDef && !hasMeleeDmg && !hasRanged;
+                            agentUsedMeleeSkill = hasMeleeDmg && !hasRanged && !hasDef;
+                        }
+                    }
+                }
                 if (m_entityManager->GetMirrorSelf().alive) {
                     m_entityManager->GetMirrorSelfMutable().lastAction = mAct;
                     if (!m_entityManager->ExecuteMirrorAtomicAction(mAct, simDt)) {
+                        executedAgentAct = static_cast<int>(MirrorSelfActionId::ChaseMelee);
                         m_entityManager->GetMirrorSelfMutable().lastAction = MirrorSelfActionId::ChaseMelee;
                         m_entityManager->ExecuteMirrorAtomicAction(MirrorSelfActionId::ChaseMelee, simDt);
                     }
                 }
             }
 
-            // Issue player-side atomic action (external for Self-Play, or built-in heuristic opponent)
+            // Issue player-side atomic action (external for Self-Play, or rush/kite heuristic opponent)
             MirrorSelfActionId pAct = MirrorSelfActionId::IdleStrafe;
             if (hasExtPlayerAct || playerMode == "external") {
                 int clampedP = std::clamp(hasExtPlayerAct ? rawPlayerAct : 0, 0, static_cast<int>(MirrorSelfActionId::Count) - 1);
                 pAct = static_cast<MirrorSelfActionId>(clampedP);
             } else {
-                pAct = m_entityManager->StepPlayerHeuristicDecision();
+                pAct = m_entityManager->StepPlayerHeuristicDecision(playerMode);
             }
 
             bool playerLoco = (pAct == MirrorSelfActionId::ChaseMelee ||
@@ -2439,10 +2519,12 @@ int GameManager::RunHeadlessRLEnv() {
             float curPlayerHpRatio = static_cast<float>(pAfter.hp) / static_cast<float>(std::max(1, pAfter.maxHp));
             float curSelfHpRatio = 0.0f;
             bool agentAlive = false;
+            bool curBossEnraged = false;
             if (arena == "boss") {
                 const auto& b = m_entityManager->GetBoss();
                 curSelfHpRatio = static_cast<float>(b.hp) / static_cast<float>(std::max(1, b.maxHp));
                 agentAlive = b.alive;
+                curBossEnraged = b.enraged;
             } else {
                 const auto& ms = m_entityManager->GetMirrorSelf();
                 curSelfHpRatio = static_cast<float>(ms.hp) / static_cast<float>(std::max(1, ms.maxHp));
@@ -2454,44 +2536,83 @@ int GameManager::RunHeadlessRLEnv() {
             float dmgTakenRatio = std::max(0.0f, prevSelfHpRatio - curSelfHpRatio);
             float healGainRatio = std::max(0.0f, curSelfHpRatio - prevSelfHpRatio);
 
-            // Stage 2 Shaped Reward: damage exchange + non-exploitable healing + threat evasion + spacing + corner anti-stall
             float curDist = 0.0f;
             bool curInDangerZone = false;
-            float minWallClearance = 1.0f;
+            float curProjProx = 0.0f;
+            float wallN = 1.0f, wallS = 1.0f, wallW = 1.0f, wallE = 1.0f;
             if (arena == "boss") {
                 BossObservation curBo = m_entityManager->ComputeBossObservation();
                 curDist = curBo.features[2] * 360.0f;
+                curProjProx = curBo.features[16];
                 curInDangerZone = (curBo.features[19] > 0.5f);
-                minWallClearance = std::min({curBo.features[20], curBo.features[21], curBo.features[22], curBo.features[23]});
+                wallN = curBo.features[20]; wallS = curBo.features[21];
+                wallW = curBo.features[22]; wallE = curBo.features[23];
             } else {
                 MirrorSelfObservation curMo = m_entityManager->ComputeMirrorObservation();
                 curDist = curMo.features[7] * 320.0f;
+                curProjProx = curMo.features[20];
                 curInDangerZone = (curMo.features[25] > 0.5f);
-                minWallClearance = std::min({curMo.features[26], curMo.features[27], curMo.features[28], curMo.features[29]});
+                wallN = curMo.features[26]; wallS = curMo.features[27];
+                wallW = curMo.features[28]; wallE = curMo.features[29];
             }
+            float minWallClearance = std::min({wallN, wallS, wallW, wallE});
 
-            float reward = dmgDealtRatio * 3.6f
-                         - dmgTakenRatio * 2.4f
-                         + healGainRatio * 0.7f
-                         - 0.008f;
+            float reward = 0.0f;
+            float shapingBonus = 0.0f;
+            const bool isBalanceQA = (rewardProfile == "balance_qa");
+            if (isBalanceQA) {
+                // Track A (Balance QA): Strictly unbiased pure outcome + HP exchange (exposes true spec imbalances)
+                reward = dmgDealtRatio * 2.5f - dmgTakenRatio * 2.5f - 0.004f;
+            } else {
+                // Track B (In-Game Fun): Tactical Style Shaping (distance discipline, clutch heals, dodges, boss presence)
+                reward = dmgDealtRatio * 3.8f - dmgTakenRatio * 2.2f - 0.008f;
 
-            // Bonus for cleanly dodging an imminent projectile/AoE without taking damage
-            if (agentDashed && prevThreatImminent && dmgTakenRatio <= 0.0001f) {
-                reward += 0.12f;
-            }
-            // Penalty for lingering inside an active enemy telegraph zone
-            if (curInDangerZone) {
-                reward -= 0.035f;
-            }
-            // Engagement shaping: reward closing large gaps; discourage far-range passive stalling/kiting
-            if (prevDist > 88.0f && curDist < prevDist - 3.0f) {
-                reward += 0.025f;
-            }
-            if (agentPassiveOrRetreat && curDist > 125.0f) {
-                reward -= 0.018f;
-            }
-            if (minWallClearance < 0.12f && agentPassiveOrRetreat) {
-                reward -= 0.015f;
+                // 1. Out-of-range whiff penalties (immediate credit assignment for distance awareness)
+                if (agentUsedMelee && prevDist > 64.0f && dmgDealtRatio <= 0.0001f) {
+                    shapingBonus -= 0.12f;
+                }
+                if (agentUsedMeleeSkill && prevDist > 92.0f && dmgDealtRatio <= 0.0001f) {
+                    shapingBonus -= 0.18f;
+                }
+                // 2. Smart recovery shaping (reward clutch low-HP heal, penalize wasting heal/shield at full HP)
+                if (healGainRatio > 0.001f) {
+                    if (prevSelfHpRatio < 0.65f) shapingBonus += 1.2f * healGainRatio;
+                    else if (prevSelfHpRatio >= 0.85f) shapingBonus -= 0.10f;
+                }
+                if (agentUsedDefSkill && prevSelfHpRatio > 0.88f && prevSelfShieldRatio > 0.05f) {
+                    shapingBonus -= 0.10f;
+                }
+                // 3. Clean projectile/telegraph dodge bonus & danger zone penalty
+                if (agentDashed && prevThreatImminent && dmgTakenRatio <= 0.0001f) {
+                    shapingBonus += 0.25f;
+                }
+                if (curInDangerZone) {
+                    shapingBonus -= 0.06f;
+                }
+                // 4. Engagement discipline: reward closing gap; penalize far-range stalling & corner hugging
+                if (prevDist > 92.0f && curDist < prevDist - 3.0f) {
+                    shapingBonus += 0.035f;
+                }
+                if (agentPassiveOrRetreat && curDist > 115.0f) {
+                    shapingBonus -= 0.030f;
+                }
+                if (minWallClearance < 0.14f && agentPassiveOrRetreat) {
+                    shapingBonus -= 0.025f;
+                }
+                // 5. Boss presence shaping: Phase 2 Enrage activation, Melee/Charge hits, anti-IdleReposition spam
+                if (arena == "boss") {
+                    if (!prevBossEnraged && curBossEnraged) {
+                        shapingBonus += 1.20f;
+                    }
+                    if ((executedAgentAct == static_cast<int>(BossActionId::MeleeSlam) ||
+                         executedAgentAct == static_cast<int>(BossActionId::ChargeDash)) && dmgDealtRatio > 0.01f) {
+                        shapingBonus += 0.35f;
+                    }
+                    if (consecutiveIdleRepos >= 3) {
+                        shapingBonus -= 0.045f;
+                    }
+                }
+                reward += shapingBonus;
             }
 
             std::string winner = "none";
@@ -2502,7 +2623,7 @@ int GameManager::RunHeadlessRLEnv() {
                     winner = "draw";
                 } else if (pAfter.hp <= 0) {
                     winner = "agent";
-                    reward += 10.0f + 2.0f * curSelfHpRatio;
+                    reward += isBalanceQA ? 10.0f : (10.0f + 2.0f * curSelfHpRatio);
                 } else {
                     winner = "player";
                     reward -= 10.0f;
@@ -2515,7 +2636,59 @@ int GameManager::RunHeadlessRLEnv() {
                 else winner = "draw";
             }
 
-            sendJson(buildStatePayload(true, reward, terminated, truncated, winner));
+            json stepResp = buildStatePayload(true, reward, terminated, truncated, winner);
+            if (traceMode) {
+                json agentObj;
+                if (arena == "boss") {
+                    const auto& b = m_entityManager->GetBoss();
+                    agentObj = {
+                        {"x", b.pos.x}, {"y", b.pos.y}, {"hp", b.hp}, {"max_hp", b.maxHp},
+                        {"mp", 0}, {"en", 0}, {"shield", 0}, {"enraged", b.enraged},
+                        {"action", executedAgentAct}
+                    };
+                } else {
+                    const auto& ms = m_entityManager->GetMirrorSelf();
+                    agentObj = {
+                        {"x", ms.pos.x}, {"y", ms.pos.y}, {"hp", ms.hp}, {"max_hp", ms.maxHp},
+                        {"mp", static_cast<int>(ms.mp)}, {"en", static_cast<int>(ms.energy)},
+                        {"shield", ms.status.shieldHp}, {"enraged", false},
+                        {"action", executedAgentAct}
+                    };
+                }
+                json projs = json::array();
+                for (const auto& pr : m_combatManager->GetProjectiles()) {
+                    if (pr.lifetime <= 0.0f) continue;
+                    projs.push_back({{"x", pr.pos.x}, {"y", pr.pos.y}, {"vx", pr.vel.x}, {"vy", pr.vel.y}, {"fp", pr.fromPlayer}});
+                }
+                json zones = json::array();
+                for (const auto& tz : m_combatManager->GetTelegraphs()) {
+                    if (tz.triggered) continue;
+                    zones.push_back({{"x", tz.pos.x}, {"y", tz.pos.y}, {"r", tz.radius},
+                                     {"prog", std::clamp(tz.timer / std::max(0.1f, tz.duration), 0.0f, 1.0f)},
+                                     {"fp", tz.fromPlayer}});
+                }
+                json minions = json::array();
+                for (const auto& mon : m_entityManager->GetMonsters()) {
+                    if (!mon.alive) continue;
+                    minions.push_back({{"x", mon.pos.x}, {"y", mon.pos.y}, {"hp", mon.hp}});
+                }
+                stepResp["trace"] = {
+                    {"agent", agentObj},
+                    {"player", {
+                        {"x", pAfter.pos.x}, {"y", pAfter.pos.y},
+                        {"hp", pAfter.hp}, {"max_hp", pAfter.maxHp},
+                        {"action", static_cast<int>(pAct)}
+                    }},
+                    {"projectiles", projs},
+                    {"telegraphs", zones},
+                    {"minions", minions},
+                    {"walls", {wallN, wallS, wallW, wallE}},
+                    {"proj_prox", curProjProx},
+                    {"in_zone", curInDangerZone},
+                    {"shaping", shapingBonus}
+                };
+            }
+            sendJson(stepResp);
             continue;
         }
 

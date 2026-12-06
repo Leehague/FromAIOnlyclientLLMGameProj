@@ -2,6 +2,7 @@
 
 #include "core/IManager.h"
 #include "core/Types.h"
+#include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -24,6 +25,7 @@ public:
     const QuestSpec* GetQuestSpec(const std::string& id) const;
     const MapSpec* GetMapSpec(const std::string& id) const;
     const SkillSpec* GetSkillSpec(const std::string& id) const;
+    bool RegisterTransientSkillFromJson(const nlohmann::json& j, std::string* outSkillId = nullptr);
     const SkillSystemConfig& GetSkillConfig() const { return m_skillConfig; }
 
     const std::vector<NpcSpec>& GetAllNpcs() const { return m_npcs; }

@@ -1,21 +1,25 @@
-"""Stage 3 & 4: MaskablePPO + Fictitious Self-Play Trainer & Pure-C++ MLP Exporter.
+"""Dual-Track MaskablePPO + Fictitious Self-Play Trainer & Pure-C++ MLP Exporter.
 
-Trains real RL combat policies directly against the headless C++17 engine
-(`JangbaekRPG.exe --rl-env`) and exports lightweight JSON MLP weights to
-`data/rl_models/*.json` for zero-dependency C++ runtime inference (`RLPolicyModel`).
+Supports two strictly separated RL tracks:
+  - Track A (`--reward-profile balance_qa`):
+      Unbiased pure win/loss + HP-exchange reward -> exposes real spec/skill/boss balance flaws.
+      Defaults output to `experiments/balance_qa/` (gitignored) so production models are never overwritten.
+  - Track B (`--reward-profile ingame_fun`):
+      Tactical style-shaped reward (whiff penalties, clutch heal shaping, projectile/zone dodge bonus,
+      anti-stall, boss Enrage/Melee/Charge bonuses) -> produces fun, responsive in-game AI in `data/rl_models/`.
 
-Supported modes:
-  - `--arena mindscape`: Trains Mirror-Self with curriculum + Fictitious Self-Play,
-    exports progressive stage checkpoints (`mirror_stage1..5.json` + `mirror_policy.json`)
-    annotated with real evaluated Elo ratings and win rates.
-  - `--arena boss`: Trains Dokkaebi King Soeppul (`dokkaebi_king`) against a mix of
-    the C++ heuristic player AND the trained Mindscape Mirror-Self policy,
-    exporting `data/rl_models/boss_dokkaebi_king.json`.
-  - `--arena all`: Runs Mindscape training first, then Boss training using the
-    newly trained Mindscape policy as a smart sparring player!
+Upgrades over v1:
+  - Online `RunningObsNorm` (exported directly as `obs_mean`/`obs_std`/`obs_clip` into `jangbaek_mlp_v1`,
+    supported natively by C++ `RLPolicyModel` with <1e-6 parity) -> dramatically boosts feature sensitivity!
+  - Diverse opponent curriculum: `heuristic_rush` + `heuristic_kite` + Fictitious Self-Play pool,
+    eliminating passive kiting stalemates and forcing `ChaseMelee` / `ChargeDash` mastery.
 
 Usage:
-    python tools/rl_env/train_ppo.py --arena all --num-envs 4 --mirror-steps 160000 --boss-steps 100000
+    # Track A (Balance QA)
+    python tools/rl_env/train_ppo.py --arena all --reward-profile balance_qa --mirror-steps 160000 --boss-steps 120000
+
+    # Track B (In-Game Production)
+    python tools/rl_env/train_ppo.py --arena all --reward-profile ingame_fun --mirror-steps 260000 --boss-steps 180000
 """
 
 from __future__ import annotations
@@ -42,7 +46,6 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from tools.rl_env.client import JangbaekRLProcess  # noqa: E402
 
-# Curated diverse skill loadouts from data/skills.json so policies generalize across player builds
 SKILL_LOADOUTS: List[List[str]] = [
     ["whirlwind_slash", "ember_bolt", "aegis_heal"],
     ["thunder_stomp", "crimson_barrage", "aegis_heal"],
@@ -59,8 +62,44 @@ def _orthogonal_init(layer: nn.Linear, gain: float = math.sqrt(2.0)) -> nn.Linea
     return layer
 
 
+class RunningObsNorm:
+    """Welford running mean/std normalizer exported directly to C++ `RLPolicyModel`."""
+
+    def __init__(self, obs_dim: int, clip: float = 5.0) -> None:
+        self.obs_dim = obs_dim
+        self.clip = float(clip)
+        self.mean = np.zeros(obs_dim, dtype=np.float64)
+        self.var = np.ones(obs_dim, dtype=np.float64)
+        self.count = 1e-4
+
+    def update(self, batch: np.ndarray) -> None:
+        arr = np.asarray(batch, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr[None, :]
+        batch_mean = np.mean(arr, axis=0)
+        batch_var = np.var(arr, axis=0)
+        batch_count = float(arr.shape[0])
+
+        delta = batch_mean - self.mean
+        tot_count = self.count + batch_count
+        new_mean = self.mean + delta * (batch_count / tot_count)
+        m_a = self.var * self.count
+        m_b = batch_var * batch_count
+        m2 = m_a + m_b + np.square(delta) * (self.count * batch_count / tot_count)
+        self.mean = new_mean
+        self.var = m2 / tot_count
+        self.count = tot_count
+
+    def get_mean_std(self) -> Tuple[np.ndarray, np.ndarray]:
+        mean_f = self.mean.astype(np.float32)
+        std_f = np.sqrt(np.maximum(self.var, 1e-4)).astype(np.float32)
+        # Keep near-constant features scaled safely so tiny noise doesn't explode
+        std_f = np.where(std_f < 0.05, 0.05, std_f).astype(np.float32)
+        return mean_f, std_f
+
+
 class MaskedActorCritic(nn.Module):
-    """Compact MLP Actor-Critic whose Actor maps 1-to-1 to C++ `RLPolicyModel`."""
+    """Compact MLP Actor-Critic whose Actor + ObsNorm maps 1-to-1 to C++ `RLPolicyModel`."""
 
     def __init__(self, obs_dim: int, action_dim: int, hidden_dim: int = 64) -> None:
         super().__init__()
@@ -68,12 +107,16 @@ class MaskedActorCritic(nn.Module):
         self.action_dim = action_dim
         self.hidden_dim = hidden_dim
 
+        self.register_buffer("obs_mean", torch.zeros(obs_dim, dtype=torch.float32))
+        self.register_buffer("obs_std", torch.ones(obs_dim, dtype=torch.float32))
+        self.obs_clip = 5.0
+
         self.actor = nn.Sequential(
             _orthogonal_init(nn.Linear(obs_dim, hidden_dim), gain=math.sqrt(2.0)),
             nn.Tanh(),
             _orthogonal_init(nn.Linear(hidden_dim, hidden_dim), gain=math.sqrt(2.0)),
             nn.Tanh(),
-            _orthogonal_init(nn.Linear(hidden_dim, action_dim), gain=0.01),
+            _orthogonal_init(nn.Linear(hidden_dim, action_dim), gain=0.10),
         )
         self.critic = nn.Sequential(
             _orthogonal_init(nn.Linear(obs_dim, hidden_dim), gain=math.sqrt(2.0)),
@@ -83,11 +126,20 @@ class MaskedActorCritic(nn.Module):
             _orthogonal_init(nn.Linear(hidden_dim, 1), gain=1.0),
         )
 
+    def set_obs_norm(self, mean: np.ndarray, std: np.ndarray, clip: float = 5.0) -> None:
+        with torch.no_grad():
+            self.obs_mean.copy_(torch.as_tensor(mean, dtype=torch.float32))
+            self.obs_std.copy_(torch.as_tensor(std, dtype=torch.float32))
+            self.obs_clip = float(clip)
+
+    def normalize_obs(self, obs: torch.Tensor) -> torch.Tensor:
+        return torch.clamp((obs - self.obs_mean) / self.obs_std, -self.obs_clip, self.obs_clip)
+
     def actor_logits(self, obs: torch.Tensor) -> torch.Tensor:
-        return self.actor(obs)
+        return self.actor(self.normalize_obs(obs))
 
     def get_value(self, obs: torch.Tensor) -> torch.Tensor:
-        return self.critic(obs).squeeze(-1)
+        return self.critic(self.normalize_obs(obs)).squeeze(-1)
 
     def get_action_and_value(
         self,
@@ -96,8 +148,8 @@ class MaskedActorCritic(nn.Module):
         action: Optional[torch.Tensor] = None,
         deterministic: bool = False,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        logits = self.actor(obs)
-        # Ensure at least one valid action per row to avoid NaN
+        x = self.normalize_obs(obs)
+        logits = self.actor(x)
         any_valid = action_mask.any(dim=-1, keepdim=True)
         safe_mask = torch.where(any_valid, action_mask, torch.ones_like(action_mask))
         masked_logits = logits.masked_fill(~safe_mask, -1e9)
@@ -111,7 +163,7 @@ class MaskedActorCritic(nn.Module):
 
         log_prob = dist.log_prob(action)
         entropy = dist.entropy()
-        value = self.critic(obs).squeeze(-1)
+        value = self.critic(x).squeeze(-1)
         return action, log_prob, entropy, value
 
 
@@ -124,8 +176,9 @@ def export_policy_json(
     training_episodes: int,
     elo_rating: int,
     win_rate_pct: float,
+    reward_profile: str = "ingame_fun",
 ) -> Dict[str, Any]:
-    """Exports the PyTorch Actor MLP weights into `jangbaek_mlp_v1` JSON for C++ `RLPolicyModel`."""
+    """Exports PyTorch Actor MLP weights + ObsNorm into `jangbaek_mlp_v1` JSON for C++ `RLPolicyModel`."""
     layers_json: List[Dict[str, Any]] = []
     for module in model.actor:
         if isinstance(module, nn.Linear):
@@ -140,25 +193,34 @@ def export_policy_json(
                 }
             )
 
+    obs_mean = [round(float(v), 6) for v in model.obs_mean.detach().cpu().numpy()]
+    obs_std = [round(float(v), 6) for v in model.obs_std.detach().cpu().numpy()]
+
     payload: Dict[str, Any] = {
         "format": "jangbaek_mlp_v1",
         "model_id": model_id,
         "arena": arena,
+        "reward_profile": reward_profile,
         "obs_dim": int(model.obs_dim),
         "action_dim": int(model.action_dim),
         "activation": "tanh",
+        "obs_clip": round(float(model.obs_clip), 4),
+        "obs_mean": obs_mean,
+        "obs_std": obs_std,
         "training_episodes": int(training_episodes),
         "elo_rating": int(elo_rating),
         "win_rate_pct": round(float(win_rate_pct), 1),
         "layers": layers_json,
     }
 
-    # Verify numerical parity between exported JSON weights and PyTorch forward pass
+    # Verify numerical parity between exported JSON weights+norm and PyTorch forward pass
     rng = np.random.default_rng(123)
     test_obs = rng.uniform(-1.0, 1.0, size=(model.obs_dim,)).astype(np.float32)
     with torch.no_grad():
         pt_logits = model.actor_logits(torch.from_numpy(test_obs).unsqueeze(0)).squeeze(0).numpy()
-    x = test_obs.copy()
+    mean_np = np.asarray(obs_mean, dtype=np.float32)
+    std_np = np.asarray(obs_std, dtype=np.float32)
+    x = np.clip((test_obs - mean_np) / std_np, -float(model.obs_clip), float(model.obs_clip))
     for li, lyr in enumerate(layers_json):
         w = np.asarray(lyr["weight"], dtype=np.float32)
         b = np.asarray(lyr["bias"], dtype=np.float32)
@@ -175,13 +237,21 @@ def export_policy_json(
 
 
 def load_policy_from_json(path: Path) -> MaskedActorCritic:
-    """Reconstructs a MaskedActorCritic (actor weights) from exported `jangbaek_mlp_v1` JSON."""
+    """Reconstructs a MaskedActorCritic (actor weights + obs_norm) from `jangbaek_mlp_v1` JSON."""
     data = json.loads(path.read_text(encoding="utf-8"))
     obs_dim = int(data["obs_dim"])
     action_dim = int(data["action_dim"])
     layers = data["layers"]
     hidden_dim = int(layers[0]["out_dim"])
     model = MaskedActorCritic(obs_dim, action_dim, hidden_dim=hidden_dim)
+
+    if "obs_mean" in data and "obs_std" in data and len(data["obs_mean"]) == obs_dim:
+        model.set_obs_norm(
+            np.asarray(data["obs_mean"], dtype=np.float32),
+            np.asarray(data["obs_std"], dtype=np.float32),
+            clip=float(data.get("obs_clip", 5.0)),
+        )
+
     lin_idx = 0
     for module in model.actor:
         if isinstance(module, nn.Linear):
@@ -201,7 +271,7 @@ class WorkerSlot:
     mask: np.ndarray
     p_obs: np.ndarray
     p_mask: np.ndarray
-    opp_kind: str  # "heuristic" or "pool"
+    opp_kind: str  # "heuristic_rush", "heuristic_kite", or "external"
     opp_model: Optional[MaskedActorCritic]
     ep_return: float = 0.0
     ep_len: int = 0
@@ -214,13 +284,15 @@ class VecArenaTrainer:
         self,
         arena: str,
         num_envs: int,
+        reward_profile: str = "ingame_fun",
         seed: int = 100,
         frame_skip: int = 4,
-        max_steps: int = 360,
+        max_steps: int = 340,
         exe_path: Optional[Path] = None,
     ) -> None:
         self.arena = arena
         self.num_envs = num_envs
+        self.reward_profile = reward_profile
         self.rng = random.Random(seed)
         self.frame_skip = frame_skip
         self.max_steps = max_steps
@@ -250,7 +322,7 @@ class VecArenaTrainer:
                     mask=np.ones(self.action_dim, dtype=bool),
                     p_obs=np.zeros(self.player_obs_dim, dtype=np.float32),
                     p_mask=np.ones(self.player_action_dim, dtype=bool),
-                    opp_kind="heuristic",
+                    opp_kind="heuristic_rush",
                     opp_model=None,
                 )
             )
@@ -272,10 +344,12 @@ class VecArenaTrainer:
             ban_dosul = (self.rng.random() < 0.15)
 
         if opp_pool and self.rng.random() < self_play_prob:
-            # 50% latest strong opponent, 50% random historical snapshot (Fictitious Self-Play)
             opp_model = opp_pool[-1] if (self.rng.random() < 0.5) else self.rng.choice(opp_pool)
             return stage, player_level, skills, ban_dosul, "external", opp_model
-        return stage, player_level, skills, ban_dosul, "heuristic", None
+
+        # Mix Rush (55%) + Kite (45%) heuristic bots so agent MUST master BOTH chasing & defending!
+        h_mode = "heuristic_kite" if (self.rng.random() < 0.45) else "heuristic_rush"
+        return stage, player_level, skills, ban_dosul, h_mode, None
 
     def reset_worker(
         self,
@@ -295,6 +369,7 @@ class VecArenaTrainer:
             skills=skills,
             ban_player_dosul=ban_dosul,
             player_mode=p_mode,
+            reward_profile=self.reward_profile,
             dt=1.0 / 30.0,
             frame_skip=self.frame_skip,
             max_steps=self.max_steps,
@@ -381,13 +456,15 @@ class VecArenaTrainer:
 def evaluate_policy(
     model: MaskedActorCritic,
     arena: str,
-    episodes: int = 30,
+    episodes: int = 24,
     opponent_model: Optional[MaskedActorCritic] = None,
+    player_mode: str = "heuristic_rush",
+    reward_profile: str = "ingame_fun",
     seed: int = 9000,
     deterministic: bool = True,
     exe_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Evaluates a policy against heuristic or an external player policy."""
+    """Evaluates a policy against heuristic_rush, heuristic_kite, or an external RL policy."""
     proc = JangbaekRLProcess(exe_path=exe_path)
     proc.start()
     wins = 0
@@ -399,7 +476,7 @@ def evaluate_policy(
         for ep in range(episodes):
             skills = SKILL_LOADOUTS[ep % len(SKILL_LOADOUTS)]
             lvl = 4 if arena == "boss" else (5 + (ep % 6))
-            p_mode = "external" if opponent_model is not None else "heuristic"
+            p_mode = "external" if opponent_model is not None else player_mode
             resp = proc.reset(
                 arena=arena,
                 seed=seed + ep,
@@ -408,9 +485,10 @@ def evaluate_policy(
                 skills=skills,
                 ban_player_dosul=False,
                 player_mode=p_mode,
+                reward_profile=reward_profile,
                 dt=1.0 / 30.0,
                 frame_skip=4,
-                max_steps=360,
+                max_steps=340,
             )
             obs = np.asarray(resp["obs"], dtype=np.float32)
             mask = np.asarray(resp["action_mask"], dtype=bool)
@@ -468,6 +546,7 @@ def evaluate_policy(
 def train_arena(
     *,
     arena: str,
+    reward_profile: str,
     total_timesteps: int,
     num_envs: int,
     rollout_steps: int,
@@ -487,12 +566,14 @@ def train_arena(
     vec = VecArenaTrainer(
         arena=arena,
         num_envs=num_envs,
+        reward_profile=reward_profile,
         seed=seed,
         frame_skip=4,
-        max_steps=360,
+        max_steps=340,
         exe_path=exe_path,
     )
     model = MaskedActorCritic(vec.obs_dim, vec.action_dim, hidden_dim=hidden_dim)
+    obs_norm = RunningObsNorm(vec.obs_dim, clip=5.0)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, eps=1e-5)
 
     batch_size = num_envs * rollout_steps
@@ -502,12 +583,11 @@ def train_arena(
     if external_opponent is not None:
         opp_pool.append(external_opponent)
 
-    # Progressive Mindscape stage checkpoints (saved at 15%, 35%, 55%, 78%, 100%)
     stage_schedule = [
         (1, max(1, int(num_updates * 0.15))),
         (2, max(2, int(num_updates * 0.35))),
-        (3, max(3, int(num_updates * 0.55))),
-        (4, max(4, int(num_updates * 0.78))),
+        (3, max(3, int(num_updates * 0.58))),
+        (4, max(4, int(num_updates * 0.80))),
     ]
     saved_stages: Dict[int, Tuple[MaskedActorCritic, int]] = {}
 
@@ -520,14 +600,17 @@ def train_arena(
     val_buf = np.zeros((rollout_steps, num_envs), dtype=np.float32)
 
     cur_obs, cur_mask = vec.reset_all(opp_pool, self_play_prob=0.0)
+    obs_norm.update(cur_obs)
+    model.set_obs_norm(*obs_norm.get_mean_std(), clip=obs_norm.clip)
+
     total_episodes = 0
     recent_wins: List[float] = []
     recent_returns: List[float] = []
     t0 = time.perf_counter()
 
     print(
-        f"\n=== [MaskablePPO] Training arena='{arena}' | obs={vec.obs_dim}d -> act={vec.action_dim}a "
-        f"| envs={num_envs} | updates={num_updates} (~{num_updates * batch_size:,} steps) ==="
+        f"\n=== [MaskablePPO | {reward_profile}] arena='{arena}' | obs={vec.obs_dim}d -> act={vec.action_dim}a "
+        f"| envs={num_envs} | updates={num_updates} (~{num_updates * batch_size:,} steps) | out={models_dir.name} ==="
     )
 
     try:
@@ -536,18 +619,19 @@ def train_arena(
             cur_lr = lr * (0.15 + 0.85 * frac)
             for pg in optimizer.param_groups:
                 pg["lr"] = cur_lr
-            ent_coef = 0.018 * frac + 0.004
+            ent_coef = 0.022 * frac + 0.004
 
-            # Curriculum -> Fictitious Self-Play schedule
+            # Curriculum -> Mixed Rush/Kite + Fictitious Self-Play
             if arena == "mindscape":
                 if update <= int(num_updates * 0.45):
                     sp_prob = 0.0
                 else:
-                    sp_prob = 0.45 if opp_pool else 0.0
+                    sp_prob = 0.35 if opp_pool else 0.0
             else:
-                # Boss trains against heuristic (55%) + trained smart Mirror-Self player (45%)
-                sp_prob = 0.45 if opp_pool else 0.0
+                sp_prob = 0.35 if opp_pool else 0.0
 
+            # Freeze obs_norm during rollout+PPO update for mathematical consistency, update at end of rollout
+            model.set_obs_norm(*obs_norm.get_mean_std(), clip=obs_norm.clip)
             model.eval()
             with torch.no_grad():
                 for t in range(rollout_steps):
@@ -577,7 +661,6 @@ def train_arena(
 
                 next_value = model.get_value(torch.from_numpy(cur_obs)).numpy()
 
-            # GAE-Lambda advantage computation
             gamma = 0.99
             gae_lambda = 0.95
             adv_buf = np.zeros_like(rew_buf)
@@ -590,20 +673,18 @@ def train_arena(
                 adv_buf[t] = last_gae
             ret_buf = adv_buf + val_buf
 
-            # Flatten rollout batch
-            b_obs = torch.from_numpy(obs_buf.reshape(-1, vec.obs_dim))
+            b_obs_np = obs_buf.reshape(-1, vec.obs_dim)
+            b_obs = torch.from_numpy(b_obs_np)
             b_mask = torch.from_numpy(mask_buf.reshape(-1, vec.action_dim))
             b_act = torch.from_numpy(act_buf.reshape(-1))
             b_logp = torch.from_numpy(logp_buf.reshape(-1))
             b_adv = torch.from_numpy(adv_buf.reshape(-1))
             b_ret = torch.from_numpy(ret_buf.reshape(-1))
             b_val = torch.from_numpy(val_buf.reshape(-1))
-
             b_adv = (b_adv - b_adv.mean()) / (b_adv.std() + 1e-8)
 
             model.train()
             inds = np.arange(batch_size)
-            last_pg_loss = 0.0
             last_v_loss = 0.0
             last_ent = 0.0
             for _ in range(epochs):
@@ -619,7 +700,6 @@ def train_arena(
                     pg2 = -mb_adv * torch.clamp(ratio, 0.8, 1.2)
                     pg_loss = torch.max(pg1, pg2).mean()
 
-                    # Clipped value loss
                     v_clipped = b_val[mb_idx] + torch.clamp(new_val - b_val[mb_idx], -0.2, 0.2)
                     v_loss = 0.5 * torch.max((new_val - b_ret[mb_idx]) ** 2, (v_clipped - b_ret[mb_idx]) ** 2).mean()
 
@@ -631,19 +711,20 @@ def train_arena(
                     nn.utils.clip_grad_norm_(model.parameters(), 0.5)
                     optimizer.step()
 
-                    last_pg_loss = float(pg_loss.item())
                     last_v_loss = float(v_loss.item())
                     last_ent = float(ent_loss.item())
 
-            # Snapshot into Fictitious Self-Play opponent pool (Mindscape)
-            if arena == "mindscape" and update >= int(num_updates * 0.30) and (update % max(1, num_updates // 8) == 0):
+            # Update running observation statistics after the PPO update (stabilizes first 70% of training)
+            if update <= int(num_updates * 0.70):
+                obs_norm.update(b_obs_np)
+
+            if arena == "mindscape" and update >= int(num_updates * 0.40) and (update % max(1, num_updates // 8) == 0):
                 snap = copy.deepcopy(model)
                 snap.eval()
                 opp_pool.append(snap)
                 if len(opp_pool) > 6:
                     opp_pool.pop(0)
 
-            # Capture progressive stage models for Mindscape stages 1..4
             if arena == "mindscape":
                 for st_num, target_u in stage_schedule:
                     if update == target_u and st_num not in saved_stages:
@@ -665,10 +746,16 @@ def train_arena(
         vec.close()
 
     model.eval()
-    # Evaluate final model & export JSON weights
-    eval_heur = evaluate_policy(model, arena, episodes=30, opponent_model=None, seed=9100, exe_path=exe_path)
+    eval_rush = evaluate_policy(
+        model, arena, episodes=24, player_mode="heuristic_rush", reward_profile=reward_profile, seed=9100, exe_path=exe_path
+    )
+    eval_kite = evaluate_policy(
+        model, arena, episodes=24, player_mode="heuristic_kite", reward_profile=reward_profile, seed=9300, exe_path=exe_path
+    )
     eval_smart = (
-        evaluate_policy(model, arena, episodes=24, opponent_model=external_opponent, seed=9500, exe_path=exe_path)
+        evaluate_policy(
+            model, arena, episodes=20, opponent_model=external_opponent, reward_profile=reward_profile, seed=9500, exe_path=exe_path
+        )
         if external_opponent is not None
         else None
     )
@@ -678,10 +765,15 @@ def train_arena(
         return int(round(base_elo + 400.0 * math.log10(p / (1.0 - p))))
 
     if arena == "mindscape":
-        # Export progressive stages 1..4 + Stage 5 / Champion (`mirror_policy.json`)
         for st_num, (st_model, st_eps) in sorted(saved_stages.items()):
-            st_eval = evaluate_policy(st_model, "mindscape", episodes=20, opponent_model=None, seed=9200 + st_num * 50, exe_path=exe_path)
-            st_elo = max(1150, _wr_to_elo(1350 + st_num * 100, st_eval["win_rate_pct"]))
+            st_r = evaluate_policy(
+                st_model, "mindscape", episodes=16, player_mode="heuristic_rush", reward_profile=reward_profile, seed=9200 + st_num * 50, exe_path=exe_path
+            )
+            st_k = evaluate_policy(
+                st_model, "mindscape", episodes=16, player_mode="heuristic_kite", reward_profile=reward_profile, seed=9220 + st_num * 50, exe_path=exe_path
+            )
+            avg_wr = 0.5 * (st_r["win_rate_pct"] + st_k["win_rate_pct"])
+            st_elo = max(1150, _wr_to_elo(1350 + st_num * 100, avg_wr))
             export_policy_json(
                 st_model,
                 models_dir / f"mirror_stage{st_num}.json",
@@ -689,14 +781,16 @@ def train_arena(
                 arena="mindscape",
                 training_episodes=max(100, st_eps),
                 elo_rating=st_elo,
-                win_rate_pct=st_eval["win_rate_pct"],
+                win_rate_pct=avg_wr,
+                reward_profile=reward_profile,
             )
             print(
                 f"  -> Exported mirror_stage{st_num}.json (eps={st_eps}, elo={st_elo}, "
-                f"vs_heuristic={st_eval['win_rate_pct']:.1f}%)"
+                f"rush={st_r['win_rate_pct']:.1f}%, kite={st_k['win_rate_pct']:.1f}%)"
             )
 
-        champ_elo = max(1650, _wr_to_elo(1850, eval_heur["win_rate_pct"]))
+        champ_wr = 0.5 * (eval_rush["win_rate_pct"] + eval_kite["win_rate_pct"])
+        champ_elo = max(1650, _wr_to_elo(1850, champ_wr))
         export_policy_json(
             model,
             models_dir / "mirror_stage5.json",
@@ -704,7 +798,8 @@ def train_arena(
             arena="mindscape",
             training_episodes=max(500, total_episodes),
             elo_rating=champ_elo,
-            win_rate_pct=eval_heur["win_rate_pct"],
+            win_rate_pct=champ_wr,
+            reward_profile=reward_profile,
         )
         export_policy_json(
             model,
@@ -713,57 +808,72 @@ def train_arena(
             arena="mindscape",
             training_episodes=max(500, total_episodes),
             elo_rating=champ_elo,
-            win_rate_pct=eval_heur["win_rate_pct"],
+            win_rate_pct=champ_wr,
+            reward_profile=reward_profile,
         )
         print(
-            f"[DONE] Mindscape Champion exported -> data/rl_models/mirror_policy.json "
-            f"(eps={total_episodes}, elo={champ_elo}, vs_heuristic={eval_heur['win_rate_pct']:.1f}%, "
-            f"mean_ret={eval_heur['mean_return']:+.2f})"
+            f"[DONE] Mindscape Champion ({reward_profile}) -> {models_dir / 'mirror_policy.json'} "
+            f"(eps={total_episodes}, elo={champ_elo}, rush={eval_rush['win_rate_pct']:.1f}%, "
+            f"kite={eval_kite['win_rate_pct']:.1f}%)"
         )
     else:
-        combined_wr = eval_heur["win_rate_pct"]
+        wr_list = [eval_rush["win_rate_pct"], eval_kite["win_rate_pct"]]
         if eval_smart is not None:
-            combined_wr = 0.5 * (eval_heur["win_rate_pct"] + eval_smart["win_rate_pct"])
+            wr_list.append(eval_smart["win_rate_pct"])
+        combined_wr = sum(wr_list) / len(wr_list)
         boss_elo = max(1400, _wr_to_elo(1700, combined_wr))
         export_policy_json(
             model,
             models_dir / "boss_dokkaebi_king.json",
-            model_id="dokkaebi_king_ppo_v1",
+            model_id=f"dokkaebi_king_{reward_profile}_ppo",
             arena="boss",
             training_episodes=max(300, total_episodes),
             elo_rating=boss_elo,
             win_rate_pct=combined_wr,
+            reward_profile=reward_profile,
         )
-        smart_txt = f", vs_RL_player={eval_smart['win_rate_pct']:.1f}%" if eval_smart else ""
+        smart_txt = f", rl={eval_smart['win_rate_pct']:.1f}%" if eval_smart else ""
         print(
-            f"[DONE] Dokkaebi King Boss exported -> data/rl_models/boss_dokkaebi_king.json "
-            f"(eps={total_episodes}, elo={boss_elo}, vs_heuristic={eval_heur['win_rate_pct']:.1f}%{smart_txt}, "
-            f"mean_ret={eval_heur['mean_return']:+.2f})"
+            f"[DONE] Dokkaebi King ({reward_profile}) -> {models_dir / 'boss_dokkaebi_king.json'} "
+            f"(eps={total_episodes}, elo={boss_elo}, rush={eval_rush['win_rate_pct']:.1f}%, "
+            f"kite={eval_kite['win_rate_pct']:.1f}%{smart_txt})"
         )
 
-    return model, {"heuristic": eval_heur, "smart": eval_smart, "episodes": total_episodes}
+    return model, {"rush": eval_rush, "kite": eval_kite, "smart": eval_smart, "episodes": total_episodes}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Train MaskablePPO + Self-Play RL policies for JangbaekRPG")
+    parser = argparse.ArgumentParser(description="Dual-Track MaskablePPO + Self-Play RL Trainer for JangbaekRPG")
     parser.add_argument("--arena", choices=["mindscape", "boss", "all"], default="all")
+    parser.add_argument("--reward-profile", choices=["balance_qa", "ingame_fun"], default="ingame_fun")
+    parser.add_argument("--out-dir", type=str, default=None, help="Output directory for exported *.json models")
     parser.add_argument("--num-envs", type=int, default=4)
-    parser.add_argument("--mirror-steps", type=int, default=160000)
-    parser.add_argument("--boss-steps", type=int, default=100000)
+    parser.add_argument("--mirror-steps", type=int, default=220000)
+    parser.add_argument("--boss-steps", type=int, default=140000)
     parser.add_argument("--rollout-steps", type=int, default=512)
     parser.add_argument("--epochs", type=int, default=4)
     parser.add_argument("--minibatch-size", type=int, default=256)
-    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--lr", type=float, default=4e-4)
     parser.add_argument("--hidden-dim", type=int, default=64)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
-    models_dir = PROJECT_ROOT / "data" / "rl_models"
-    mirror_model: Optional[MaskedActorCritic] = None
+    if args.out_dir:
+        models_dir = Path(args.out_dir)
+        if not models_dir.is_absolute():
+            models_dir = PROJECT_ROOT / models_dir
+    else:
+        models_dir = (
+            PROJECT_ROOT / "experiments" / "balance_qa"
+            if args.reward_profile == "balance_qa"
+            else PROJECT_ROOT / "data" / "rl_models"
+        )
 
+    mirror_model: Optional[MaskedActorCritic] = None
     if args.arena in ("mindscape", "all"):
         mirror_model, _ = train_arena(
             arena="mindscape",
+            reward_profile=args.reward_profile,
             total_timesteps=args.mirror_steps,
             num_envs=args.num_envs,
             rollout_steps=args.rollout_steps,
@@ -778,8 +888,11 @@ def main() -> int:
     if args.arena in ("boss", "all"):
         if mirror_model is None and (models_dir / "mirror_policy.json").exists():
             mirror_model = load_policy_from_json(models_dir / "mirror_policy.json")
+        elif mirror_model is None and (PROJECT_ROOT / "data" / "rl_models" / "mirror_policy.json").exists():
+            mirror_model = load_policy_from_json(PROJECT_ROOT / "data" / "rl_models" / "mirror_policy.json")
         train_arena(
             arena="boss",
+            reward_profile=args.reward_profile,
             total_timesteps=args.boss_steps,
             num_envs=args.num_envs,
             rollout_steps=args.rollout_steps,

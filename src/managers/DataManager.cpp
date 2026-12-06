@@ -904,6 +904,62 @@ static PassiveTrigger ParsePassiveTrigger(const std::string& s) {
     return PassiveTrigger::None;
 }
 
+static SkillSpec ParseSkillSpecJson(const json& s) {
+    SkillSpec spec;
+    spec.id = s.at("id").get<std::string>();
+    spec.name = s.value("name", spec.id);
+    spec.description = s.value("description", "");
+    spec.school = ParseSkillSchool(s.value("school", "martial"));
+    spec.kind = ParseSkillKind(s.value("kind", "active"));
+    spec.passiveTrigger = ParsePassiveTrigger(
+        s.value("passive_trigger", spec.kind == SkillKind::Passive ? "always" : "none"));
+    spec.passiveThreshold = std::clamp(s.value("passive_threshold", 0.35f), 0.05f, 0.95f);
+    spec.passiveChance = std::clamp(s.value("passive_chance", 100.0f), 1.0f, 100.0f);
+    if (s.contains("passive_bonus_stats") && s.at("passive_bonus_stats").is_object()) {
+        for (auto sit = s.at("passive_bonus_stats").begin(); sit != s.at("passive_bonus_stats").end(); ++sit) {
+            spec.passiveBonusStats[sit.key()] = sit.value().get<float>();
+        }
+    }
+    spec.iconArtId = s.value("icon_art_id", 602);
+    spec.costType = ParseSkillCostType(s.value("cost_type", "none"));
+    spec.costAmount = std::max(0, s.value("cost_amount", 0));
+    spec.cooldown = std::max(0.0f, s.value("cooldown", spec.kind == SkillKind::Passive ? 0.0f : 3.0f));
+    spec.unlockLevel = std::max(1, s.value("unlock_level", 1));
+    spec.castGlyph = s.value("cast_glyph", "");
+    spec.castHaloColor = ParseColorRGBA(s, "cast_halo_color", Color{218, 176, 78, 255});
+    spec.castGlyphColor = ParseColorRGBA(s, "cast_glyph_color", Color{238, 66, 44, 255});
+    spec.castHaloDuration = std::clamp(s.value("cast_halo_duration", 0.75f), 0.15f, 4.0f);
+    spec.basePassiveId = s.value("base_passive_id", "");
+    spec.masteryGainPerCast = std::clamp(s.value("mastery_gain_per_cast", 8.0f), 0.1f, 100.0f);
+    spec.passiveMasteryGainPerCast = std::clamp(s.value("passive_mastery_gain_per_cast", 2.0f), 0.1f, 50.0f);
+    if (s.contains("effects") && s.at("effects").is_array()) {
+        for (const auto& ef : s.at("effects")) {
+            spec.effects.push_back(ParseSkillEffect(ef));
+        }
+    }
+    return spec;
+}
+
+bool DataManager::RegisterTransientSkillFromJson(const nlohmann::json& j, std::string* outSkillId) {
+    try {
+        if (!j.is_object() || !j.contains("id") || !j["id"].is_string()) return false;
+        SkillSpec spec = ParseSkillSpecJson(j);
+        if (spec.id.empty()) return false;
+        if (outSkillId) *outSkillId = spec.id;
+        auto it = m_skillMap.find(spec.id);
+        if (it != m_skillMap.end()) {
+            m_skills[it->second] = std::move(spec);
+        } else {
+            m_skillMap[spec.id] = m_skills.size();
+            m_skills.push_back(std::move(spec));
+        }
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "[DataManager] RegisterTransientSkillFromJson failed: " << e.what() << "\n";
+        return false;
+    }
+}
+
 bool DataManager::LoadSkills() {
     std::string text;
     if (!ReadFileText("data/skills.json", text)) return false;
@@ -928,38 +984,7 @@ bool DataManager::LoadSkills() {
         m_skills.clear();
         m_skillMap.clear();
         for (const auto& s : root.at("skills")) {
-            SkillSpec spec;
-            spec.id = s.at("id").get<std::string>();
-            spec.name = s.value("name", spec.id);
-            spec.description = s.value("description", "");
-            spec.school = ParseSkillSchool(s.value("school", "martial"));
-            spec.kind = ParseSkillKind(s.value("kind", "active"));
-            spec.passiveTrigger = ParsePassiveTrigger(
-                s.value("passive_trigger", spec.kind == SkillKind::Passive ? "always" : "none"));
-            spec.passiveThreshold = std::clamp(s.value("passive_threshold", 0.35f), 0.05f, 0.95f);
-            spec.passiveChance = std::clamp(s.value("passive_chance", 100.0f), 1.0f, 100.0f);
-            if (s.contains("passive_bonus_stats") && s.at("passive_bonus_stats").is_object()) {
-                for (auto sit = s.at("passive_bonus_stats").begin(); sit != s.at("passive_bonus_stats").end(); ++sit) {
-                    spec.passiveBonusStats[sit.key()] = sit.value().get<float>();
-                }
-            }
-            spec.iconArtId = s.value("icon_art_id", 602);
-            spec.costType = ParseSkillCostType(s.value("cost_type", "none"));
-            spec.costAmount = std::max(0, s.value("cost_amount", 0));
-            spec.cooldown = std::max(0.0f, s.value("cooldown", spec.kind == SkillKind::Passive ? 0.0f : 3.0f));
-            spec.unlockLevel = std::max(1, s.value("unlock_level", 1));
-            spec.castGlyph = s.value("cast_glyph", "");
-            spec.castHaloColor = ParseColorRGBA(s, "cast_halo_color", Color{218, 176, 78, 255});
-            spec.castGlyphColor = ParseColorRGBA(s, "cast_glyph_color", Color{238, 66, 44, 255});
-            spec.castHaloDuration = std::clamp(s.value("cast_halo_duration", 0.75f), 0.15f, 4.0f);
-            spec.basePassiveId = s.value("base_passive_id", "");
-            spec.masteryGainPerCast = std::clamp(s.value("mastery_gain_per_cast", 8.0f), 0.1f, 100.0f);
-            spec.passiveMasteryGainPerCast = std::clamp(s.value("passive_mastery_gain_per_cast", 2.0f), 0.1f, 50.0f);
-            if (s.contains("effects") && s.at("effects").is_array()) {
-                for (const auto& ef : s.at("effects")) {
-                    spec.effects.push_back(ParseSkillEffect(ef));
-                }
-            }
+            SkillSpec spec = ParseSkillSpecJson(s);
             m_skillMap[spec.id] = m_skills.size();
             m_skills.push_back(std::move(spec));
         }

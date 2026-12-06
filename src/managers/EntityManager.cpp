@@ -1873,6 +1873,30 @@ BossActionId EntityManager::StepBossPolicyDecision(const BossSpec& spec, const B
             int ai = model->SelectAction(obs.features.data(), BossObservation::kDim,
                                          mask.data(), static_cast<int>(BossActionId::Count), 0.10f);
             ai = std::clamp(ai, 0, static_cast<int>(BossActionId::Count) - 1);
+            if (!GameManager::Get().IsHeadless()) {
+                auto probs = model->ComputeMaskedProbabilities(obs.features.data(), BossObservation::kDim,
+                                                               mask.data(), static_cast<int>(BossActionId::Count), 1.0f);
+                m_rlDebugSnapshot.valid = true;
+                m_rlDebugSnapshot.arena = "boss";
+                m_rlDebugSnapshot.modelId = model->Metadata().modelId;
+                m_rlDebugSnapshot.eloRating = model->Metadata().eloRating;
+                m_rlDebugSnapshot.obsDim = model->ObsDim();
+                m_rlDebugSnapshot.chosenAction = ai;
+                for (size_t i = 0; i < 8; ++i) {
+                    m_rlDebugSnapshot.probs[i] = (i < probs.size()) ? probs[i] : 0.0f;
+                    m_rlDebugSnapshot.mask[i] = mask[i];
+                }
+                m_rlDebugSnapshot.entityPos = m_boss.pos;
+                m_rlDebugSnapshot.distPx = obs.features[2] * 360.0f;
+                m_rlDebugSnapshot.projDx = obs.features[14];
+                m_rlDebugSnapshot.projDy = obs.features[15];
+                m_rlDebugSnapshot.projProx = obs.features[16];
+                m_rlDebugSnapshot.inZoneDanger = (obs.features[19] > 0.5f);
+                m_rlDebugSnapshot.wallN = obs.features[20];
+                m_rlDebugSnapshot.wallS = obs.features[21];
+                m_rlDebugSnapshot.wallW = obs.features[22];
+                m_rlDebugSnapshot.wallE = obs.features[23];
+            }
             return static_cast<BossActionId>(ai);
         }
     }
@@ -2716,16 +2740,23 @@ bool EntityManager::ExecutePlayerAtomicAction(MirrorSelfActionId actionId, float
     }
 }
 
-MirrorSelfActionId EntityManager::StepPlayerHeuristicDecision() {
+MirrorSelfActionId EntityManager::StepPlayerHeuristicDecision(const std::string& style) {
     auto mask = ComputePlayerActionMask();
     MirrorSelfObservation obs = ComputePlayerObservation();
     float dist = obs.features[7] * 320.0f;
     float selfHp = obs.features[0];
     bool oppAttacking = (obs.features[10] > 0.5f || obs.features[11] > 0.5f);
+    bool projDanger = (obs.features[20] > 0.50f && obs.features[21] > 0.5f);
+    bool zoneDanger = (obs.features[25] > 0.5f);
+    const bool kiteStyle = (style == "kite" || style == "heuristic_kite");
 
-    if (oppAttacking && dist < 80.0f && mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)] && GetRandomValue(1, 100) <= 45) {
+    // Evade imminent projectiles / telegraph zones / close attacks
+    if ((projDanger || zoneDanger || (oppAttacking && dist < 80.0f)) &&
+        mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)] &&
+        GetRandomValue(1, 100) <= (kiteStyle ? 75 : 45)) {
         return MirrorSelfActionId::DashEvade;
     }
+
     const auto& data = GameManager::Get().Data();
     const auto& skills = GameManager::Get().Skills();
     for (int i = 0; i < 3; ++i) {
@@ -2738,16 +2769,61 @@ MirrorSelfActionId EntityManager::StepPlayerHeuristicDecision() {
             if (ef.type == "heal" || ef.type == "shield") isDef = true;
             if (ef.type == "spawn_projectile" || ef.type == "spawn_zone") isRanged = true;
         }
-        if (isDef && selfHp > 0.65f) continue;
-        if (!isDef && !isRanged && dist > 86.0f) continue;
-        if (isRanged && dist > 260.0f) continue;
+        if (isDef && selfHp > (kiteStyle ? 0.72f : 0.65f)) continue;
+        if (!isDef && !isRanged && dist > 84.0f) continue;
+        if (isRanged && dist > 270.0f) continue;
         return static_cast<MirrorSelfActionId>(ai);
     }
+
+    if (kiteStyle) {
+        // Mid-range kiting bot: retreats if opponent gets close, strafes at mid-range, forces opponent to chase!
+        if (dist <= 46.0f && mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)] && GetRandomValue(1, 100) <= 40) {
+            return MirrorSelfActionId::MeleeSlash;
+        }
+        float minWall = std::min({obs.features[26], obs.features[27], obs.features[28], obs.features[29]});
+        if (dist < 135.0f && minWall > 0.18f) {
+            return MirrorSelfActionId::RetreatKite;
+        }
+        if (dist > 220.0f) {
+            return MirrorSelfActionId::ChaseMelee;
+        }
+        return MirrorSelfActionId::IdleStrafe;
+    }
+
     if (dist <= 48.0f && mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)]) {
         return MirrorSelfActionId::MeleeSlash;
     }
     if (dist > 44.0f) return MirrorSelfActionId::ChaseMelee;
     return MirrorSelfActionId::IdleStrafe;
+}
+
+void EntityManager::RenderRLDebugWorldOverlay() const {
+    if (!m_rlDebugOverlayEnabled || !m_rlDebugSnapshot.valid) return;
+    bool aliveTarget = (m_rlDebugSnapshot.arena == "boss")
+        ? (m_boss.active && m_boss.alive)
+        : (m_mirrorSelf.active && m_mirrorSelf.alive);
+    if (!aliveTarget) return;
+
+    Vector2 p = (m_rlDebugSnapshot.arena == "boss") ? m_boss.pos : m_mirrorSelf.pos;
+    auto drawRay = [&](float dx, float dy, float norm) {
+        float len = norm * 128.0f;
+        Color col = (norm < 0.25f) ? Color{255, 85, 75, 200} : Color{80, 235, 195, 150};
+        DrawLineEx(p, Vector2{p.x + dx * len, p.y + dy * len}, 1.5f, col);
+        DrawCircleV(Vector2{p.x + dx * len, p.y + dy * len}, 2.5f, col);
+    };
+    drawRay(0.0f, -1.0f, m_rlDebugSnapshot.wallN);
+    drawRay(0.0f,  1.0f, m_rlDebugSnapshot.wallS);
+    drawRay(-1.0f, 0.0f, m_rlDebugSnapshot.wallW);
+    drawRay(1.0f,  0.0f, m_rlDebugSnapshot.wallE);
+
+    if (m_rlDebugSnapshot.projProx > 0.05f) {
+        float pDist = (1.0f - m_rlDebugSnapshot.projProx) * 320.0f;
+        Vector2 target{p.x + m_rlDebugSnapshot.projDx * pDist, p.y + m_rlDebugSnapshot.projDy * pDist};
+        DrawLineEx(p, target, 2.0f, Color{255, 195, 55, 225});
+    }
+    if (m_rlDebugSnapshot.inZoneDanger) {
+        DrawCircleLines(static_cast<int>(p.x), static_cast<int>(p.y), 30.0f, Color{255, 65, 65, 235});
+    }
 }
 
 MirrorSelfActionId EntityManager::StepMirrorPolicyDecision() {
@@ -2771,6 +2847,30 @@ MirrorSelfActionId EntityManager::StepMirrorPolicyDecision() {
             int ai = model->SelectAction(obs.features.data(), MirrorSelfObservation::kDim,
                                          mask.data(), static_cast<int>(MirrorSelfActionId::Count), temp);
             ai = std::clamp(ai, 0, static_cast<int>(MirrorSelfActionId::Count) - 1);
+            if (!GameManager::Get().IsHeadless()) {
+                auto probs = model->ComputeMaskedProbabilities(obs.features.data(), MirrorSelfObservation::kDim,
+                                                               mask.data(), static_cast<int>(MirrorSelfActionId::Count), 1.0f);
+                m_rlDebugSnapshot.valid = true;
+                m_rlDebugSnapshot.arena = "mindscape";
+                m_rlDebugSnapshot.modelId = model->Metadata().modelId;
+                m_rlDebugSnapshot.eloRating = model->Metadata().eloRating;
+                m_rlDebugSnapshot.obsDim = model->ObsDim();
+                m_rlDebugSnapshot.chosenAction = ai;
+                for (size_t i = 0; i < 8; ++i) {
+                    m_rlDebugSnapshot.probs[i] = (i < probs.size()) ? probs[i] : 0.0f;
+                    m_rlDebugSnapshot.mask[i] = mask[i];
+                }
+                m_rlDebugSnapshot.entityPos = m_mirrorSelf.pos;
+                m_rlDebugSnapshot.distPx = obs.features[7] * 320.0f;
+                m_rlDebugSnapshot.projDx = obs.features[18];
+                m_rlDebugSnapshot.projDy = obs.features[19];
+                m_rlDebugSnapshot.projProx = obs.features[20];
+                m_rlDebugSnapshot.inZoneDanger = (obs.features[25] > 0.5f);
+                m_rlDebugSnapshot.wallN = obs.features[26];
+                m_rlDebugSnapshot.wallS = obs.features[27];
+                m_rlDebugSnapshot.wallW = obs.features[28];
+                m_rlDebugSnapshot.wallE = obs.features[29];
+            }
             m_mirrorSelf.lastAction = static_cast<MirrorSelfActionId>(ai);
             return m_mirrorSelf.lastAction;
         }

@@ -126,6 +126,8 @@ def _run_arena_eval(
     episodes: int,
     seed_base: int,
     opponent_model: Optional[MaskedActorCritic] = None,
+    player_mode: str = "heuristic_rush",
+    reward_profile: str = "ingame_fun",
     deterministic: bool = True,
     collect_obs_limit: int = 0,
 ) -> Tuple[Dict[str, Any], List[Tuple[List[float], List[bool]]]]:
@@ -140,11 +142,13 @@ def _run_arena_eval(
     lengths: List[int] = []
     collected: List[Tuple[List[float], List[bool]]] = []
     mask_violations = 0
+    loadout_scores: Dict[str, List[float]] = {}
 
     for ep in range(episodes):
         skills = SKILL_LOADOUTS[ep % len(SKILL_LOADOUTS)]
+        loadout_key = "+".join(skills)
         lvl = 4 if arena == "boss" else (5 + (ep % 6))
-        p_mode = "external" if opponent_model is not None else "heuristic"
+        p_mode = "external" if opponent_model is not None else player_mode
         resp = proc.reset(
             arena=arena,
             seed=seed_base + ep,
@@ -153,9 +157,10 @@ def _run_arena_eval(
             skills=skills,
             ban_player_dosul=False,
             player_mode=p_mode,
+            reward_profile=reward_profile,
             dt=1.0 / 30.0,
             frame_skip=4,
-            max_steps=360,
+            max_steps=340,
         )
         obs = list(resp["obs"])
         mask = list(resp["action_mask"])
@@ -200,10 +205,13 @@ def _run_arena_eval(
                 w = resp["info"].get("winner", "draw")
                 if w == "agent":
                     wins += 1
+                    loadout_scores.setdefault(loadout_key, []).append(1.0)
                 elif w == "player":
                     losses += 1
+                    loadout_scores.setdefault(loadout_key, []).append(0.0)
                 else:
                     draws += 1
+                    loadout_scores.setdefault(loadout_key, []).append(0.5)
                 break
 
             obs = list(resp["obs"])
@@ -215,6 +223,9 @@ def _run_arena_eval(
         lengths.append(ep_len)
 
     win_rate = 100.0 * (wins + 0.5 * draws) / max(1, episodes)
+    loadout_wr = {
+        k: round(100.0 * float(np.mean(v)), 1) for k, v in sorted(loadout_scores.items())
+    }
     summary = {
         "episodes": episodes,
         "wins": wins,
@@ -225,6 +236,7 @@ def _run_arena_eval(
         "std_return": round(float(np.std(returns)), 3),
         "mean_steps": round(float(np.mean(lengths)), 1),
         "mask_violations": mask_violations,
+        "loadout_win_rates": loadout_wr,
         "action_stats": _compute_action_stats(action_counts, action_names),
     }
     return summary, collected
@@ -833,6 +845,7 @@ def main() -> int:
         help="Output dual-audience Markdown report path (relative to repo root or absolute)",
     )
     parser.add_argument("--models-dir", type=str, default="data/rl_models", help="Directory containing exported *.json models")
+    parser.add_argument("--mode", choices=["ingame_fun", "balance_qa"], default="ingame_fun", help="Evaluation track mode")
     parser.add_argument("--strict", action="store_true", help="Exit with code 2 if overall policy quality verdict is FAIL")
     args = parser.parse_args()
 
@@ -890,6 +903,8 @@ def main() -> int:
                 model=loaded_models[name],
                 episodes=args.episodes,
                 seed_base=7100,  # Common Random Numbers for apples-to-apples stage comparison
+                player_mode="heuristic_rush",
+                reward_profile=args.mode,
                 deterministic=True,
                 collect_obs_limit=24 if name == "mirror_policy" else 8,
             )
@@ -897,7 +912,25 @@ def main() -> int:
             res["name"] = name
             res["elo_rating"] = model_metas[name].get("elo_rating")
             mindscape_progression.append(res)
-            print(f"      - {name:<16s} | win%={res['win_rate_pct']:5.1f}% | ret={res['mean_return']:+6.2f}")
+            print(f"      - {name:<16s} | rush_win%={res['win_rate_pct']:5.1f}% | ret={res['mean_return']:+6.2f}")
+
+        if "mirror_policy" in loaded_models:
+            k_res, k_obs = _run_arena_eval(
+                proc,
+                arena="mindscape",
+                model=loaded_models["mirror_policy"],
+                episodes=args.episodes,
+                seed_base=7500,
+                player_mode="heuristic_kite",
+                reward_profile=args.mode,
+                deterministic=True,
+                collect_obs_limit=16,
+            )
+            collected_obs["mindscape"].extend(k_obs)
+            k_res["name"] = "mirror_policy_vs_kite"
+            k_res["elo_rating"] = model_metas["mirror_policy"].get("elo_rating")
+            mindscape_progression.append(k_res)
+            print(f"      - mirror_vs_kite   | kite_win%={k_res['win_rate_pct']:5.1f}% | ret={k_res['mean_return']:+6.2f}")
 
         # --- Stage 2B: Self-Play Head-to-Head ---
         print("[2/5] Running Mindscape Self-Play head-to-head matchups...")
@@ -925,15 +958,34 @@ def main() -> int:
                 arena="boss",
                 model=loaded_models["boss_dokkaebi_king"],
                 opponent_model=None,
+                player_mode="heuristic_rush",
+                reward_profile=args.mode,
                 episodes=args.episodes,
                 seed_base=8100,
                 deterministic=True,
-                collect_obs_limit=20,
+                collect_obs_limit=16,
             )
             collected_obs["boss"].extend(b_obs1)
-            b_heur["opponent"] = "heuristic_lv4"
+            b_heur["opponent"] = "heuristic_rush_lv4"
             boss_matchups.append(b_heur)
-            print(f"      - boss vs heuristic_lv4          | win%={b_heur['win_rate_pct']:5.1f}% | ret={b_heur['mean_return']:+6.2f}")
+            print(f"      - boss vs heuristic_rush_lv4     | win%={b_heur['win_rate_pct']:5.1f}% | ret={b_heur['mean_return']:+6.2f}")
+
+            b_kite, b_obs_k = _run_arena_eval(
+                proc,
+                arena="boss",
+                model=loaded_models["boss_dokkaebi_king"],
+                opponent_model=None,
+                player_mode="heuristic_kite",
+                reward_profile=args.mode,
+                episodes=args.episodes,
+                seed_base=8150,
+                deterministic=True,
+                collect_obs_limit=16,
+            )
+            collected_obs["boss"].extend(b_obs_k)
+            b_kite["opponent"] = "heuristic_kite_lv4"
+            boss_matchups.append(b_kite)
+            print(f"      - boss vs heuristic_kite_lv4     | win%={b_kite['win_rate_pct']:5.1f}% | ret={b_kite['mean_return']:+6.2f}")
 
             if "mirror_policy" in loaded_models:
                 b_rl, b_obs2 = _run_arena_eval(
@@ -941,10 +993,11 @@ def main() -> int:
                     arena="boss",
                     model=loaded_models["boss_dokkaebi_king"],
                     opponent_model=loaded_models["mirror_policy"],
+                    reward_profile=args.mode,
                     episodes=args.episodes,
                     seed_base=8200,
                     deterministic=True,
-                    collect_obs_limit=20,
+                    collect_obs_limit=16,
                 )
                 collected_obs["boss"].extend(b_obs2)
                 b_rl["opponent"] = "trained_rl_player_lv4"

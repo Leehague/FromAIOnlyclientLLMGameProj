@@ -127,7 +127,7 @@ Shutdown (11 → 1):
    * 격리된 테스트 슬롯(`93~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
    * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다.
    * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
-   * **헤드리스 RL 브릿지 (`JangbaekRPG.exe --rl-env`) & 순수 C++ MLP 추론기 (`RLPolicyModel`)**: `GameManager::IsHeadless()`가 활성화된 동안 OpenGL/창·텍스처·폰트·미니맵·VFX·자동저장을 생략하고 `stdout`을 순수 JSONL 프로토콜(`ping` / `reset` / `step` / `infer` / `close`, 로그는 `stderr`)로 유지한다. Python 클라이언트([tools/rl_env/client.py](tools/rl_env/client.py)), Gymnasium 래퍼([tools/rl_env/gym_env.py](tools/rl_env/gym_env.py)), 멀티프로세스 MaskablePPO + Fictitious Self-Play 학습기([tools/rl_env/train_ppo.py](tools/rl_env/train_ppo.py)), 사람+LLM 공용 통합 평가/정합성 리포트 생성기([tools/rl_env/eval_report.py](tools/rl_env/eval_report.py))로 확장 관측(`mindscape` 30d→8a, `boss` 24d→8a) 학습과 Python↔C++ 추론 대조 검증을 일괄 수행한다.
+   * **헤드리스 RL 브릿지 (`JangbaekRPG.exe --rl-env`) · 3-트랙 파이프라인 · `F9` 오버레이 · HTML5 리플레이 뷰어**: `GameManager::IsHeadless()`가 활성화된 동안 순수 CPU JSONL 프로토콜(`ping` / `reset` / `step` / `infer` / `register_skill` / `close`, `reward_profile`: `balance_qa` | `ingame_fun`, `player_mode`: `heuristic_rush` | `heuristic_kite` | `external`, `trace` 공간 추적)을 제공한다. Track A(밸런스 QA, `experiments/` 격리), Track C(MAP-Elites 신규 스킬 탐색 [tools/rl_env/skill_search.py](tools/rl_env/skill_search.py)), Track B(인게임 탑재 RL, `RunningObsNorm` + 스타일 셰이핑 [tools/rl_env/train_ppo.py](tools/rl_env/train_ppo.py)), 사람+LLM 공용 통합 리포트([tools/rl_env/eval_report.py](tools/rl_env/eval_report.py)), 인터랙티브 HTML5 시나리오 리플레이 뷰어([tools/rl_env/replay_viewer.py](tools/rl_env/replay_viewer.py) → `docs/code/rl_replay_viewer.html`) 및 인게임 `F9` 실시간 확률/센서 디버그 오버레이(`UIManager::RenderRLDebugOverlay`, `EntityManager::RenderRLDebugWorldOverlay`)를 통합 제공한다.
 
 ---
 
@@ -143,9 +143,15 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest
 # 3. 헤드리스 C++ <-> Python RL 브릿지 검증 & 처리량 벤치마크
 python tools/rl_env/benchmark_bridge.py --episodes 30
 
-# 4. MaskablePPO + Self-Play 정책 학습 & 순수 C++ MLP 가중치(data/rl_models/*.json) 내보내기
-python tools/rl_env/train_ppo.py --arena all --num-envs 4 --mirror-steps 180000 --boss-steps 120000
+# 4. Track A (밸런스 QA RL, 무편향 보상 -> experiments/balance_qa)
+python tools/rl_env/train_ppo.py --arena all --reward-profile balance_qa --out-dir experiments/balance_qa
+python tools/rl_env/eval_report.py --mode balance_qa --models-dir experiments/balance_qa --out docs/code/rl_balance_qa_report.md
 
-# 5. 2·3단계 통합 평가 & Python↔C++ 추론 정합성 리포트 생성 (사람+LLM 공용 단일 파일)
-python tools/rl_env/eval_report.py --episodes 20 --parity-samples 48 --out docs/code/rl_eval_report.md
+# 5. Track C (MAP-Elites + RL Playtesting 신규 스킬 탐색)
+python tools/rl_env/skill_search.py --candidates 35 --episodes 10 --out docs/code/rl_skill_discovery_report.md
+
+# 6. Track B (인게임 탑재 RL -> data/rl_models) + 통합 평가 & HTML5 비주얼 리플레이 생성
+python tools/rl_env/train_ppo.py --arena all --reward-profile ingame_fun --out-dir data/rl_models
+python tools/rl_env/eval_report.py --mode ingame_fun --models-dir data/rl_models --out docs/code/rl_eval_report.md
+python tools/rl_env/replay_viewer.py --out docs/code/rl_replay_viewer.html
 ```

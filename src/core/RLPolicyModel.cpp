@@ -154,6 +154,41 @@ std::vector<float> RLPolicyModel::ForwardLogits(const float* obs, int obsDim) co
     return cur;
 }
 
+std::vector<float> RLPolicyModel::ComputeMaskedProbabilities(const float* obs, int obsDim,
+                                                             const bool* actionMask, int actionDim,
+                                                             float temperature) const {
+    std::vector<float> probs(static_cast<size_t>(std::max(0, actionDim)), 0.0f);
+    if (!m_loaded || actionDim <= 0) return probs;
+    std::vector<float> logits = ForwardLogits(obs, obsDim);
+    int n = std::min(actionDim, static_cast<int>(logits.size()));
+    if (n <= 0) return probs;
+
+    bool anyValid = false;
+    for (int i = 0; i < n; ++i) {
+        if (!actionMask || actionMask[i]) {
+            anyValid = true;
+            break;
+        }
+    }
+    float maxLogit = -std::numeric_limits<float>::infinity();
+    for (int i = 0; i < n; ++i) {
+        if (anyValid && actionMask && !actionMask[i]) continue;
+        maxLogit = std::max(maxLogit, logits[i]);
+    }
+    float invT = 1.0f / std::max(1e-4f, temperature);
+    float sumExp = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        if (anyValid && actionMask && !actionMask[i]) continue;
+        float e = std::exp(std::clamp((logits[i] - maxLogit) * invT, -40.0f, 0.0f));
+        probs[static_cast<size_t>(i)] = e;
+        sumExp += e;
+    }
+    if (sumExp > 0.0f) {
+        for (int i = 0; i < n; ++i) probs[static_cast<size_t>(i)] /= sumExp;
+    }
+    return probs;
+}
+
 int RLPolicyModel::SelectAction(const float* obs, int obsDim, const bool* actionMask, int actionDim,
                                 float temperature) const {
     if (!m_loaded || actionDim <= 0) return 0;
