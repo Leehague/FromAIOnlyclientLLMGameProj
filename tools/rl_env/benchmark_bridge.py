@@ -82,7 +82,7 @@ def run_benchmark(episodes: int = 8, frame_skip: int = 4) -> None:
         f"=> {steps_per_sec:,.0f} RL steps/s | {ticks_per_sec:,.0f} physics ticks/s | winners={winners}"
     )
 
-    # 3. Boss Arena Verification (ashen_lord)
+    # 3. Boss Arena Verification (dokkaebi_king — 대도깨비 왕 쇠뿔)
     boss_steps = 0
     t1 = time.perf_counter()
     with JangbaekArenaEnv(arena="boss", player_level=8, frame_skip=frame_skip, max_steps=200) as benv:
@@ -97,7 +97,7 @@ def run_benchmark(episodes: int = 8, frame_skip: int = 4) -> None:
             done = terminated or truncated
     b_elapsed = max(1e-6, time.perf_counter() - t1)
     print(
-        f"[OK] Boss Arena (ashen_lord): {boss_steps} RL steps in {b_elapsed:.3f}s "
+        f"[OK] Boss Arena (dokkaebi_king): {boss_steps} RL steps in {b_elapsed:.3f}s "
         f"({boss_steps / b_elapsed:,.0f} RL steps/s, winner={info.get('winner')}, "
         f"boss_hp={info.get('self_hp')}/{info.get('self_max_hp')}, "
         f"player_hp={info.get('player_hp')}/{info.get('player_max_hp')})"

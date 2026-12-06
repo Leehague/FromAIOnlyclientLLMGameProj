@@ -2,7 +2,7 @@
 
 Supports:
   - arena="mindscape": 1v1 Mirror-Self breakthrough arena (16-dim obs, 8 discrete actions)
-  - arena="boss":      Ashen Lord boss arena (12-dim obs, 8 discrete actions)
+  - arena="boss":      Dokkaebi King Soeppul (dokkaebi_king) boss arena (12-dim obs, 8 discrete actions)
   - Self-Play via `set_opponent_policy(fn(player_obs, player_action_mask) -> int)`
   - MaskablePPO (`sb3-contrib`) compatible `action_masks()` method
 """

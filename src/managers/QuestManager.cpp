@@ -560,8 +560,15 @@ void QuestManager::Deserialize(const nlohmann::json& j) {
 
     const auto& data = GameManager::Get().Data();
     for (auto& qp : m_progress) {
-        if (!j.contains(qp.questId) || !j[qp.questId].is_object()) continue;
-        const auto& saved = j[qp.questId];
+        const nlohmann::json* savedPtr = nullptr;
+        if (j.contains(qp.questId) && j[qp.questId].is_object()) {
+            savedPtr = &j[qp.questId];
+        } else if (qp.questId == "q3_dokkaebi_king" && j.contains("q3_ashen_lord") && j["q3_ashen_lord"].is_object()) {
+            // Backward-compatible save migration for renamed boss quest ID
+            savedPtr = &j["q3_ashen_lord"];
+        }
+        if (!savedPtr) continue;
+        const auto& saved = *savedPtr;
         qp.status = StringToQuestStatus(saved.value("status", "not_started"));
 
         const QuestSpec* spec = data.GetQuestSpec(qp.questId);

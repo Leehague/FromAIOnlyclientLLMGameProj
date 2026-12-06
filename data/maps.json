@@ -796,7 +796,7 @@
       ],
       "monster_spawns": [],
       "boss_spawn": {
-        "boss_id": "ashen_lord",
+        "boss_id": "dokkaebi_king",
         "tile": [
           11,
           5

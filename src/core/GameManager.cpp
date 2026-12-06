@@ -445,17 +445,17 @@ int GameManager::RunSmokeTestVerification() {
         m_questManager->AcceptQuest("q1_slime_hunt");
         for (int i = 0; i < 4; ++i) m_questManager->NotifyTargetKilled("slime");
 
-        // Verify completing first boss quest q3_ashen_lord does NOT trigger GameScreen::Victory
+        // Verify completing first boss quest q3_dokkaebi_king does NOT trigger GameScreen::Victory
         m_questManager->CompleteQuest("q1_slime_hunt");
         m_questManager->AcceptQuest("q2_ruin_patrol");
         for (int i = 0; i < 3; ++i) m_questManager->NotifyTargetKilled("goblin");
         for (int i = 0; i < 2; ++i) m_questManager->NotifyTargetKilled("skeleton");
         m_questManager->CompleteQuest("q2_ruin_patrol");
-        m_questManager->AcceptQuest("q3_ashen_lord");
-        m_questManager->NotifyTargetKilled("ashen_lord");
-        m_questManager->CompleteQuest("q3_ashen_lord");
+        m_questManager->AcceptQuest("q3_dokkaebi_king");
+        m_questManager->NotifyTargetKilled("dokkaebi_king");
+        m_questManager->CompleteQuest("q3_dokkaebi_king");
         if (m_screen == GameScreen::Victory) {
-            std::cerr << "[SmokeTest] FAIL: Completing q3_ashen_lord should not show Victory screen\n";
+            std::cerr << "[SmokeTest] FAIL: Completing q3_dokkaebi_king should not show Victory screen\n";
             return 17;
         }
         std::cout << "[SmokeTest] First boss quest completion without Victory screen verified\n";
@@ -486,7 +486,7 @@ int GameManager::RunSmokeTestVerification() {
                           (m_economyManager->GetGold() == expectedGold) &&
                           (m_economyManager->GetEquippedWeaponId() == expectedWeapon) &&
                           (m_entityManager->GetPlayer().level == expectedLevel) &&
-                          (m_questManager->GetQuestStatus("q3_ashen_lord") == QuestStatus::Completed);
+                          (m_questManager->GetQuestStatus("q3_dokkaebi_king") == QuestStatus::Completed);
         m_saveManager->DeleteSave(kTestSlot);
         if (!restoredOk) {
             std::cerr << "[SmokeTest] FAIL: SaveManager restored state mismatch\n";
@@ -1473,9 +1473,9 @@ int GameManager::RunSmokeTestVerification() {
 
         // 4. Atomic-Action Boss Behavior Tree & RL MDP Policy Hook in boss_room
         ChangeMap("boss_room", 12, 13, false);
-        const BossSpec* alSpec = m_dataManager->GetBossSpec("ashen_lord");
+        const BossSpec* alSpec = m_dataManager->GetBossSpec("dokkaebi_king");
         if (!alSpec || !alSpec->hasBehaviorTree) {
-            std::cerr << "[SmokeTest] FAIL: ashen_lord missing data-driven behavior_tree\n";
+            std::cerr << "[SmokeTest] FAIL: dokkaebi_king missing data-driven behavior_tree\n";
             return 102;
         }
         BossObservation obs = m_entityManager->ComputeBossObservation();

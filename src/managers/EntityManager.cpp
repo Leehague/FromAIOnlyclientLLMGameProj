@@ -494,7 +494,7 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
                 m_boss.pos = m_boss.spawnPos;
                 m_boss.hp = bspec->maxHp;
                 m_boss.maxHp = bspec->maxHp;
-                m_boss.alive = (ms->bossSpawn.bossId == "ashen_lord") ? !wasDefeated : true;
+                m_boss.alive = (ms->bossSpawn.bossId == "dokkaebi_king") ? !wasDefeated : true;
                 m_boss.enraged = false;
                 m_boss.fireballTimer = 2.4f;
                 m_boss.aoeTimer = 3.8f;

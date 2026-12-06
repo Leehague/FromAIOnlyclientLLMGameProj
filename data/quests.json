@@ -58,14 +58,14 @@
       "dialogue_complete": "대단한 검술이오! 보답으로 조선 환도와 영구 치명타·관통 비전을 전수해 드리겠소."
     },
     {
-      "id": "q3_ashen_lord",
+      "id": "q3_dokkaebi_king",
       "title": "대도깨비 왕 쇠뿔 토벌",
       "description": "태백 산길 최북단의 붉은 결계문 너머 도깨비굴에서 대도깨비 왕 쇠뿔을 물리치고 보고하세요.",
       "prereq_quest_id": "q2_ruin_patrol",
       "giver_npc_id": "npc_elder",
       "objectives": [
         {
-          "target_id": "ashen_lord",
+          "target_id": "dokkaebi_king",
           "target_name": "대도깨비왕",
           "required_count": 1
         }
@@ -87,7 +87,7 @@
       "id": "q4_lava_crypt",
       "title": "화귀 용암동굴 정화",
       "description": "태백 산길 동쪽 끝 관문 너머 화귀 용암동굴에서 화귀 4마리를 정화하고 이장에게 보고하세요.",
-      "prereq_quest_id": "q3_ashen_lord",
+      "prereq_quest_id": "q3_dokkaebi_king",
       "giver_npc_id": "npc_elder",
       "objectives": [
         {
@@ -437,7 +437,7 @@
       "objectives": [
         {
           "type": "kill",
-          "target_id": "ashen_lord",
+          "target_id": "dokkaebi_king",
           "target_name": "대도깨비 왕 쇠뿔",
           "required_count": 1
         }

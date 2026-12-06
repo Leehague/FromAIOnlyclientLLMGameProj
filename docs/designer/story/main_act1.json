@@ -156,7 +156,7 @@
       "chapter_id": "ch8",
       "title": "제8장 · 운흥촌(雲興村) 귀향 & 도깨비굴 — 불개와 대도깨비 왕 쇠뿔 결전 (1막 최종장)",
       "location": "갑산부 운흥촌(`town`) · 도깨비굴 알현실(`boss_room`)",
-      "quest_id": "ms1_ch8_unheung_ashen_lord",
+      "quest_id": "ms1_ch8_unheung_dokkaebi_king",
       "prereq_quest_id": "ms1_ch7_hyesan_beacon",
       "key_npcs": [
         "이장 최노인(npc_elder)",

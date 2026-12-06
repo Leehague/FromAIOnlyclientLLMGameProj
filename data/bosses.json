@@ -1,7 +1,7 @@
 {
   "bosses": [
     {
-      "id": "ashen_lord",
+      "id": "dokkaebi_king",
       "name": "대도깨비 왕 쇠뿔",
       "title": "태백산 도깨비굴의 군주",
       "max_hp": 750,
@@ -30,7 +30,7 @@
       "render_size": 80,
       "behavior_tree": {
         "type": "selector",
-        "name": "AshenLord_Root",
+        "name": "DokkaebiKing_Root",
         "children": [
           {
             "type": "sequence",

@@ -54,7 +54,7 @@
 213 assets/monsters/hanyang_guard_spear.png
 
 # --- Boss Monster (301..399) ---
-301 assets/boss/ashen_lord.png
+301 assets/boss/dokkaebi_king.png
 
 # --- NPCs (401..499) ---
 401 assets/npcs/npc_elder.png
