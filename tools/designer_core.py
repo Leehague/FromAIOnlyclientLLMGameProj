@@ -4703,3 +4703,330 @@ class DesignerCore:
             if isinstance(bt, dict):
                 _check(b.get("id", ""), bt, "root")
         return {"ok": len(issues) == 0, "issues": issues}
+
+    # =========================================================================
+    # 13. REGION EXPECTED-LEVEL & MONSTER ARCHETYPE BALANCE ENGINE
+    # =========================================================================
+
+    MONSTER_ARCHETYPES: Dict[str, Dict[str, Any]] = {
+        "bruiser": {
+            "label": "강력/힘 특화 (Bruiser)",
+            "hp_mult": 1.18, "atk_mult": 1.24, "def_mult": 1.00,
+            "speed_mult": 0.96, "cd_mult": 1.04,
+            "base_crit": 14.0, "crit_per_lv": 0.45,
+            "base_evasion": 2.0, "evasion_per_lv": 0.10,
+            "str_w": 1.45, "agi_w": 0.85, "int_w": 0.70, "luk_w": 1.00,
+        },
+        "agile": {
+            "label": "쾌속/민첩 특화 (Agile)",
+            "hp_mult": 0.84, "atk_mult": 1.06, "def_mult": 0.78,
+            "speed_mult": 1.24, "cd_mult": 0.80,
+            "base_crit": 12.0, "crit_per_lv": 0.40,
+            "base_evasion": 12.0, "evasion_per_lv": 0.50,
+            "str_w": 0.90, "agi_w": 1.50, "int_w": 0.75, "luk_w": 1.20,
+        },
+        "mystic": {
+            "label": "도술/지능 특화 (Mystic)",
+            "hp_mult": 0.90, "atk_mult": 1.20, "def_mult": 0.76,
+            "speed_mult": 0.94, "cd_mult": 0.96,
+            "base_crit": 10.0, "crit_per_lv": 0.35,
+            "base_evasion": 5.0, "evasion_per_lv": 0.20,
+            "str_w": 0.65, "agi_w": 0.90, "int_w": 1.55, "luk_w": 1.05,
+        },
+        "tank": {
+            "label": "철벽/방어 특화 (Tank)",
+            "hp_mult": 1.42, "atk_mult": 0.92, "def_mult": 1.55,
+            "speed_mult": 0.82, "cd_mult": 1.15,
+            "base_crit": 5.0, "crit_per_lv": 0.15,
+            "base_evasion": 1.0, "evasion_per_lv": 0.05,
+            "str_w": 1.25, "agi_w": 0.65, "int_w": 0.75, "luk_w": 0.85,
+        },
+        "balanced": {
+            "label": "균형형 (Balanced)",
+            "hp_mult": 1.00, "atk_mult": 1.00, "def_mult": 1.00,
+            "speed_mult": 1.00, "cd_mult": 1.00,
+            "base_crit": 7.0, "crit_per_lv": 0.25,
+            "base_evasion": 4.0, "evasion_per_lv": 0.15,
+            "str_w": 1.00, "agi_w": 1.00, "int_w": 1.00, "luk_w": 1.00,
+        },
+    }
+
+    DEFAULT_MAP_EXPECTED_LEVELS: Dict[str, int] = {
+        "map_hanyang": 2,
+        "map_pocheon": 4,
+        "map_cheorwon": 6,
+        "map_cheollyeong": 9,
+        "map_hamheung": 12,
+        "map_gapsan": 15,
+        "map_hyesan": 18,
+        "town": 12,
+        "field": 14,
+        "boss_room": 20,
+        "lava_crypt": 24,
+        "interior_inn": 1,
+        "interior_elder": 1,
+        "map_mindscape": 1,
+    }
+
+    DEFAULT_MONSTER_ARCHETYPES: Dict[str, str] = {
+        "pheasant": "agile",
+        "slime": "agile",
+        "goblin": "agile",
+        "mountain_wolf": "agile",
+        "geuseundae": "agile",
+        "jangsanbeom": "agile",
+        "bulgae": "agile",
+        "mountain_tiger": "bruiser",
+        "club_dokkaebi": "bruiser",
+        "dueoksini": "bruiser",
+        "hanyang_podu_captain": "bruiser",
+        "skeleton": "mystic",
+        "ember_wraith": "mystic",
+        "eoduksini": "mystic",
+        "susalgwi": "mystic",
+        "mangnyang": "mystic",
+        "bulgasari": "tank",
+        "hanyang_guard_spear": "tank",
+        "hanyang_guard": "balanced",
+        "hanyang_guard_lantern": "balanced",
+    }
+
+    def list_monster_archetypes(self) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for k, v in self.MONSTER_ARCHETYPES.items():
+            row = {"archetype": k}
+            row.update(v)
+            out.append(row)
+        return out
+
+    def compute_monster_stats_for_level(
+        self,
+        level: int,
+        archetype: str = "balanced",
+        *,
+        is_named: bool = False,
+        ranged: bool = False,
+    ) -> Dict[str, Any]:
+        lv = max(1, min(30, int(level)))
+        arch_key = archetype if archetype in self.MONSTER_ARCHETYPES else "balanced"
+        a = self.MONSTER_ARCHETYPES[arch_key]
+        elite_hp = 1.85 if is_named else 1.0
+        elite_atk = 1.22 if is_named else 1.0
+        elite_def = 1.28 if is_named else 1.0
+        elite_rew = 2.40 if is_named else 1.0
+
+        # Smooth Level 1..30 baseline aligned to Player max_level=30 growth curve
+        base_hp = 52.0 + (lv - 1) * 26.0 + (lv - 1) ** 1.25 * 4.0
+        base_atk = 10.0 + (lv - 1) * 3.2
+        base_def = 2.0 + (lv - 1) * 1.35
+        base_spd = 74.0 + min(22.0, (lv - 1) * 0.85)
+        base_cd = max(0.70, 1.18 - (lv - 1) * 0.012)
+        base_exp = 26.0 + (lv - 1) * 18.0 + (lv - 1) ** 1.18 * 3.0
+        base_gold = 16.0 + (lv - 1) * 11.0
+
+        max_hp = int(round(base_hp * a["hp_mult"] * elite_hp))
+        atk = int(round(base_atk * a["atk_mult"] * elite_atk))
+        defense = int(round(base_def * a["def_mult"] * elite_def))
+        move_speed = round(max(48.0, min(140.0, base_spd * a["speed_mult"])), 1)
+        attack_cd = round(max(0.55, min(1.65, base_cd * a["cd_mult"])), 2)
+        exp_reward = int(round(base_exp * elite_rew))
+        gold_reward = int(round(base_gold * elite_rew))
+
+        base_stat = 4.0 + (lv - 1) * 1.4
+        crit_chance = round(min(38.0, a["base_crit"] + (lv - 1) * a["crit_per_lv"] + (4.0 if is_named else 0.0)), 1)
+        evasion = round(min(30.0, a["base_evasion"] + (lv - 1) * a["evasion_per_lv"]), 1)
+
+        return {
+            "level": lv,
+            "archetype": arch_key,
+            "stat_str": int(round(base_stat * a["str_w"])),
+            "stat_agi": int(round(base_stat * a["agi_w"])),
+            "stat_int": int(round(base_stat * a["int_w"])),
+            "stat_luk": int(round(base_stat * a["luk_w"])),
+            "max_hp": max(20, max_hp),
+            "atk": max(4, atk),
+            "def": max(1, defense),
+            "move_speed": move_speed,
+            "attack_cooldown": attack_cd,
+            "crit_chance": crit_chance,
+            "evasion": evasion,
+            "exp_reward": max(10, exp_reward),
+            "gold_reward": max(5, gold_reward),
+            "ranged": bool(ranged or arch_key == "mystic"),
+        }
+
+    def get_balance_summary(self) -> Dict[str, Any]:
+        maps_raw = self._read_json("data/maps.json")
+        mons_raw = self._read_json("data/monsters.json")
+        player_raw = self._read_json("data/player.json")
+        mon_by_id = {m["id"]: m for m in mons_raw.get("monsters", [])}
+
+        regions: List[Dict[str, Any]] = []
+        for mp in maps_raw.get("maps", []):
+            mid = mp["id"]
+            exp_lv = int(mp.get("expected_level", self.DEFAULT_MAP_EXPECTED_LEVELS.get(mid, 1)))
+            spawn_ids = sorted(set(s.get("monster_id", "") for s in mp.get("monster_spawns", []) if s.get("monster_id")))
+            lvs = [int(mon_by_id[sid].get("level", 1)) for sid in spawn_ids if sid in mon_by_id]
+            avg_lv = round(sum(lvs) / len(lvs), 1) if lvs else 0.0
+            regions.append({
+                "map_id": mid,
+                "name": mp.get("name", mid),
+                "type": mp.get("type", "field"),
+                "expected_level": exp_lv,
+                "spawn_monster_ids": spawn_ids,
+                "avg_monster_level": avg_lv,
+            })
+
+        monsters: List[Dict[str, Any]] = []
+        for m in mons_raw.get("monsters", []):
+            monsters.append({
+                "id": m["id"],
+                "name": m.get("name", m["id"]),
+                "level": int(m.get("level", 1)),
+                "archetype": m.get("archetype", self.DEFAULT_MONSTER_ARCHETYPES.get(m["id"], "balanced")),
+                "max_hp": int(m.get("max_hp", 50)),
+                "atk": int(m.get("atk", 10)),
+                "def": int(m.get("def", 2)),
+                "move_speed": float(m.get("move_speed", 65.0)),
+                "attack_cooldown": float(m.get("attack_cooldown", 1.2)),
+                "crit_chance": float(m.get("crit_chance", 5.0)),
+                "evasion": float(m.get("evasion", 0.0)),
+                "stat_str": int(m.get("stat_str", 5)),
+                "stat_agi": int(m.get("stat_agi", 5)),
+                "stat_int": int(m.get("stat_int", 5)),
+                "stat_luk": int(m.get("stat_luk", 5)),
+                "is_named": bool(m.get("is_named", False)),
+                "ranged": bool(m.get("ranged", False)),
+            })
+
+        return {
+            "player_max_level": int(player_raw.get("max_level", 30)),
+            "regions": regions,
+            "monsters": monsters,
+        }
+
+    def set_monster_balance(
+        self,
+        monster_id: str,
+        *,
+        level: Optional[int] = None,
+        archetype: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        mons_raw = self._read_json("data/monsters.json")
+        target = next((m for m in mons_raw.get("monsters", []) if m.get("id") == monster_id), None)
+        if not target:
+            raise ValueError(f"Monster not found: '{monster_id}'")
+        lv = int(level) if level is not None else int(target.get("level", 1))
+        arch = archetype if archetype is not None else target.get("archetype", self.DEFAULT_MONSTER_ARCHETYPES.get(monster_id, "balanced"))
+        if arch not in self.MONSTER_ARCHETYPES:
+            raise ValueError(f"Unknown archetype '{arch}'. Valid: {list(self.MONSTER_ARCHETYPES.keys())}")
+        computed = self.compute_monster_stats_for_level(
+            lv, arch, is_named=bool(target.get("is_named", False)), ranged=bool(target.get("ranged", False))
+        )
+        # Preserve original ranged flag unless explicitly mystic
+        computed["ranged"] = bool(target.get("ranged", False))
+        target.update(computed)
+        self._write_json("data/monsters.json", mons_raw)
+        return {"id": monster_id, "updated": True, "stats": computed}
+
+    def set_region_expected_level(
+        self,
+        map_id: str,
+        expected_level: int,
+        *,
+        auto_scale_monsters: bool = True,
+    ) -> Dict[str, Any]:
+        lv = max(1, min(30, int(expected_level)))
+        maps_raw = self._read_json("data/maps.json")
+        mp = next((m for m in maps_raw.get("maps", []) if m.get("id") == map_id), None)
+        if not mp:
+            raise ValueError(f"Map not found: '{map_id}'")
+        mp["expected_level"] = lv
+        self._write_json("data/maps.json", maps_raw)
+
+        scaled: List[Dict[str, Any]] = []
+        if auto_scale_monsters:
+            spawn_ids = sorted(set(s.get("monster_id", "") for s in mp.get("monster_spawns", []) if s.get("monster_id")))
+            mons_raw = self._read_json("data/monsters.json")
+            mon_by_id = {m["id"]: m for m in mons_raw.get("monsters", [])}
+            for idx, mid in enumerate(spawn_ids):
+                m = mon_by_id.get(mid)
+                if not m:
+                    continue
+                arch = m.get("archetype", self.DEFAULT_MONSTER_ARCHETYPES.get(mid, "balanced"))
+                # Spread monster levels naturally around expected_level (e.g. -1, 0, +1; Named = +1)
+                offset = 1 if m.get("is_named", False) else (0 if len(spawn_ids) <= 1 else (idx % 3) - 1)
+                m_lv = max(1, min(30, lv + offset))
+                computed = self.compute_monster_stats_for_level(
+                    m_lv, arch, is_named=bool(m.get("is_named", False)), ranged=bool(m.get("ranged", False))
+                )
+                computed["ranged"] = bool(m.get("ranged", False))
+                m.update(computed)
+                scaled.append({"id": mid, "level": m_lv, "archetype": arch, "max_hp": computed["max_hp"], "atk": computed["atk"]})
+            self._write_json("data/monsters.json", mons_raw)
+        return {"map_id": map_id, "expected_level": lv, "scaled_monsters": scaled}
+
+    def auto_balance_all_regions(self) -> Dict[str, Any]:
+        """Assigns expected_level to all maps and balances every monster around its primary region's expected level."""
+        maps_raw = self._read_json("data/maps.json")
+        mons_raw = self._read_json("data/monsters.json")
+
+        # 1. Ensure every map has an explicit expected_level
+        primary_regions: Dict[str, List[int]] = {}
+        # Prefer dedicated story journey maps over hub wilderness (`town`/`field`) when picking a monster's primary level
+        hub_maps = {"town", "field"}
+        for mp in maps_raw.get("maps", []):
+            mid = mp["id"]
+            if "expected_level" not in mp:
+                mp["expected_level"] = self.DEFAULT_MAP_EXPECTED_LEVELS.get(mid, 1)
+            exp_lv = int(mp["expected_level"])
+            for sp in mp.get("monster_spawns", []):
+                mon_id = sp.get("monster_id", "")
+                if not mon_id:
+                    continue
+                if mid not in hub_maps:
+                    primary_regions.setdefault(mon_id, []).append(exp_lv)
+
+        # Fallback for monsters only present in town/field/lava_crypt
+        for mp in maps_raw.get("maps", []):
+            exp_lv = int(mp.get("expected_level", 1))
+            for sp in mp.get("monster_spawns", []):
+                mon_id = sp.get("monster_id", "")
+                if mon_id and mon_id not in primary_regions:
+                    primary_regions.setdefault(mon_id, []).append(exp_lv)
+
+        self._write_json("data/maps.json", maps_raw)
+
+        # 2. Recompute all monsters around their primary region average expected level
+        updated: List[Dict[str, Any]] = []
+        for idx, m in enumerate(mons_raw.get("monsters", [])):
+            mid = m["id"]
+            arch = m.get("archetype") or self.DEFAULT_MONSTER_ARCHETYPES.get(mid, "balanced")
+            lvs = primary_regions.get(mid, [1])
+            avg_lv = int(round(sum(lvs) / len(lvs)))
+            if m.get("is_named", False):
+                avg_lv = min(30, avg_lv + 1)
+            elif mid == "pheasant":
+                avg_lv = max(1, min(3, avg_lv))
+            elif mid == "slime":
+                avg_lv = max(1, min(4, avg_lv))
+            computed = self.compute_monster_stats_for_level(
+                avg_lv, arch, is_named=bool(m.get("is_named", False)), ranged=bool(m.get("ranged", False))
+            )
+            computed["ranged"] = bool(m.get("ranged", False))
+            m.update(computed)
+            updated.append({
+                "id": mid,
+                "name": m.get("name", mid),
+                "level": computed["level"],
+                "archetype": computed["archetype"],
+                "max_hp": computed["max_hp"],
+                "atk": computed["atk"],
+                "def": computed["def"],
+                "move_speed": computed["move_speed"],
+                "crit_chance": computed["crit_chance"],
+                "evasion": computed["evasion"],
+            })
+
+        self._write_json("data/monsters.json", mons_raw)
+        return {"ok": True, "regions_updated": len(maps_raw.get("maps", [])), "monsters_updated": len(updated), "monsters": updated}

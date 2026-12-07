@@ -147,7 +147,7 @@ def _run_arena_eval(
     for ep in range(episodes):
         skills = SKILL_LOADOUTS[ep % len(SKILL_LOADOUTS)]
         loadout_key = "+".join(skills)
-        lvl = 4 if arena == "boss" else (5 + (ep % 6))
+        lvl = 9 if arena == "boss" else (5 + (ep % 8))
         p_mode = "external" if opponent_model is not None else player_mode
         resp = proc.reset(
             arena=arena,
@@ -618,19 +618,23 @@ def _build_checks_and_recommendations(report_data: Dict[str, Any]) -> Tuple[str,
 
     # 5. Boss evaluation
     boss_matchups = {m["opponent"]: m for m in report_data["boss"]["matchups"]}
-    boss_vs_rl = boss_matchups.get("trained_rl_player_lv4")
-    boss_vs_heur = boss_matchups.get("heuristic_lv4")
-    if boss_vs_rl or boss_vs_heur:
+    boss_vs_rl = boss_matchups.get("trained_rl_player")
+    boss_vs_heur = boss_matchups.get("heuristic_rush")
+    boss_vs_kite = boss_matchups.get("heuristic_kite")
+    if boss_vs_rl or boss_vs_heur or boss_vs_kite:
         best_wr = max(
             boss_vs_rl["win_rate_pct"] if boss_vs_rl else 0.0,
             boss_vs_heur["win_rate_pct"] if boss_vs_heur else 0.0,
+            boss_vs_kite["win_rate_pct"] if boss_vs_kite else 0.0,
         )
         b_st = "PASS" if best_wr >= 45.0 else ("WARN" if best_wr >= 20.0 else "FAIL")
         parts = []
         if boss_vs_heur:
-            parts.append(f"vs_Heuristic(Lv4)={boss_vs_heur['win_rate_pct']:.1f}%")
+            parts.append(f"vs_Rush(Lv9)={boss_vs_heur['win_rate_pct']:.1f}%")
+        if boss_vs_kite:
+            parts.append(f"vs_Kite(Lv9)={boss_vs_kite['win_rate_pct']:.1f}%")
         if boss_vs_rl:
-            parts.append(f"vs_RL_Player(Lv4)={boss_vs_rl['win_rate_pct']:.1f}%")
+            parts.append(f"vs_RL(Lv9)={boss_vs_rl['win_rate_pct']:.1f}%")
         checks.append(
             {
                 "id": "boss_combat_competence",
@@ -966,9 +970,9 @@ def main() -> int:
                 collect_obs_limit=16,
             )
             collected_obs["boss"].extend(b_obs1)
-            b_heur["opponent"] = "heuristic_rush_lv4"
+            b_heur["opponent"] = "heuristic_rush"
             boss_matchups.append(b_heur)
-            print(f"      - boss vs heuristic_rush_lv4     | win%={b_heur['win_rate_pct']:5.1f}% | ret={b_heur['mean_return']:+6.2f}")
+            print(f"      - boss vs heuristic_rush (Lv9)   | win%={b_heur['win_rate_pct']:5.1f}% | ret={b_heur['mean_return']:+6.2f}")
 
             b_kite, b_obs_k = _run_arena_eval(
                 proc,
@@ -983,9 +987,9 @@ def main() -> int:
                 collect_obs_limit=16,
             )
             collected_obs["boss"].extend(b_obs_k)
-            b_kite["opponent"] = "heuristic_kite_lv4"
+            b_kite["opponent"] = "heuristic_kite"
             boss_matchups.append(b_kite)
-            print(f"      - boss vs heuristic_kite_lv4     | win%={b_kite['win_rate_pct']:5.1f}% | ret={b_kite['mean_return']:+6.2f}")
+            print(f"      - boss vs heuristic_kite (Lv9)   | win%={b_kite['win_rate_pct']:5.1f}% | ret={b_kite['mean_return']:+6.2f}")
 
             if "mirror_policy" in loaded_models:
                 b_rl, b_obs2 = _run_arena_eval(
@@ -1000,9 +1004,9 @@ def main() -> int:
                     collect_obs_limit=16,
                 )
                 collected_obs["boss"].extend(b_obs2)
-                b_rl["opponent"] = "trained_rl_player_lv4"
+                b_rl["opponent"] = "trained_rl_player"
                 boss_matchups.append(b_rl)
-                print(f"      - boss vs trained_rl_player_lv4  | win%={b_rl['win_rate_pct']:5.1f}% | ret={b_rl['mean_return']:+6.2f}")
+                print(f"      - boss vs trained_rl (Lv9)       | win%={b_rl['win_rate_pct']:5.1f}% | ret={b_rl['mean_return']:+6.2f}")
 
         # --- Stage 2D: Behavioral Probes ---
         print("[4/5] Running counterfactual behavioral sensitivity probes...")

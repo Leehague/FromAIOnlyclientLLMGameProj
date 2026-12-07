@@ -185,6 +185,23 @@ void GameManager::OnBossDefeated() {
     AddToast(m_dataManager->GetText("toast.boss_defeated"), GOLD, 5.0f);
 }
 
+bool GameManager::HotReloadBalanceData() {
+    bool ok = m_dataManager->ReloadBalanceSpecs();
+    if (ok) {
+        m_entityManager->LoadBuiltInRLModels();
+        m_entityManager->RecalculatePlayerStats();
+        if (m_screen == GameScreen::Playing && !m_headless) {
+            m_entityManager->DevRespawnCurrentMapEnemies();
+        }
+        if (!m_headless) {
+            AddToast(m_dataManager->GetText("dev.hot_reload_ok"), LIME, 2.8f);
+        }
+    } else if (!m_headless) {
+        AddToast(m_dataManager->GetText("dev.hot_reload_fail"), RED, 3.2f);
+    }
+    return ok;
+}
+
 void GameManager::AddToast(const std::string& message, Color color, float duration) {
     if (m_headless) return;
     if (m_uiManager) {
@@ -287,13 +304,20 @@ void GameManager::UpdateFrame(float dt) {
         return;
     }
 
-    // F9 toggles live RL Policy Debug Overlay (shows MLP action probabilities, sensors, wall rays)
+    // F9 toggles live RL Policy Debug Overlay; F10 toggles Developer Balance Mode; F11 hot-reloads JSON & RL weights
     if (IsKeyPressed(KEY_F9)) {
         m_entityManager->ToggleRLDebugOverlay();
         AddToast(m_dataManager->GetText(m_entityManager->IsRLDebugOverlayEnabled()
                                             ? "rl.debug_toggle_on"
                                             : "rl.debug_toggle_off"),
                  Color{120, 245, 215, 255}, 2.0f);
+    }
+    if (IsKeyPressed(KEY_F10)) {
+        ToggleDevMode();
+        AddToast(m_dataManager->GetText(m_devModeEnabled ? "dev.toggle_on" : "dev.toggle_off"), GOLD, 2.4f);
+    }
+    if (IsKeyPressed(KEY_F11)) {
+        HotReloadBalanceData();
     }
 
     // Playing state: invoke sub-managers through unified IManager interface
@@ -2062,6 +2086,28 @@ int GameManager::RunSmokeTestVerification() {
                   << ") verified\n";
     }
 
+    // Test Expanded Max Level (30), Monster Archetypes / Regional Expected Levels & F11 Dev Hot-Reload
+    {
+        if (m_dataManager->GetPlayerSpec().maxLevel < 30) {
+            std::cerr << "[SmokeTest] FAIL: Player max_level should be >= 30\n";
+            return 182;
+        }
+        const MonsterSpec* agileMon = m_dataManager->GetMonsterSpec("jangsanbeom");
+        const MonsterSpec* tankMon = m_dataManager->GetMonsterSpec("bulgasari");
+        const MapSpec* hyesanMap = m_dataManager->GetMapSpec("map_hyesan");
+        if (!agileMon || agileMon->archetype != "agile" || agileMon->evasionPct < 10.0f ||
+            !tankMon || tankMon->archetype != "tank" || tankMon->def < 15 ||
+            !hyesanMap || hyesanMap->expectedLevel < 15) {
+            std::cerr << "[SmokeTest] FAIL: Monster archetypes or regional expected_level missing\n";
+            return 183;
+        }
+        if (!HotReloadBalanceData()) {
+            std::cerr << "[SmokeTest] FAIL: Developer Mode F11 HotReloadBalanceData failed\n";
+            return 184;
+        }
+        std::cout << "[SmokeTest] Max Level 30, Monster Archetypes (agile/tank/bruiser/mystic), Regional Levels & Dev Hot-Reload verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "
@@ -2147,6 +2193,7 @@ int GameManager::RunHeadlessRLEnv() {
     int maxSteps = 450;
     int currentStep = 0;
     int consecutiveIdleRepos = 0;
+    int stepsSinceDealtDamage = 0;
     bool episodeActive = false;
     std::unordered_map<std::string, RLPolicyModel> inferModelCache;
 
@@ -2364,6 +2411,7 @@ int GameManager::RunHeadlessRLEnv() {
             }
             currentStep = 0;
             consecutiveIdleRepos = 0;
+            stepsSinceDealtDamage = 0;
             episodeActive = true;
             json resetResp = buildStatePayload(false, 0.0f, false, false, "none");
             if (traceMode) {
@@ -2557,6 +2605,9 @@ int GameManager::RunHeadlessRLEnv() {
             }
             float minWallClearance = std::min({wallN, wallS, wallW, wallE});
 
+            if (dmgDealtRatio > 0.001f) stepsSinceDealtDamage = 0;
+            else ++stepsSinceDealtDamage;
+
             float reward = 0.0f;
             float shapingBonus = 0.0f;
             const bool isBalanceQA = (rewardProfile == "balance_qa");
@@ -2564,49 +2615,53 @@ int GameManager::RunHeadlessRLEnv() {
                 // Track A (Balance QA): Strictly unbiased pure outcome + HP exchange (exposes true spec imbalances)
                 reward = dmgDealtRatio * 2.5f - dmgTakenRatio * 2.5f - 0.004f;
             } else {
-                // Track B (In-Game Fun): Tactical Style Shaping (distance discipline, clutch heals, dodges, boss presence)
-                reward = dmgDealtRatio * 3.8f - dmgTakenRatio * 2.2f - 0.008f;
+                // Track B (In-Game Fun): Active engagement, anti-stall decay, distance discipline, clutch heals, boss presence
+                reward = dmgDealtRatio * 4.0f - dmgTakenRatio * 2.2f - 0.008f;
 
+                // 0. Bounded no-damage stagnation penalty (kept well below -10 loss anchor to prevent suicide exploit)
+                if (stepsSinceDealtDamage >= 12) {
+                    shapingBonus -= 0.012f;
+                }
                 // 1. Out-of-range whiff penalties (immediate credit assignment for distance awareness)
                 if (agentUsedMelee && prevDist > 64.0f && dmgDealtRatio <= 0.0001f) {
-                    shapingBonus -= 0.12f;
+                    shapingBonus -= 0.08f;
                 }
                 if (agentUsedMeleeSkill && prevDist > 92.0f && dmgDealtRatio <= 0.0001f) {
-                    shapingBonus -= 0.18f;
+                    shapingBonus -= 0.12f;
                 }
                 // 2. Smart recovery shaping (reward clutch low-HP heal, penalize wasting heal/shield at full HP)
                 if (healGainRatio > 0.001f) {
-                    if (prevSelfHpRatio < 0.65f) shapingBonus += 1.2f * healGainRatio;
-                    else if (prevSelfHpRatio >= 0.85f) shapingBonus -= 0.10f;
+                    if (prevSelfHpRatio < 0.65f) shapingBonus += 1.0f * healGainRatio;
+                    else if (prevSelfHpRatio >= 0.85f) shapingBonus -= 0.08f;
                 }
                 if (agentUsedDefSkill && prevSelfHpRatio > 0.88f && prevSelfShieldRatio > 0.05f) {
-                    shapingBonus -= 0.10f;
+                    shapingBonus -= 0.08f;
                 }
                 // 3. Clean projectile/telegraph dodge bonus & danger zone penalty
                 if (agentDashed && prevThreatImminent && dmgTakenRatio <= 0.0001f) {
-                    shapingBonus += 0.25f;
+                    shapingBonus += 0.20f;
                 }
                 if (curInDangerZone) {
-                    shapingBonus -= 0.06f;
+                    shapingBonus -= 0.045f;
                 }
-                // 4. Engagement discipline: reward closing gap; penalize far-range stalling & corner hugging
-                if (prevDist > 92.0f && curDist < prevDist - 3.0f) {
-                    shapingBonus += 0.035f;
+                // 4. Engagement discipline: reward closing gap; discourage far-range stalling without overpowering win/loss
+                if (prevDist > 75.0f && curDist < prevDist - 2.0f) {
+                    shapingBonus += 0.030f;
                 }
-                if (agentPassiveOrRetreat && curDist > 115.0f) {
-                    shapingBonus -= 0.030f;
+                if (agentPassiveOrRetreat && curDist > 105.0f) {
+                    shapingBonus -= 0.028f;
                 }
                 if (minWallClearance < 0.14f && agentPassiveOrRetreat) {
-                    shapingBonus -= 0.025f;
+                    shapingBonus -= 0.020f;
                 }
                 // 5. Boss presence shaping: Phase 2 Enrage activation, Melee/Charge hits, anti-IdleReposition spam
                 if (arena == "boss") {
                     if (!prevBossEnraged && curBossEnraged) {
-                        shapingBonus += 1.20f;
+                        shapingBonus += 1.25f;
                     }
                     if ((executedAgentAct == static_cast<int>(BossActionId::MeleeSlam) ||
                          executedAgentAct == static_cast<int>(BossActionId::ChargeDash)) && dmgDealtRatio > 0.01f) {
-                        shapingBonus += 0.35f;
+                        shapingBonus += 0.40f;
                     }
                     if (consecutiveIdleRepos >= 3) {
                         shapingBonus -= 0.045f;
@@ -2630,7 +2685,7 @@ int GameManager::RunHeadlessRLEnv() {
                 }
             } else if (truncated) {
                 episodeActive = false;
-                reward += 3.0f * (curSelfHpRatio - curPlayerHpRatio);
+                reward += (isBalanceQA ? 3.0f : 2.5f) * (curSelfHpRatio - curPlayerHpRatio) - (isBalanceQA ? 0.0f : 1.5f);
                 if (curSelfHpRatio > curPlayerHpRatio + 0.02f) winner = "agent";
                 else if (curPlayerHpRatio > curSelfHpRatio + 0.02f) winner = "player";
                 else winner = "draw";

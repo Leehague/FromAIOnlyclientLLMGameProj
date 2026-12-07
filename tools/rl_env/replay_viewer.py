@@ -573,15 +573,15 @@ def main() -> int:
 
         if prod_boss is not None:
             scenarios.append(record_scenario(
-                proc, scenario_id="track_b_boss_rush", title="대도깨비 왕 쇠뿔 vs Lv4 돌격형 플레이어",
+                proc, scenario_id="track_b_boss_rush", title="대도깨비 왕 쇠뿔 vs Lv9 돌격형 플레이어",
                 track="Track B · 인게임", arena="boss", model=prod_boss,
-                player_mode="heuristic_rush", reward_profile="ingame_fun", player_level=4, seed=301,
+                player_mode="heuristic_rush", reward_profile="ingame_fun", player_level=9, seed=301,
             ))
             if prod_mirror is not None:
                 scenarios.append(record_scenario(
-                    proc, scenario_id="track_b_boss_rl", title="대도깨비 왕 쇠뿔 vs Lv4 RL 플레이어",
+                    proc, scenario_id="track_b_boss_rl", title="대도깨비 왕 쇠뿔 vs Lv9 RL 플레이어",
                     track="Track B · 인게임", arena="boss", model=prod_boss, opponent_model=prod_mirror,
-                    reward_profile="ingame_fun", player_level=4, seed=302,
+                    reward_profile="ingame_fun", player_level=9, seed=302,
                 ))
 
         # 2. Track A (Balance QA) comparison scenarios if available
@@ -595,9 +595,9 @@ def main() -> int:
             ))
         if qa_boss is not None:
             scenarios.append(record_scenario(
-                proc, scenario_id="track_a_qa_boss", title="밸런스 QA(무편향) 대도깨비 왕 vs Lv4 돌격형",
+                proc, scenario_id="track_a_qa_boss", title="밸런스 QA(무편향) 대도깨비 왕 vs Lv9 돌격형",
                 track="Track A · 밸런스QA", arena="boss", model=qa_boss,
-                player_mode="heuristic_rush", reward_profile="balance_qa", player_level=4, seed=301,
+                player_mode="heuristic_rush", reward_profile="balance_qa", player_level=9, seed=301,
             ))
 
         # 3. Track C (Discovered Skills) showcase

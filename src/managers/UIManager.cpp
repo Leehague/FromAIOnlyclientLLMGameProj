@@ -3825,6 +3825,7 @@ void UIManager::Render() {
     RenderMinimap();
     RenderActionBar();
     RenderRLDebugOverlay();
+    RenderDevBalancePanel();
     RenderToasts();
 
     RenderDialoguePanel();
@@ -3907,5 +3908,115 @@ void UIManager::RenderRLDebugOverlay() const {
         std::snprintf(pctBuf, sizeof(pctBuf), valid ? "%4.1f%%" : "MASK", prob * 100.0f);
         res.DrawTextKRFit(pctBuf, box.x + 244.0f, y, 44.0f, 11.5f, labelCol);
         y += 20.0f;
+    }
+}
+
+void UIManager::RenderDevBalancePanel() {
+    auto& gm = GameManager::Get();
+    if (!gm.IsDevModeEnabled()) return;
+    const auto& res = gm.Resources();
+    const auto& data = gm.Data();
+    auto& ent = gm.Entities();
+    auto& skills = gm.Skills();
+    const auto& p = ent.GetPlayer();
+    const MapSpec* curMap = gm.Map().GetCurrentMapSpec();
+
+    float sw = static_cast<float>(gm.GetScreenWidthPx());
+    Rectangle box{sw - 318.0f, 198.0f, 304.0f, 412.0f};
+    DrawRectangleRec(box, Color{16, 18, 28, 228});
+    DrawRectangleLinesEx(box, 1.8f, Color{245, 195, 65, 235});
+
+    res.DrawTextKRFit(data.GetText("dev.title"), box.x + 10.0f, box.y + 8.0f, box.width - 20.0f, 16.0f, GOLD);
+
+    char infoBuf[160];
+    int expLv = curMap ? curMap->expectedLevel : 1;
+    std::snprintf(infoBuf, sizeof(infoBuf), "Lv.%d/%d | ATK %d DEF %d | %s (ExpLv.%d)",
+                  p.level, data.GetPlayerSpec().maxLevel, ent.GetEffectivePlayerAtk(), p.def,
+                  curMap ? curMap->id.c_str() : "-", expLv);
+    res.DrawTextKRFit(infoBuf, box.x + 10.0f, box.y + 30.0f, box.width - 20.0f, 11.5f, Color{195, 225, 240, 245});
+    DrawLine(static_cast<int>(box.x + 8), static_cast<int>(box.y + 48), static_cast<int>(box.x + box.width - 8), static_cast<int>(box.y + 48), Color{95, 85, 58, 190});
+
+    float y = box.y + 54.0f;
+    const float colW3 = (box.width - 28.0f) / 3.0f;
+    const float colW2 = (box.width - 24.0f) / 2.0f;
+    const Color btnBg{34, 42, 60, 235};
+    const Color btnHover{62, 82, 118, 245};
+    const Color btnAccent{95, 42, 36, 240};
+
+    // Section 1: Player live balance tuning
+    res.DrawTextKRFit(data.GetText("dev.sec_player"), box.x + 10.0f, y, box.width - 20.0f, 12.0f, Color{235, 210, 145, 240});
+    y += 18.0f;
+    if (DrawButton(Rectangle{box.x + 10.0f, y, colW3, 24.0f}, "Lv -1", btnBg, btnHover)) {
+        ent.DevSetPlayerLevel(p.level - 1);
+    }
+    if (DrawButton(Rectangle{box.x + 14.0f + colW3, y, colW3, 24.0f}, "Lv +1", btnBg, btnHover)) {
+        ent.DevSetPlayerLevel(p.level + 1);
+    }
+    if (DrawButton(Rectangle{box.x + 18.0f + colW3 * 2.0f, y, colW3, 24.0f}, "Lv +5", btnBg, btnHover)) {
+        ent.DevSetPlayerLevel(p.level + 5);
+    }
+    y += 28.0f;
+    if (DrawButton(Rectangle{box.x + 10.0f, y, colW2, 24.0f}, data.GetText("dev.btn_full_heal"), btnBg, btnHover)) {
+        ent.RevivePlayerFull();
+    }
+    if (DrawButton(Rectangle{box.x + 14.0f + colW2, y, colW2, 24.0f},
+                   data.GetText(gm.IsDevGodMode() ? "dev.btn_god_on" : "dev.btn_god_off"),
+                   gm.IsDevGodMode() ? btnAccent : btnBg, btnHover)) {
+        gm.ToggleDevGodMode();
+    }
+    y += 28.0f;
+    if (DrawButton(Rectangle{box.x + 10.0f, y, colW3, 24.0f}, data.GetText("dev.btn_gold"), btnBg, btnHover)) {
+        gm.Economy().AddGold(1000);
+    }
+    if (DrawButton(Rectangle{box.x + 14.0f + colW3, y, colW3, 24.0f}, data.GetText("dev.btn_unlock_skills"), btnBg, btnHover)) {
+        skills.UnlockAllSkills();
+    }
+    if (DrawButton(Rectangle{box.x + 18.0f + colW3 * 2.0f, y, colW3, 24.0f}, data.GetText("dev.btn_reset_cd"), btnBg, btnHover)) {
+        skills.ResetAllCooldowns();
+    }
+
+    // Section 2: Hot-Reload & Respawn
+    y += 34.0f;
+    res.DrawTextKRFit(data.GetText("dev.sec_tools"), box.x + 10.0f, y, box.width - 20.0f, 12.0f, Color{235, 210, 145, 240});
+    y += 18.0f;
+    if (DrawButton(Rectangle{box.x + 10.0f, y, box.width - 20.0f, 26.0f}, data.GetText("dev.btn_hot_reload"), btnAccent, Color{135, 58, 48, 245})) {
+        gm.HotReloadBalanceData();
+    }
+    y += 30.0f;
+    if (DrawButton(Rectangle{box.x + 10.0f, y, colW2, 24.0f}, data.GetText("dev.btn_respawn"), btnBg, btnHover)) {
+        ent.DevRespawnCurrentMapEnemies();
+    }
+    if (DrawButton(Rectangle{box.x + 14.0f + colW2, y, colW2, 24.0f}, data.GetText("dev.btn_rl_debug"), btnBg, btnHover)) {
+        ent.ToggleRLDebugOverlay();
+    }
+
+    // Section 3: Instant Region Teleports
+    y += 34.0f;
+    res.DrawTextKRFit(data.GetText("dev.sec_teleport"), box.x + 10.0f, y, box.width - 20.0f, 12.0f, Color{235, 210, 145, 240});
+    y += 18.0f;
+    struct DevTpEntry { const char* key; const char* mapId; int tx; int ty; bool mindscape; };
+    static const DevTpEntry kTeleports[8] = {
+        {"dev.tp_boss",      "boss_room",    11, 13, false},
+        {"dev.tp_mindscape", "map_mindscape", 7,  9, true},
+        {"dev.tp_hanyang",   "map_hanyang",  12, 27, false},
+        {"dev.tp_pocheon",   "map_pocheon",   6, 20, false},
+        {"dev.tp_cheorwon",  "map_cheorwon",  8, 18, false},
+        {"dev.tp_gapsan",    "map_gapsan",    8, 18, false},
+        {"dev.tp_hyesan",    "map_hyesan",    8, 18, false},
+        {"dev.tp_lava",      "lava_crypt",    6, 12, false},
+    };
+    for (int i = 0; i < 8; ++i) {
+        int col = i % 2;
+        int row = i / 2;
+        Rectangle r{box.x + 10.0f + col * (colW2 + 4.0f), y + row * 28.0f, colW2, 24.0f};
+        if (DrawButton(r, data.GetText(kTeleports[i].key), btnBg, btnHover)) {
+            if (kTeleports[i].mindscape) {
+                gm.ChangeMap("map_mindscape", 7, 9, false);
+                ent.RevivePlayerFull();
+                ent.SpawnMirrorSelfFromPlayer(1);
+            } else {
+                gm.ChangeMap(kTeleports[i].mapId, kTeleports[i].tx, kTeleports[i].ty, false);
+            }
+        }
     }
 }

@@ -538,7 +538,8 @@
           "y_sort": true,
           "show_label": false
         }
-      ]
+      ],
+      "expected_level": 12
     },
     {
       "id": "field",
@@ -755,7 +756,8 @@
         "order": 0,
         "province": "장백산 남록",
         "subtitle": "고대 태백 협곡 · 산짐승·도깨비 소굴"
-      }
+      },
+      "expected_level": 14
     },
     {
       "id": "boss_room",
@@ -809,7 +811,8 @@
         "order": 9,
         "province": "장백산 천지 결계",
         "subtitle": "도깨비굴 알현실 · 대도깨비 왕 쇠뿔"
-      }
+      },
+      "expected_level": 20
     },
     {
       "id": "lava_crypt",
@@ -907,7 +910,8 @@
         "order": 0,
         "province": "장백산 화산맥",
         "subtitle": "화귀 용암동굴 · 심화 화염 던전"
-      }
+      },
+      "expected_level": 24
     },
     {
       "id": "interior_inn",
@@ -959,7 +963,8 @@
         "province": "운흥촌 내부",
         "subtitle": "산중 주막",
         "parent_map": "town"
-      }
+      },
+      "expected_level": 1
     },
     {
       "id": "interior_elder",
@@ -1011,7 +1016,8 @@
         "province": "운흥촌 내부",
         "subtitle": "이장 집 사랑방",
         "parent_map": "town"
-      }
+      },
+      "expected_level": 1
     },
     {
       "id": "map_hanyang",
@@ -1334,7 +1340,8 @@
             52
           ]
         }
-      ]
+      ],
+      "expected_level": 2
     },
     {
       "id": "map_pocheon",
@@ -1604,7 +1611,8 @@
             40
           ]
         }
-      ]
+      ],
+      "expected_level": 4
     },
     {
       "id": "map_cheorwon",
@@ -1865,7 +1873,8 @@
             40
           ]
         }
-      ]
+      ],
+      "expected_level": 6
     },
     {
       "id": "map_cheollyeong",
@@ -2146,7 +2155,8 @@
             40
           ]
         }
-      ]
+      ],
+      "expected_level": 9
     },
     {
       "id": "map_hamheung",
@@ -2400,7 +2410,8 @@
             40
           ]
         }
-      ]
+      ],
+      "expected_level": 12
     },
     {
       "id": "map_gapsan",
@@ -2654,7 +2665,8 @@
             40
           ]
         }
-      ]
+      ],
+      "expected_level": 15
     },
     {
       "id": "map_hyesan",
@@ -2915,7 +2927,8 @@
             40
           ]
         }
-      ]
+      ],
+      "expected_level": 18
     },
     {
       "id": "map_mindscape",
@@ -2939,7 +2952,8 @@
         "order": 0,
         "province": "심상 공간",
         "subtitle": "청운도사의 도술로 열린 내면의 수련장"
-      }
+      },
+      "expected_level": 1
     }
   ]
 }

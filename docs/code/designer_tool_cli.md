@@ -376,3 +376,35 @@ python tools/designer_tool.py story approve --id main_act1 --note "메인 스토
 | 보스 행동트리 루트 교체 | `boss-bt set --id <boss_id> (--json-file <파일> \| --json-data '<JSON>') [--json]` |
 | 보스 행동트리 노드 추가 | `boss-bt add-node --id <boss_id> [--parent root\|0.1] --json-data '<JSON>' [--json]` |
 | 보스 행동트리 & 액션 ID 무결성 검증 | `boss-bt validate [--json]` |
+
+---
+
+## 13. 몬스터 성향(아키타입) & 지역 기대 레벨 밸런스 (`balance` · GUI 탭 10)
+
+저장 파일: `data/maps.json` (`expected_level`), `data/monsters.json` (`level`, `archetype`, `stat_str/agi/int/luk`, `crit_chance`, `evasion`, `max_hp`, `atk`, `def`, `move_speed`, `attack_cooldown`, `exp_reward`, `gold_reward`)  
+각 지역 맵의 평균 기대 레벨(`expected_level`)을 기준으로, 해당 지역에 출몰하는 필드 몬스터들의 스펙을 **5대 아키타입** 특색에 맞게 일괄 스케일링합니다.
+
+### 5대 몬스터 아키타입 (`balance archetypes`)
+* **`bruiser` (전사형 — 힘 특화)**: 높은 근력(STR)·공격력, 높은 체력, 적당한 속도·치명타.
+* **`agile` (민첩형 — 민첩 특화)**: 높은 신법(AGI)·이동속도·빠른 공격주기·높은 회피율(`evasion`)과 치명타(`crit_chance`), 낮은 체력·방어.
+* **`mystic` (술사형 — 영력 특화)**: 높은 영력(INT)·치명타·중상 공격력, 낮은 물리 방어.
+* **`tank` (방벽형 — 체력/방어 특화)**: 최상급 체력·방어력, 느린 이동속도·긴 공격주기.
+* **`balanced` (균형형)**: 전 스탯 균형 배분.
+
+### 구현된 기능 목록 (UI 탭 10 `10. 몬스터·지역 밸런스` + CLI)
+| 기능 | UI 동작 (탭 10 `몬스터·지역 밸런스`) | CLI 명령어 |
+| :--- | :--- | :--- |
+| 5대 아키타입 배율표 조회 | 몬스터 아키타입 드롭다운 | `balance archetypes [--json]` |
+| 전 지역 기대 레벨 & 몬스터 평균 레벨 현황 조회 | 좌측 지역 목록 + 평균/기대 레벨 비교표 | `balance summary [--json]` |
+| 특정 지역 기대 레벨 변경 + 소속 몬스터 자동 스케일링 | 지역 `기대 레벨` 입력 + `지역 기대 레벨 적용 (소속 몬스터 자동 조정)` | `balance region --map <map_id> --level <Lv> [--no-apply] [--json]` |
+| 개별 몬스터 레벨·아키타입·고급 스펙 직접 조정 | 우측 몬스터 편집 폼(`레벨`/`아키타입`/`자동 계산` 또는 수동 오버라이드) | `balance monster --id <monster_id> [--level N] [--archetype bruiser\|agile\|mystic\|tank\|balanced] [--hp N] [--atk N] [--def N] [--speed F] [--crit F] [--evasion F] [--no-auto-stats] [--json]` |
+| 전 지역 기대 레벨 기준 전체 몬스터 일괄 동기화 | `전 지역 일괄 밸런스 동기화` 버튼 | `balance auto-sync [--json]` |
+
+### CLI 예시
+```powershell
+python tools/designer_tool.py balance archetypes --json
+python tools/designer_tool.py balance summary --json
+python tools/designer_tool.py balance region --map map_gapsan --level 14 --json
+python tools/designer_tool.py balance monster --id mountain_tiger --level 16 --archetype agile --json
+python tools/designer_tool.py balance auto-sync --json
+```

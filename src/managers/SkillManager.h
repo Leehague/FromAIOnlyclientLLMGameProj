@@ -76,6 +76,8 @@ public:
     std::unordered_map<std::string, float> GetPassiveBonusStats() const;
     float GetPassiveCooldown(const std::string& skillId) const;
     void ResetPassiveCooldowns();
+    void ResetAllCooldowns();
+    void UnlockAllSkills();
     int TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, int hitMonsterId = -1, bool hitBoss = false);
     std::string FormatSkillSchoolText(SkillSchool school) const;
     std::string FormatPassiveTriggerText(const SkillSpec& spec) const;

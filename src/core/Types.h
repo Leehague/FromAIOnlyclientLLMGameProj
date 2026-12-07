@@ -432,6 +432,16 @@ struct MonsterSpec {
 
     // Named / Unique Monster Persistence (defeat recorded permanently in world save & retroactively clears quests)
     bool isNamed = false;
+
+    // Level & Distinct Stat Archetype Profile (balanced per-region via Designer Tool)
+    int level = 1;
+    std::string archetype = "balanced"; // "bruiser", "agile", "mystic", "tank", "balanced"
+    int statStr = 5;
+    int statAgi = 5;
+    int statInt = 5;
+    int statLuk = 5;
+    float critChancePct = 5.0f;
+    float evasionPct = 0.0f;
 };
 
 // Discrete RL MDP Action Space & Atomic Boss Behavior Tree definitions
@@ -650,6 +660,7 @@ struct MapRegionSpec {
     std::string name;
     std::string type = "field"; // "town", "field", "boss"
     bool safeZone = false;
+    int expectedLevel = 1; // Regional expected average player/monster level (used by Designer Tool balance engine)
     Color ambientTint = WHITE;
     int x = 0;
     int y = 0;
@@ -677,6 +688,7 @@ struct MapSpec {
     std::string type; // "town", "field", "boss"
     std::string txtPath;
     bool safeZone = false;
+    int expectedLevel = 1; // Regional expected average player/monster level (used by Designer Tool balance engine)
     Color ambientTint = WHITE;
     WorldMapPinSpec worldMap;
     std::vector<MapRegionSpec> regions;

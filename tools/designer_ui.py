@@ -76,6 +76,7 @@ class DesignerApp(tk.Tk):
         self.tab_skill = SkillPipelineTab(self.notebook, self)
         self.tab_socket = WeaponSocketTab(self.notebook, self)
         self.tab_stage = ArtStageReviewTab(self.notebook, self)
+        self.tab_balance = MonsterBalanceTab(self.notebook, self)
 
         self.notebook.add(self.tab_map, text="  1. 맵 제작/수정  ")
         self.notebook.add(self.tab_art, text="  2. 아트 업로드  ")
@@ -86,6 +87,7 @@ class DesignerApp(tk.Tk):
         self.notebook.add(self.tab_skill, text="  7. 스킬 파이프라인  ")
         self.notebook.add(self.tab_socket, text="  8. 무기 손 소켓  ")
         self.notebook.add(self.tab_stage, text="  9. 아트 시안 검토  ")
+        self.notebook.add(self.tab_balance, text=" 10. 몬스터·지역 밸런스 ")
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
@@ -4788,6 +4790,141 @@ class ArtStageReviewTab(ttk.Frame):
             )
         except Exception as ex:
             messagebox.showerror("일괄 승격 오류", str(ex))
+
+
+class MonsterBalanceTab(ttk.Frame):
+    """Tab 10: Region Expected-Level & Monster Archetype Balance Tuner."""
+
+    def __init__(self, parent: tk.Widget, app: "DesignerApp") -> None:
+        super().__init__(parent)
+        self.app = app
+        self.core = app.core
+        self._build_ui()
+        self.reload_all()
+
+    def _build_ui(self) -> None:
+        top = ttk.Frame(self)
+        top.pack(fill="x", padx=12, pady=(10, 6))
+        ttk.Label(top, text="지역별 평균 기대 레벨 & 몬스터 특색(아키타입) 밸런스 조절기", style="Header.TLabel").pack(side="left")
+        ttk.Button(top, text="전체 지역 일괄 자동 밸런싱", style="Accent.TButton", command=self._auto_sync_all).pack(side="right", padx=(6, 0))
+        ttk.Button(top, text="새로고침", command=self.reload_all).pack(side="right")
+
+        body = ttk.PanedWindow(self, orient="horizontal")
+        body.pack(fill="both", expand=True, padx=12, pady=6)
+
+        # Left pane: Regions expected level
+        left = ttk.Frame(body)
+        body.add(left, weight=2)
+        ttk.Label(left, text="1. 지역별 평균 레벨 기대값 (data/maps.json)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        self.reg_tree = ttk.Treeview(left, columns=("map_id", "name", "exp_lv", "avg_lv"), show="headings", height=16)
+        for col, title, w in [("map_id", "맵 ID", 130), ("name", "지역명", 160), ("exp_lv", "기대 Lv", 65), ("avg_lv", "몬스터 평균", 80)]:
+            self.reg_tree.heading(col, text=title)
+            self.reg_tree.column(col, width=w, anchor="center" if col in ("exp_lv", "avg_lv") else "w")
+        self.reg_tree.pack(fill="both", expand=True)
+        self.reg_tree.bind("<<TreeviewSelect>>", self._on_region_select)
+
+        reg_ctl = ttk.Frame(left)
+        reg_ctl.pack(fill="x", pady=(8, 0))
+        ttk.Label(reg_ctl, text="선택 지역 기대 레벨:").pack(side="left")
+        self.reg_lv_var = tk.IntVar(value=5)
+        ttk.Spinbox(reg_ctl, from_=1, to=30, textvariable=self.reg_lv_var, width=5).pack(side="left", padx=6)
+        self.reg_scale_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(reg_ctl, text="해당 지역 몬스터 자동 보정", variable=self.reg_scale_var).pack(side="left", padx=6)
+        ttk.Button(reg_ctl, text="적용", style="Accent.TButton", command=self._apply_region_level).pack(side="right")
+
+        # Right pane: Monster level & archetype
+        right = ttk.Frame(body)
+        body.add(right, weight=3)
+        ttk.Label(right, text="2. 몬스터 레벨 & 특색 아키타입 (data/monsters.json)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        cols = ("id", "name", "lv", "arch", "hp", "atk", "def", "spd", "crit", "eva")
+        self.mon_tree = ttk.Treeview(right, columns=cols, show="headings", height=16)
+        specs = [
+            ("id", "ID", 130), ("name", "이름", 110), ("lv", "Lv", 36), ("arch", "특색", 72),
+            ("hp", "HP", 52), ("atk", "ATK", 46), ("def", "DEF", 44), ("spd", "이속", 50),
+            ("crit", "치명%", 52), ("eva", "회피%", 52),
+        ]
+        for col, title, w in specs:
+            self.mon_tree.heading(col, text=title)
+            self.mon_tree.column(col, width=w, anchor="w" if col in ("id", "name") else "center")
+        self.mon_tree.pack(fill="both", expand=True)
+        self.mon_tree.bind("<<TreeviewSelect>>", self._on_monster_select)
+
+        mon_ctl = ttk.Frame(right)
+        mon_ctl.pack(fill="x", pady=(8, 0))
+        ttk.Label(mon_ctl, text="레벨:").pack(side="left")
+        self.mon_lv_var = tk.IntVar(value=5)
+        ttk.Spinbox(mon_ctl, from_=1, to=30, textvariable=self.mon_lv_var, width=5).pack(side="left", padx=6)
+        ttk.Label(mon_ctl, text="특색:").pack(side="left")
+        self.mon_arch_var = tk.StringVar(value="balanced")
+        ttk.Combobox(
+            mon_ctl, textvariable=self.mon_arch_var,
+            values=list(self.core.MONSTER_ARCHETYPES.keys()), state="readonly", width=11
+        ).pack(side="left", padx=6)
+        ttk.Button(mon_ctl, text="몬스터 스펙 적용", style="Accent.TButton", command=self._apply_monster_balance).pack(side="right")
+
+    def reload_all(self) -> None:
+        summary = self.core.get_balance_summary()
+        for item in self.reg_tree.get_children():
+            self.reg_tree.delete(item)
+        for r in summary["regions"]:
+            self.reg_tree.insert("", "end", iid=r["map_id"], values=(r["map_id"], r["name"], r["expected_level"], r["avg_monster_level"]))
+        for item in self.mon_tree.get_children():
+            self.mon_tree.delete(item)
+        for m in summary["monsters"]:
+            self.mon_tree.insert(
+                "", "end", iid=m["id"],
+                values=(m["id"], m["name"], m["level"], m["archetype"], m["max_hp"], m["atk"], m["def"],
+                        f"{m['move_speed']:.0f}", f"{m['crit_chance']:.1f}", f"{m['evasion']:.1f}")
+            )
+
+    def _on_region_select(self, _evt=None) -> None:
+        sel = self.reg_tree.selection()
+        if not sel:
+            return
+        vals = self.reg_tree.item(sel[0], "values")
+        self.reg_lv_var.set(int(vals[2]))
+
+    def _on_monster_select(self, _evt=None) -> None:
+        sel = self.mon_tree.selection()
+        if not sel:
+            return
+        vals = self.mon_tree.item(sel[0], "values")
+        self.mon_lv_var.set(int(vals[2]))
+        self.mon_arch_var.set(str(vals[3]))
+
+    def _apply_region_level(self) -> None:
+        sel = self.reg_tree.selection()
+        if not sel:
+            return
+        map_id = sel[0]
+        try:
+            res = self.core.set_region_expected_level(map_id, self.reg_lv_var.get(), auto_scale_monsters=self.reg_scale_var.get())
+            self.reload_all()
+            self.app.set_status(f"[{map_id}] 기대 레벨 Lv.{res['expected_level']} 적용 ({len(res['scaled_monsters'])}종 몬스터 보정)")
+        except Exception as ex:
+            messagebox.showerror("지역 밸런스 오류", str(ex))
+
+    def _apply_monster_balance(self) -> None:
+        sel = self.mon_tree.selection()
+        if not sel:
+            return
+        mon_id = sel[0]
+        try:
+            res = self.core.set_monster_balance(mon_id, level=self.mon_lv_var.get(), archetype=self.mon_arch_var.get())
+            self.reload_all()
+            st = res["stats"]
+            self.app.set_status(f"[{mon_id}] Lv.{st['level']} {st['archetype']} 적용 (HP {st['max_hp']}, ATK {st['atk']}, EVA {st['evasion']}%)")
+        except Exception as ex:
+            messagebox.showerror("몬스터 밸런스 오류", str(ex))
+
+    def _auto_sync_all(self) -> None:
+        try:
+            res = self.core.auto_balance_all_regions()
+            self.reload_all()
+            self.app.set_status(f"전체 {res['regions_updated']}개 지역 / {res['monsters_updated']}종 몬스터 일괄 밸런싱 완료!")
+            messagebox.showinfo("일괄 밸런싱 완료", f"전체 {res['regions_updated']}개 지역 기대 레벨 및 {res['monsters_updated']}종 몬스터 스펙이 동기화되었습니다.")
+        except Exception as ex:
+            messagebox.showerror("일괄 밸런싱 오류", str(ex))
 
 
 def launch_gui(core: Optional[DesignerCore] = None) -> int:

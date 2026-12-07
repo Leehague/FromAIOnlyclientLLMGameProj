@@ -230,6 +230,35 @@ void EntityManager::SetPlayerName(const std::string& name) {
     GameManager::Get().Resources().EnsureGlyphsForText(m_player.name);
 }
 
+void EntityManager::DevSetPlayerLevel(int newLevel) {
+    const auto& spec = GameManager::Get().Data().GetPlayerSpec();
+    int clamped = std::clamp(newLevel, 1, spec.maxLevel);
+    int delta = clamped - m_player.level;
+    m_player.level = clamped;
+    m_player.exp = 0;
+    if (delta > 0) {
+        m_player.statPoints += delta * spec.statPointsPerLevel;
+    }
+    GameManager::Get().Skills().RefreshUnlocksForLevel(m_player.level, false);
+    RecalculatePlayerStats();
+    m_player.hp = m_player.maxHp;
+    m_player.mp = static_cast<float>(m_player.maxMp);
+    m_player.energy = static_cast<float>(m_player.maxEnergy);
+}
+
+void EntityManager::DevRespawnCurrentMapEnemies() {
+    auto& gm = GameManager::Get();
+    const std::string& mapId = gm.Map().GetCurrentMapId();
+    int tx = 0, ty = 0;
+    gm.Map().WorldToTile(m_player.pos, tx, ty);
+    Vector2 savedPos = m_player.pos;
+    m_boss.defeatedOnce = false;
+    m_defeatedNamedMonsters.clear();
+    OnMapChanged(mapId, tx, ty);
+    m_player.pos = savedPos;
+    RebuildSpatialGrids();
+}
+
 void EntityManager::RevivePlayerFull() {
     RecalculatePlayerStats();
     m_player.hp = m_player.maxHp;
@@ -1309,7 +1338,12 @@ void EntityManager::UpdateMonsters(float dt) {
 
             if (dist <= spec->attackRange + m_player.radius && m.attackCooldownTimer <= 0.0f) {
                 m.attackCooldownTimer = spec->attackCooldown;
-                combat.DamagePlayer(spec->atk, m.pos);
+                int atkDmg = spec->atk;
+                if (spec->critChancePct > 0.0f &&
+                    GetRandomValue(1, 1000) <= static_cast<int>(std::round(spec->critChancePct * 10.0f))) {
+                    atkDmg = static_cast<int>(std::round(static_cast<float>(atkDmg) * 1.45f));
+                }
+                combat.DamagePlayer(atkDmg, m.pos);
             }
         } else {
             m.path.clear();
@@ -1578,7 +1612,12 @@ void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const Monst
         }
         if (dist <= spec.attackRange + m_player.radius && m.attackCooldownTimer <= 0.0f) {
             m.attackCooldownTimer = spec.attackCooldown;
-            combat.DamagePlayer(spec.atk, m.pos);
+            int atkDmg = spec.atk;
+            if (spec.critChancePct > 0.0f &&
+                GetRandomValue(1, 1000) <= static_cast<int>(std::round(spec.critChancePct * 10.0f))) {
+                atkDmg = static_cast<int>(std::round(static_cast<float>(atkDmg) * 1.45f));
+            }
+            combat.DamagePlayer(atkDmg, m.pos);
         }
     } else if (!m.patrolWaypoints.empty()) {
         // Ordered guard patrol along waypoints
@@ -2463,7 +2502,7 @@ MirrorSelfObservation EntityManager::ComputePlayerObservation() const {
     obs.features[12] = mask[static_cast<size_t>(MirrorSelfActionId::MeleeSlash)] ? 1.0f : 0.0f;
     obs.features[13] = mask[static_cast<size_t>(MirrorSelfActionId::DashEvade)] ? 1.0f : 0.0f;
     obs.features[14] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill0)] ? 1.0f : 0.0f;
-    obs.features[15] = std::clamp(static_cast<float>(m_player.level) / 20.0f, 0.0f, 1.0f);
+    obs.features[15] = std::clamp(static_cast<float>(m_player.level) / 30.0f, 0.0f, 1.0f);
     obs.features[16] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill1)] ? 1.0f : 0.0f;
     obs.features[17] = mask[static_cast<size_t>(MirrorSelfActionId::CastSkill2)] ? 1.0f : 0.0f;
 

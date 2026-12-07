@@ -29,6 +29,8 @@ public:
     void RevivePlayerFull();
     void RecalculatePlayerStats();
     void GainExp(int amount);
+    void DevSetPlayerLevel(int newLevel);
+    void DevRespawnCurrentMapEnemies();
     bool AllocateStatPoint(PrimaryStat stat);
     bool ResetAllocatedStats(int goldCost = 100);
     int GetInvestedStatPoints() const;

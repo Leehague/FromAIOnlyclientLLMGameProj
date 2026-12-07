@@ -738,6 +738,21 @@ void SkillManager::ResetPassiveCooldowns() {
     m_passiveCooldowns.clear();
 }
 
+void SkillManager::ResetAllCooldowns() {
+    for (float& cd : m_slotCooldowns) cd = 0.0f;
+    m_gyeonggongCooldown = 0.0f;
+    m_passiveCooldowns.clear();
+}
+
+void SkillManager::UnlockAllSkills() {
+    const auto& allSkills = GameManager::Get().Data().GetAllSkills();
+    for (const auto& sk : allSkills) {
+        UnlockSkill(sk.id, false);
+    }
+    SetUnlockedSlotCount(GetMaxSlotCount());
+    GameManager::Get().Entities().RecalculatePlayerStats();
+}
+
 int SkillManager::TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, int hitMonsterId, bool hitBoss) {
     if (trigger == PassiveTrigger::None || trigger == PassiveTrigger::Always) return 0;
     if (m_inPassiveTrigger) return 0;

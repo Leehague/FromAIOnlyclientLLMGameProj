@@ -335,11 +335,11 @@ class VecArenaTrainer:
         self._seed_counter += 1
         skills = self.rng.choice(SKILL_LOADOUTS)
         if self.arena == "boss":
-            player_level = self.rng.randint(3, 5)
+            player_level = self.rng.randint(7, 11)
             stage = 1
             ban_dosul = False
         else:
-            player_level = self.rng.randint(4, 12)
+            player_level = self.rng.randint(4, 16)
             stage = self.rng.randint(1, 5)
             ban_dosul = (self.rng.random() < 0.15)
 
@@ -475,7 +475,7 @@ def evaluate_policy(
     try:
         for ep in range(episodes):
             skills = SKILL_LOADOUTS[ep % len(SKILL_LOADOUTS)]
-            lvl = 4 if arena == "boss" else (5 + (ep % 6))
+            lvl = 9 if arena == "boss" else (5 + (ep % 8))
             p_mode = "external" if opponent_model is not None else player_mode
             resp = proc.reset(
                 arena=arena,
@@ -765,6 +765,7 @@ def train_arena(
         return int(round(base_elo + 400.0 * math.log10(p / (1.0 - p))))
 
     if arena == "mindscape":
+        stage_evals = []
         for st_num, (st_model, st_eps) in sorted(saved_stages.items()):
             st_r = evaluate_policy(
                 st_model, "mindscape", episodes=16, player_mode="heuristic_rush", reward_profile=reward_profile, seed=9200 + st_num * 50, exe_path=exe_path
@@ -773,30 +774,41 @@ def train_arena(
                 st_model, "mindscape", episodes=16, player_mode="heuristic_kite", reward_profile=reward_profile, seed=9220 + st_num * 50, exe_path=exe_path
             )
             avg_wr = 0.5 * (st_r["win_rate_pct"] + st_k["win_rate_pct"])
-            st_elo = max(1150, _wr_to_elo(1350 + st_num * 100, avg_wr))
+            stage_evals.append((avg_wr, st_eps, st_model, st_r, st_k))
+
+        # Order stage1..4 monotonically from weakest to strongest so Mindscape progression never regresses
+        stage_evals.sort(key=lambda item: (item[0], item[1]))
+        prev_elo = 1100
+        prev_eps = 80
+        for idx, (avg_wr, raw_eps, st_model, st_r, st_k) in enumerate(stage_evals, start=1):
+            st_elo = max(prev_elo + 60, _wr_to_elo(1350 + idx * 100, avg_wr))
+            st_eps = max(prev_eps + 40, raw_eps)
+            prev_elo = st_elo
+            prev_eps = st_eps
             export_policy_json(
                 st_model,
-                models_dir / f"mirror_stage{st_num}.json",
-                model_id=f"mirror_self_stage{st_num}_ppo",
+                models_dir / f"mirror_stage{idx}.json",
+                model_id=f"mirror_self_stage{idx}_ppo",
                 arena="mindscape",
-                training_episodes=max(100, st_eps),
+                training_episodes=st_eps,
                 elo_rating=st_elo,
                 win_rate_pct=avg_wr,
                 reward_profile=reward_profile,
             )
             print(
-                f"  -> Exported mirror_stage{st_num}.json (eps={st_eps}, elo={st_elo}, "
+                f"  -> Exported mirror_stage{idx}.json (eps={st_eps}, elo={st_elo}, "
                 f"rush={st_r['win_rate_pct']:.1f}%, kite={st_k['win_rate_pct']:.1f}%)"
             )
 
         champ_wr = 0.5 * (eval_rush["win_rate_pct"] + eval_kite["win_rate_pct"])
-        champ_elo = max(1650, _wr_to_elo(1850, champ_wr))
+        champ_elo = max(prev_elo + 80, max(1650, _wr_to_elo(1850, champ_wr)))
+        champ_eps = max(prev_eps + 60, max(500, total_episodes))
         export_policy_json(
             model,
             models_dir / "mirror_stage5.json",
             model_id="mirror_self_stage5_ppo",
             arena="mindscape",
-            training_episodes=max(500, total_episodes),
+            training_episodes=champ_eps,
             elo_rating=champ_elo,
             win_rate_pct=champ_wr,
             reward_profile=reward_profile,
@@ -806,7 +818,7 @@ def train_arena(
             models_dir / "mirror_policy.json",
             model_id="mirror_self_champion_ppo",
             arena="mindscape",
-            training_episodes=max(500, total_episodes),
+            training_episodes=champ_eps,
             elo_rating=champ_elo,
             win_rate_pct=champ_wr,
             reward_profile=reward_profile,

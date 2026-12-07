@@ -743,6 +743,31 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json-data", default=None, dest="json_data")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    # --- 13. REGION EXPECTED-LEVEL & MONSTER ARCHETYPE BALANCE ---
+    p_bal = sub.add_parser("balance", help="Region expected-level & monster archetype auto-balance engine")
+    bal_sub = p_bal.add_subparsers(dest="subcmd", required=True)
+
+    p = bal_sub.add_parser("summary", help="Show region expected levels and monster archetype/stat summary")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("archetypes", help="List available monster stat archetypes (bruiser/agile/mystic/tank/balanced)")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("region", help="Set a map's expected_level and optionally auto-scale its native monsters")
+    p.add_argument("--map", required=True, dest="map_id")
+    p.add_argument("--level", required=True, type=int)
+    p.add_argument("--no-scale", action="store_true", dest="no_scale")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("monster", help="Set a monster's level and/or archetype and recompute its stats")
+    p.add_argument("--id", required=True, dest="monster_id")
+    p.add_argument("--level", type=int, default=None)
+    p.add_argument("--archetype", choices=["bruiser", "agile", "mystic", "tank", "balanced"], default=None)
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("auto-sync", help="Align all regions' expected_level and scale all 20 monsters with archetypes")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     p = bt_sub.add_parser("add-node", help="Append a BT node under parent path (e.g. 'root' or '0.1')")
     p.add_argument("--id", required=True, dest="boss_id")
     p.add_argument("--parent", default="root", dest="parent_path")
@@ -1463,6 +1488,31 @@ def main(argv=None) -> int:
                 res = core.validate_boss_bts()
                 _emit(res, as_json)
                 return 0 if res["ok"] else 1
+            return 0
+
+        # ---------- REGION & MONSTER BALANCE ENGINE ----------
+        if args.command == "balance":
+            sc = args.subcmd
+            if sc == "summary":
+                res = core.get_balance_summary()
+                _emit(res, as_json, lambda d: (
+                    print(f"Player Max Level: {d['player_max_level']}\n-- Regions --"),
+                    [print(f"  {r['map_id']:18s} | ExpLv={r['expected_level']:2d} | AvgMonLv={r['avg_monster_level']:4.1f} | {r['name']}") for r in d["regions"]],
+                    print("-- Monsters --"),
+                    [print(f"  {m['id']:22s} | Lv{m['level']:2d} | {m['archetype']:8s} | HP={m['max_hp']:4d} ATK={m['atk']:3d} DEF={m['def']:2d} SPD={m['move_speed']:5.1f} CRIT={m['crit_chance']:4.1f}% EVA={m['evasion']:4.1f}%") for m in d["monsters"]],
+                ))
+            elif sc == "archetypes":
+                res = core.list_monster_archetypes()
+                _emit(res, as_json)
+            elif sc == "region":
+                res = core.set_region_expected_level(args.map_id, args.level, auto_scale_monsters=not args.no_scale)
+                _emit(res, as_json)
+            elif sc == "monster":
+                res = core.set_monster_balance(args.monster_id, level=args.level, archetype=args.archetype)
+                _emit(res, as_json)
+            elif sc == "auto-sync":
+                res = core.auto_balance_all_regions()
+                _emit(res, as_json)
             return 0
 
     except Exception as e:

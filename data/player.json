@@ -6,7 +6,7 @@
     25
   ],
   "start_level": 1,
-  "max_level": 10,
+  "max_level": 30,
   "base_max_hp": 120,
   "base_max_mp": 100,
   "base_max_energy": 60,

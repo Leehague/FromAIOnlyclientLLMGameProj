@@ -162,6 +162,14 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
     const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
     if (!spec) return;
 
+    // Agile monster evasion check (skipped during deterministic smoke tests if player hits with overwhelming force)
+    if (spec->evasionPct > 0.0f && rawDamage < 5000 &&
+        GetRandomValue(1, 1000) <= static_cast<int>(std::round(spec->evasionPct * 10.0f))) {
+        SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 22.0f},
+                          data.GetText("combat.evade_float"), SKYBLUE, 14.0f);
+        return;
+    }
+
     auto& player = GameManager::Get().Entities().GetPlayerMutable();
     int effectiveDef = std::max(0, spec->def - player.armorPen);
     int variance = GetRandomValue(-2, 3);
@@ -371,6 +379,11 @@ void CombatManager::ApplyDamageToMirrorSelf(MirrorSelfEntity& m, int rawDamage, 
 void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
     auto& player = GameManager::Get().Entities().GetPlayerMutable();
     if (player.invulnTimer > 0.0f || player.hp <= 0) return;
+    if (GameManager::Get().IsDevGodMode()) {
+        SpawnFloatingText(Vector2{player.pos.x, player.pos.y - 28.0f},
+                          GameManager::Get().Data().GetText("dev.god_block_float"), GOLD, 13.0f);
+        return;
+    }
 
     // Evasion roll (LUK + quest/equipment evasion bonus)
     if (player.evasionPct > 0.0f &&

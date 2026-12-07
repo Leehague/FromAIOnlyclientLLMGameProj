@@ -26,6 +26,7 @@ public:
     const MapSpec* GetMapSpec(const std::string& id) const;
     const SkillSpec* GetSkillSpec(const std::string& id) const;
     bool RegisterTransientSkillFromJson(const nlohmann::json& j, std::string* outSkillId = nullptr);
+    bool ReloadBalanceSpecs(); // Live F11 Developer Mode hot-reload of player/monsters/bosses/skills/maps
     const SkillSystemConfig& GetSkillConfig() const { return m_skillConfig; }
 
     const std::vector<NpcSpec>& GetAllNpcs() const { return m_npcs; }

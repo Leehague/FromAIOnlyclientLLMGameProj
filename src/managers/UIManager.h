@@ -63,6 +63,7 @@ private:
     void RenderMinimap();
     void RenderActionBar();
     void RenderRLDebugOverlay() const;
+    void RenderDevBalancePanel();
     void RenderToasts() const;
 
     void RenderDialoguePanel();

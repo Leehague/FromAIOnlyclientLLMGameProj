@@ -443,6 +443,14 @@ bool DataManager::LoadMonsters() {
             spec.defaultAggressive = m.value("default_aggressive", true);
             spec.aggroTriggerFlag = m.value("aggro_trigger_flag", "");
             spec.isNamed = m.value("is_named", spec.aiRole == "captain");
+            spec.level = std::clamp(m.value("level", 1), 1, 50);
+            spec.archetype = m.value("archetype", "balanced");
+            spec.statStr = m.value("stat_str", 5);
+            spec.statAgi = m.value("stat_agi", 5);
+            spec.statInt = m.value("stat_int", 5);
+            spec.statLuk = m.value("stat_luk", 5);
+            spec.critChancePct = std::clamp(m.value("crit_chance", 5.0f), 0.0f, 65.0f);
+            spec.evasionPct = std::clamp(m.value("evasion", 0.0f), 0.0f, 55.0f);
             m_monsterMap[spec.id] = spec;
         }
         return true;
@@ -691,6 +699,7 @@ bool DataManager::LoadMaps() {
             spec.type = m.value("type", "field");
             spec.txtPath = m.at("txt_path").get<std::string>();
             spec.safeZone = m.value("safe_zone", false);
+            spec.expectedLevel = std::clamp(m.value("expected_level", 1), 1, 50);
             if (m.contains("ambient_tint") && m["ambient_tint"].size() >= 3) {
                 spec.ambientTint = Color{
                     static_cast<unsigned char>(m["ambient_tint"][0].get<int>()),
@@ -938,6 +947,11 @@ static SkillSpec ParseSkillSpecJson(const json& s) {
         }
     }
     return spec;
+}
+
+bool DataManager::ReloadBalanceSpecs() {
+    bool ok = LoadPlayer() && LoadMonsters() && LoadBosses() && LoadSkills() && LoadMaps();
+    return ok;
 }
 
 bool DataManager::RegisterTransientSkillFromJson(const nlohmann::json& j, std::string* outSkillId) {

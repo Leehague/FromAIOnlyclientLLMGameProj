@@ -70,6 +70,15 @@ public:
     int GetScreenWidthPx() const { return m_screenWidth; }
     int GetScreenHeightPx() const { return m_screenHeight; }
 
+    // Developer Balance Testing Mode (F10 / --dev-mode) & Live Hot-Reload (F11)
+    bool IsDevModeEnabled() const { return m_devModeEnabled; }
+    void SetDevModeEnabled(bool enabled) { m_devModeEnabled = enabled; }
+    void ToggleDevMode() { m_devModeEnabled = !m_devModeEnabled; }
+    bool IsDevGodMode() const { return m_devGodMode; }
+    void SetDevGodMode(bool enabled) { m_devGodMode = enabled; }
+    void ToggleDevGodMode() { m_devGodMode = !m_devGodMode; }
+    bool HotReloadBalanceData();
+
 private:
     GameManager();
     ~GameManager();
@@ -87,6 +96,8 @@ private:
     GameScreen m_screen = GameScreen::Title;
     bool m_headless = false;
     bool m_shouldQuit = false;
+    bool m_devModeEnabled = false;
+    bool m_devGodMode = false;
     std::string m_basePath;
     Camera2D m_camera{};
     float m_screenShakeTimer = 0.0f;
