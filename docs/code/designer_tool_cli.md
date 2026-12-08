@@ -408,3 +408,31 @@ python tools/designer_tool.py balance region --map map_gapsan --level 14 --json
 python tools/designer_tool.py balance monster --id mountain_tiger --level 16 --archetype agile --json
 python tools/designer_tool.py balance auto-sync --json
 ```
+
+---
+
+## 14. 오디오·BGM 리소스 관리 (`audio` · GUI 탭 11)
+
+저장 파일: `data/audio.json`, 음원 디렉토리: `assets/music/{bgm,sfx,ambient}/` (로컬 원본 WAV 마스터는 `.gitignore` 처리된 `musicsrc/` 보관)  
+Windows `raylib` 경로 호환성을 위해 **실제 저장 파일명은 엄격한 ASCII 영문(`a-z0-9_.-`)으로 유지**하면서, **한글 곡명(`korean_name`)·BGM 타겟 유형(`target_type`: `unassigned`/`map`/`state`/`boss`/`combat`/`cutscene`/`ui`)·타겟 ID 목록(`target_ids`)·참고용 설명(`description`)**을 통합 관리합니다. *(실제 게임 엔진 오디오 재생 연동은 후속 스텝에서 `AudioManager`로 연결 예정)*
+
+### 구현된 기능 목록 (UI 탭 11 `11. 오디오·BGM 리소스` + CLI)
+| 기능 | UI 동작 (탭 11 `오디오·BGM 리소스`) | CLI 명령어 |
+| :--- | :--- | :--- |
+| 오디오 리소스 목록 조회 | 좌측 목록 + 분류/타겟 필터 | `audio list [--category all\|bgm\|sfx\|ambient] [--target-type all\|...] [--json]` |
+| 단건 상세 조회 | 좌측 항목 선택 → 우측 상세 폼 | `audio show --id <audio_id> [--json]` |
+| 타겟 후보(맵/보스/상태) 목록 조회 | 타겟 유형 변경 시 후보 리스트 자동 갱신 | `audio targets --type map\|boss\|state [--json]` |
+| 신규 음원 업로드 (영문명 정규화 복사 + 등록) | `+ 신규 음원 업로드` 버튼 | `audio upload --file <파일> --category bgm\|sfx\|ambient --name "<한글 곡명>" --filename <영문파일명.ogg> [--id <ID>] [--target-type <유형>] [--targets id1,id2] [--desc "<설명>"] [--volume 0.8] [--loop\|--no-loop] [--overwrite] [--json]` |
+| 기존 `assets/music/` 파일 등록(및 영문명 변경) | — | `audio register --path <assets/music/...> --name "<한글 곡명>" [--filename <영문파일명.ogg>] [--target-type ...] [--targets ...] [--desc "..."] [--json]` |
+| 메타데이터 수정 & 파일명 동기화 변경 | 우측 폼 수정 → `메타데이터 저장` | `audio update --id <audio_id> [--category ...] [--name "<한글 곡명>"] [--filename <새영문파일명.ogg>] [--no-rename-file] [--target-type ...] [--targets id1,id2] [--desc "<설명>"] [--volume 0.8] [--loop\|--no-loop] [--json]` |
+| 오디오 항목 등록 삭제 | `등록 삭제` 버튼 | `audio delete --id <audio_id> [--delete-file] [--json]` |
+| 미등록 음원 파일 스캔 | `미등록 파일 스캔` 버튼 | `audio scan [--json]` |
+| 오디오 무결성 검사 (ASCII명·파일존재·타겟유효성) | `무결성 검사` 버튼 | `audio verify [--json]` |
+
+### CLI 예시
+```powershell
+python tools/designer_tool.py audio list --json
+python tools/designer_tool.py audio targets --type map --json
+python tools/designer_tool.py audio update --id bgm_sunny_village --target-type map --targets town --desc "운흥촌 기본 마을 BGM" --json
+python tools/designer_tool.py audio verify --json
+```

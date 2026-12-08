@@ -40,6 +40,36 @@ ART_CATEGORIES: Dict[str, Tuple[int, int, str, str]] = {
     "props":      (701, 799, "assets/props",      "64x80"),
 }
 
+# Audio resource categories: category -> (assets_subdir, Korean label)
+AUDIO_CATEGORIES: Dict[str, Tuple[str, str]] = {
+    "bgm":     ("assets/music/bgm",     "배경음악 (BGM)"),
+    "sfx":     ("assets/music/sfx",     "효과음 (SFX)"),
+    "ambient": ("assets/music/ambient", "환경음 (Ambient)"),
+}
+
+AUDIO_ALLOWED_EXTS: Tuple[str, ...] = (".ogg", ".wav", ".mp3", ".flac")
+
+AUDIO_TARGET_TYPES: Dict[str, str] = {
+    "unassigned": "미지정 (적용 대기)",
+    "map":        "맵 BGM (특정 맵 지정)",
+    "state":      "게임 상태 BGM (로비/마을/필드/보스)",
+    "boss":       "보스전 전용 BGM (특정 보스 지정)",
+    "combat":     "전투 / 추격 / 경보 테마",
+    "cutscene":   "컷신 / 이벤트 테마",
+    "ui":         "UI / 시스템 효과음",
+}
+
+AUDIO_STATE_TARGETS: List[Tuple[str, str]] = [
+    ("title",     "로비 / 타이틀 화면"),
+    ("town",      "일반 마을 기본"),
+    ("field",     "일반 필드 기본"),
+    ("boss",      "일반 보스전 기본"),
+    ("stealth",   "잠입 / 통금 경보"),
+    ("mindscape", "심상 수련 (거울 자아)"),
+    ("victory",   "승리 / 엔딩"),
+    ("gameover",  "게임오버"),
+]
+
 # Supported mathematical curve types for parametric map tile placement
 MAP_CURVE_FUNCTIONS: Dict[str, Dict[str, str]] = {
     "linear": {
@@ -135,6 +165,7 @@ DESIGN_DOCS: Dict[str, Dict[str, Any]] = {
     "strings":  {"file": "data/strings.json",  "label": "UI 문자열 (strings.json)",  "mode": "kv",     "collection": "strings",  "id_field": None,  "name_field": None},
     "skills":   {"file": "data/skills.json",   "label": "스킬 조합 스펙 (skills.json)", "mode": "list", "collection": "skills",   "id_field": "id",  "name_field": "name"},
     "keybindings": {"file": "data/keybindings.json", "label": "기본 조작키 (keybindings.json)", "mode": "list", "collection": "bindings", "id_field": "action", "name_field": "action"},
+    "audio":    {"file": "data/audio.json",    "label": "오디오·BGM 리소스 (audio.json)", "mode": "list", "collection": "tracks",   "id_field": "id",  "name_field": "korean_name"},
 }
 
 SKILL_COST_TYPES: Tuple[str, ...] = ("mp", "energy", "hp", "cast", "none")
@@ -351,6 +382,8 @@ class DesignerCore:
         self.ui_layout_path = self.data_dir / "ui_layout.json"
         self.skills_path = self.data_dir / "skills.json"
         self.weapon_sockets_path = self.data_dir / "weapon_sockets.json"
+        self.audio_path = self.data_dir / "audio.json"
+        self.music_dir = self.assets_dir / "music"
         self.art_doc_path = self.docs_dir / "art" / "art_resources.md"
 
     # ------------------------------------------------------------------
@@ -2460,6 +2493,10 @@ class DesignerCore:
         # Validate data/bosses.json atomic-action behavior trees (RL MDP action space)
         bt_check = self.validate_boss_bts()
         issues.extend(bt_check["issues"])
+
+        # Validate data/audio.json (ASCII filenames, file presence, map/boss target references)
+        audio_check = self.verify_audio_resources()
+        issues.extend(audio_check["issues"])
 
         return {"ok": len(issues) == 0, "issue_count": len(issues), "issues": issues}
 
@@ -5166,3 +5203,490 @@ class DesignerCore:
 
         self._write_json("data/monsters.json", mons_raw)
         return {"ok": True, "regions_updated": len(maps_raw.get("maps", [])), "monsters_updated": len(updated), "monsters": updated}
+
+    # =========================================================================
+    # 14. AUDIO / BGM RESOURCE MANAGEMENT (data/audio.json + assets/music/)
+    # =========================================================================
+
+    @staticmethod
+    def default_audio_manifest() -> Dict[str, Any]:
+        return {
+            "version": 1,
+            "defaults": {
+                "master_volume": 0.8,
+                "bgm_volume": 0.7,
+                "sfx_volume": 0.85,
+                "bgm_fade_sec": 0.8,
+            },
+            "tracks": [],
+        }
+
+    @staticmethod
+    def is_safe_ascii_filename(filename: str) -> bool:
+        if not filename or "/" in filename or "\\" in filename:
+            return False
+        return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", filename))
+
+    @classmethod
+    def sanitize_audio_filename(cls, raw_name: str, default_ext: str = ".ogg") -> str:
+        name = Path(str(raw_name).strip()).name
+        if not name:
+            raise ValueError("영문 파일명이 비어 있습니다. 예: bgm_town.ogg")
+        stem = Path(name).stem
+        ext = Path(name).suffix.lower() or default_ext.lower()
+        if ext not in AUDIO_ALLOWED_EXTS:
+            raise ValueError(f"지원하지 않는 오디오 확장자 '{ext}'. 허용: {', '.join(AUDIO_ALLOWED_EXTS)}")
+        # Replace spaces/hyphens with underscores, enforce strict ASCII for Windows raylib fopen compatibility
+        cleaned_stem = re.sub(r"[\s\-]+", "_", stem).strip("_.")
+        if not cleaned_stem or not re.fullmatch(r"[A-Za-z0-9_]+", cleaned_stem):
+            raise ValueError(
+                f"파일명 '{raw_name}'은(는) 영문/숫자/밑줄(_)만 사용해야 합니다 "
+                "(Windows raylib 경로 호환성). 예: bgm_pyongyang_night.ogg"
+            )
+        return f"{cleaned_stem.lower()}{ext}"
+
+    @staticmethod
+    def normalize_audio_id(raw_id: str) -> str:
+        s = re.sub(r"[\s\-]+", "_", str(raw_id).strip()).lower()
+        if not s or not re.fullmatch(r"[a-z0-9_]+", s):
+            raise ValueError(f"오디오 ID '{raw_id}'는 영문 소문자/숫자/밑줄(_)만 사용할 수 있습니다.")
+        return s
+
+    @staticmethod
+    def parse_target_ids(target_ids: Any) -> List[str]:
+        if target_ids is None:
+            return []
+        if isinstance(target_ids, str):
+            raw_list = [tok.strip() for tok in target_ids.split(",")]
+        elif isinstance(target_ids, (list, tuple, set)):
+            raw_list = [str(tok).strip() for tok in target_ids]
+        else:
+            raise ValueError("target_ids must be a list of strings or comma-separated string")
+        seen: set = set()
+        out: List[str] = []
+        for item in raw_list:
+            if item and item not in seen:
+                seen.add(item)
+                out.append(item)
+        return out
+
+    def load_audio_manifest(self) -> Dict[str, Any]:
+        if not self.audio_path.exists():
+            data = self.default_audio_manifest()
+            self._write_json(self.audio_path, data)
+            return data
+        raw = self._read_json(self.audio_path)
+        if not isinstance(raw, dict):
+            return self.default_audio_manifest()
+        raw.setdefault("version", 1)
+        raw.setdefault("defaults", self.default_audio_manifest()["defaults"])
+        raw.setdefault("tracks", [])
+        return raw
+
+    def save_audio_manifest(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        self._write_json(self.audio_path, data)
+        return {"saved": "data/audio.json", "track_count": len(data.get("tracks", []))}
+
+    def list_audio_target_candidates(self, target_type: str) -> List[Dict[str, str]]:
+        tt = (target_type or "unassigned").strip().lower()
+        if tt == "map":
+            maps = self._read_json("data/maps.json").get("maps", [])
+            return [
+                {"id": m["id"], "label": f"{m['id']} — {m.get('name', m['id'])} ({m.get('type', 'field')})"}
+                for m in maps
+            ]
+        if tt == "boss":
+            bosses = self._read_json("data/bosses.json").get("bosses", [])
+            return [
+                {"id": b["id"], "label": f"{b['id']} — {b.get('name', b['id'])}"}
+                for b in bosses
+            ]
+        if tt == "state":
+            return [{"id": sid, "label": f"{sid} — {lbl}"} for sid, lbl in AUDIO_STATE_TARGETS]
+        return []
+
+    @staticmethod
+    def format_audio_target_summary(track: Dict[str, Any]) -> str:
+        tt = str(track.get("target_type", "unassigned") or "unassigned")
+        tids = track.get("target_ids") or []
+        label_map = {
+            "unassigned": "미지정",
+            "map": "맵 BGM",
+            "state": "상태 BGM",
+            "boss": "보스전 BGM",
+            "combat": "전투/경보",
+            "cutscene": "컷신/이벤트",
+            "ui": "UI/시스템",
+        }
+        base = label_map.get(tt, tt)
+        if tt == "unassigned" or not tids:
+            return base
+        return f"{base}: {', '.join(str(x) for x in tids)}"
+
+    def _enrich_audio_track(self, tr: Dict[str, Any]) -> Dict[str, Any]:
+        rel = str(tr.get("path", ""))
+        full = self.root / rel if rel else None
+        exists = bool(full and full.exists() and full.is_file())
+        size_b = int(full.stat().st_size) if exists and full else 0
+        out = copy.deepcopy(tr)
+        out["exists"] = exists
+        out["file_size_bytes"] = size_b
+        out["file_size_mb"] = round(size_b / (1024.0 * 1024.0), 2) if size_b > 0 else 0.0
+        out["target_summary"] = self.format_audio_target_summary(tr)
+        return out
+
+    def list_audio_resources(
+        self,
+        category: Optional[str] = None,
+        target_type: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        manifest = self.load_audio_manifest()
+        rows: List[Dict[str, Any]] = []
+        for tr in manifest.get("tracks", []):
+            if category and category != "all" and tr.get("category") != category:
+                continue
+            if target_type and target_type != "all" and tr.get("target_type") != target_type:
+                continue
+            rows.append(self._enrich_audio_track(tr))
+        return rows
+
+    def get_audio_resource(self, audio_id: str) -> Dict[str, Any]:
+        manifest = self.load_audio_manifest()
+        tr = next((x for x in manifest.get("tracks", []) if x.get("id") == audio_id), None)
+        if tr is None:
+            raise ValueError(f"Audio resource not found: '{audio_id}'")
+        return self._enrich_audio_track(tr)
+
+    def _validate_audio_targets(self, target_type: str, target_ids: List[str]) -> None:
+        if target_type not in AUDIO_TARGET_TYPES:
+            raise ValueError(f"Unknown target_type '{target_type}'. Valid: {list(AUDIO_TARGET_TYPES.keys())}")
+        if target_type == "map" and target_ids:
+            valid_maps = {m["id"] for m in self._read_json("data/maps.json").get("maps", [])}
+            bad = [t for t in target_ids if t not in valid_maps]
+            if bad:
+                raise ValueError(f"Unknown map target_id(s): {bad}")
+        elif target_type == "boss" and target_ids:
+            valid_bosses = {b["id"] for b in self._read_json("data/bosses.json").get("bosses", [])}
+            bad = [t for t in target_ids if t not in valid_bosses]
+            if bad:
+                raise ValueError(f"Unknown boss target_id(s): {bad}")
+
+    def upload_audio_resource(
+        self,
+        source_file: str | Path,
+        *,
+        category: str = "bgm",
+        korean_name: str,
+        english_filename: str,
+        audio_id: Optional[str] = None,
+        target_type: str = "unassigned",
+        target_ids: Any = None,
+        description: str = "",
+        volume: float = 0.8,
+        loop: Optional[bool] = None,
+        overwrite: bool = False,
+    ) -> Dict[str, Any]:
+        if category not in AUDIO_CATEGORIES:
+            raise ValueError(f"Unknown audio category '{category}'. Valid: {list(AUDIO_CATEGORIES.keys())}")
+        src = Path(source_file)
+        if not src.is_absolute():
+            src = (self.root / src).resolve()
+        if not src.exists() or not src.is_file():
+            raise ValueError(f"Source audio file not found: {source_file}")
+        src_ext = src.suffix.lower()
+        if src_ext not in AUDIO_ALLOWED_EXTS:
+            raise ValueError(f"Unsupported audio format '{src_ext}'. Allowed: {AUDIO_ALLOWED_EXTS}")
+
+        kname = str(korean_name or "").strip()
+        if not kname:
+            raise ValueError("한글 곡명(korean_name)을 입력하세요.")
+
+        clean_fname = self.sanitize_audio_filename(english_filename, default_ext=src_ext)
+        aid = self.normalize_audio_id(audio_id if audio_id else Path(clean_fname).stem)
+        tids = self.parse_target_ids(target_ids)
+        tt = (target_type or "unassigned").strip().lower()
+        if tt == "unassigned":
+            tids = []
+        self._validate_audio_targets(tt, tids)
+
+        vol = max(0.0, min(1.0, float(volume)))
+        is_loop = (category in ("bgm", "ambient")) if loop is None else bool(loop)
+
+        subdir, _ = AUDIO_CATEGORIES[category]
+        rel_path = f"{subdir}/{clean_fname}"
+        dst = self.root / rel_path
+        dst.parent.mkdir(parents=True, exist_ok=True)
+
+        manifest = self.load_audio_manifest()
+        tracks = manifest.setdefault("tracks", [])
+        existing = next((t for t in tracks if t.get("id") == aid), None)
+        if existing is not None and not overwrite:
+            raise ValueError(f"Duplicate audio ID '{aid}'. Use --overwrite to replace.")
+        if dst.exists() and dst.resolve() != src.resolve() and not overwrite:
+            raise ValueError(f"Target audio file already exists: '{rel_path}'. Use --overwrite to replace.")
+
+        if dst.resolve() != src.resolve():
+            shutil.copy2(src, dst)
+
+        rec = {
+            "id": aid,
+            "category": category,
+            "korean_name": kname,
+            "filename": clean_fname,
+            "path": rel_path,
+            "format": Path(clean_fname).suffix.lstrip(".").lower(),
+            "volume": round(vol, 3),
+            "loop": is_loop,
+            "target_type": tt,
+            "target_ids": tids,
+            "description": str(description or "").strip(),
+        }
+        if existing is not None:
+            existing.clear()
+            existing.update(rec)
+        else:
+            tracks.append(rec)
+        self.save_audio_manifest(manifest)
+        return {"uploaded": True, "track": self._enrich_audio_track(rec)}
+
+    def register_audio_resource(
+        self,
+        rel_path: str,
+        *,
+        category: Optional[str] = None,
+        korean_name: str,
+        english_filename: Optional[str] = None,
+        audio_id: Optional[str] = None,
+        target_type: str = "unassigned",
+        target_ids: Any = None,
+        description: str = "",
+        volume: float = 0.8,
+        loop: Optional[bool] = None,
+        overwrite: bool = False,
+    ) -> Dict[str, Any]:
+        norm_rel = str(rel_path).replace("\\", "/").lstrip("./")
+        src = (self.root / norm_rel).resolve()
+        if not src.exists() or not src.is_file():
+            raise ValueError(f"Audio file not found under workspace: '{rel_path}'")
+
+        # Infer category from path if omitted
+        inferred_cat = category
+        if not inferred_cat:
+            for ck, (cdir, _) in AUDIO_CATEGORIES.items():
+                if norm_rel.startswith(cdir + "/"):
+                    inferred_cat = ck
+                    break
+            inferred_cat = inferred_cat or "bgm"
+        if inferred_cat not in AUDIO_CATEGORIES:
+            raise ValueError(f"Unknown audio category '{inferred_cat}'. Valid: {list(AUDIO_CATEGORIES.keys())}")
+
+        target_fname = english_filename if english_filename else src.name
+        clean_fname = self.sanitize_audio_filename(target_fname, default_ext=src.suffix.lower())
+        subdir, _ = AUDIO_CATEGORIES[inferred_cat]
+        dst_rel = f"{subdir}/{clean_fname}"
+        dst = (self.root / dst_rel).resolve()
+        dst.parent.mkdir(parents=True, exist_ok=True)
+
+        if dst != src:
+            if dst.exists() and not overwrite:
+                raise ValueError(f"Cannot rename '{norm_rel}' -> '{dst_rel}': destination already exists.")
+            src.rename(dst)
+
+        return self.upload_audio_resource(
+            dst,
+            category=inferred_cat,
+            korean_name=korean_name,
+            english_filename=clean_fname,
+            audio_id=audio_id,
+            target_type=target_type,
+            target_ids=target_ids,
+            description=description,
+            volume=volume,
+            loop=loop,
+            overwrite=overwrite,
+        )
+
+    def update_audio_resource(
+        self,
+        audio_id: str,
+        *,
+        category: Optional[str] = None,
+        korean_name: Optional[str] = None,
+        english_filename: Optional[str] = None,
+        rename_file: bool = True,
+        target_type: Optional[str] = None,
+        target_ids: Any = None,
+        description: Optional[str] = None,
+        volume: Optional[float] = None,
+        loop: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        manifest = self.load_audio_manifest()
+        tracks = manifest.setdefault("tracks", [])
+        tr = next((x for x in tracks if x.get("id") == audio_id), None)
+        if tr is None:
+            raise ValueError(f"Audio resource not found: '{audio_id}'")
+
+        new_cat = category if category is not None else tr.get("category", "bgm")
+        if new_cat not in AUDIO_CATEGORIES:
+            raise ValueError(f"Unknown audio category '{new_cat}'. Valid: {list(AUDIO_CATEGORIES.keys())}")
+
+        old_rel = str(tr.get("path", ""))
+        old_full = (self.root / old_rel) if old_rel else None
+        old_ext = Path(old_rel).suffix.lower() if old_rel else ".ogg"
+
+        new_fname = tr.get("filename", Path(old_rel).name if old_rel else "")
+        if english_filename is not None and str(english_filename).strip():
+            new_fname = self.sanitize_audio_filename(english_filename, default_ext=old_ext or ".ogg")
+
+        subdir, _ = AUDIO_CATEGORIES[new_cat]
+        new_rel = f"{subdir}/{new_fname}"
+        new_full = self.root / new_rel
+
+        if new_rel != old_rel:
+            # Ensure no other track claims the destination path
+            if any(x.get("id") != audio_id and x.get("path") == new_rel for x in tracks):
+                raise ValueError(f"Another audio track already uses path '{new_rel}'.")
+            if rename_file and old_full and old_full.exists():
+                if new_full.exists() and new_full.resolve() != old_full.resolve():
+                    raise ValueError(f"Destination file already exists on disk: '{new_rel}'")
+                new_full.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(old_full), str(new_full))
+
+        new_tt = str(target_type).strip().lower() if target_type is not None else str(tr.get("target_type", "unassigned"))
+        new_tids = self.parse_target_ids(target_ids) if target_ids is not None else list(tr.get("target_ids", []))
+        if new_tt == "unassigned":
+            new_tids = []
+        self._validate_audio_targets(new_tt, new_tids)
+
+        tr["category"] = new_cat
+        if korean_name is not None:
+            kn = str(korean_name).strip()
+            if not kn:
+                raise ValueError("한글 곡명(korean_name)은 비울 수 없습니다.")
+            tr["korean_name"] = kn
+        tr["filename"] = new_fname
+        tr["path"] = new_rel
+        tr["format"] = Path(new_fname).suffix.lstrip(".").lower()
+        tr["target_type"] = new_tt
+        tr["target_ids"] = new_tids
+        if description is not None:
+            tr["description"] = str(description).strip()
+        if volume is not None:
+            tr["volume"] = round(max(0.0, min(1.0, float(volume))), 3)
+        if loop is not None:
+            tr["loop"] = bool(loop)
+
+        self.save_audio_manifest(manifest)
+        return {"updated": True, "renamed": new_rel != old_rel, "old_path": old_rel, "track": self._enrich_audio_track(tr)}
+
+    def delete_audio_resource(self, audio_id: str, delete_file: bool = False) -> Dict[str, Any]:
+        manifest = self.load_audio_manifest()
+        tracks = manifest.setdefault("tracks", [])
+        idx = next((i for i, x in enumerate(tracks) if x.get("id") == audio_id), None)
+        if idx is None:
+            raise ValueError(f"Audio resource not found: '{audio_id}'")
+        removed = tracks.pop(idx)
+        deleted_disk = False
+        if delete_file and removed.get("path"):
+            p = self.root / removed["path"]
+            if p.exists() and p.is_file():
+                p.unlink()
+                deleted_disk = True
+        self.save_audio_manifest(manifest)
+        return {"deleted": audio_id, "deleted_file": deleted_disk, "path": removed.get("path", "")}
+
+    def scan_unregistered_audio(self) -> List[Dict[str, Any]]:
+        manifest = self.load_audio_manifest()
+        known_paths = {str(t.get("path", "")).replace("\\", "/") for t in manifest.get("tracks", [])}
+        found: List[Dict[str, Any]] = []
+        if not self.music_dir.exists():
+            return found
+        for p in sorted(self.music_dir.rglob("*")):
+            if not p.is_file():
+                continue
+            if p.suffix.lower() not in AUDIO_ALLOWED_EXTS:
+                continue
+            rel = p.relative_to(self.root).as_posix()
+            if rel in known_paths:
+                continue
+            inferred_cat = "bgm"
+            for ck, (cdir, _) in AUDIO_CATEGORIES.items():
+                if rel.startswith(cdir + "/"):
+                    inferred_cat = ck
+                    break
+            found.append({
+                "path": rel,
+                "filename": p.name,
+                "category": inferred_cat,
+                "ascii_safe": self.is_safe_ascii_filename(p.name),
+                "file_size_bytes": int(p.stat().st_size),
+                "file_size_mb": round(p.stat().st_size / (1024.0 * 1024.0), 2),
+            })
+        return found
+
+    def verify_audio_resources(self) -> Dict[str, Any]:
+        issues: List[str] = []
+        if not self.audio_path.exists():
+            return {"ok": True, "total_tracks": 0, "missing_count": 0, "issues": [], "unregistered": self.scan_unregistered_audio()}
+        manifest = self.load_audio_manifest()
+        tracks = manifest.get("tracks", [])
+        maps = {m["id"] for m in self._read_json("data/maps.json").get("maps", [])}
+        bosses = {b["id"] for b in self._read_json("data/bosses.json").get("bosses", [])}
+
+        seen_ids: set = set()
+        seen_paths: set = set()
+        missing_count = 0
+        for tr in tracks:
+            aid = str(tr.get("id", "")).strip()
+            cat = str(tr.get("category", "")).strip()
+            fname = str(tr.get("filename", "")).strip()
+            rel = str(tr.get("path", "")).strip()
+            tt = str(tr.get("target_type", "unassigned")).strip()
+            tids = tr.get("target_ids", [])
+
+            if not aid:
+                issues.append("[audio.json] Track is missing 'id'")
+            elif aid in seen_ids:
+                issues.append(f"[audio.json] Duplicate track id '{aid}'")
+            seen_ids.add(aid)
+
+            if cat not in AUDIO_CATEGORIES:
+                issues.append(f"[audio.json] Track '{aid}' has invalid category '{cat}'")
+            if not str(tr.get("korean_name", "")).strip():
+                issues.append(f"[audio.json] Track '{aid}' is missing 'korean_name'")
+            if not self.is_safe_ascii_filename(fname):
+                issues.append(f"[audio.json] Track '{aid}' filename '{fname}' must be ASCII-safe")
+            if not rel or not all(ord(c) < 128 for c in rel):
+                issues.append(f"[audio.json] Track '{aid}' path '{rel}' must be ASCII-safe")
+            if rel in seen_paths:
+                issues.append(f"[audio.json] Duplicate path '{rel}' on track '{aid}'")
+            seen_paths.add(rel)
+
+            full = self.root / rel if rel else None
+            if not full or not full.exists():
+                missing_count += 1
+                issues.append(f"[audio.json] Track '{aid}' missing audio file: '{rel}'")
+
+            vol = tr.get("volume", 0.8)
+            if not isinstance(vol, (int, float)) or vol < 0.0 or vol > 1.0:
+                issues.append(f"[audio.json] Track '{aid}' volume must be within [0.0, 1.0]")
+
+            if tt not in AUDIO_TARGET_TYPES:
+                issues.append(f"[audio.json] Track '{aid}' invalid target_type '{tt}'")
+            elif tt == "map":
+                for tid in tids:
+                    if tid not in maps:
+                        issues.append(f"[audio.json] Track '{aid}' references unknown map target_id '{tid}'")
+            elif tt == "boss":
+                for tid in tids:
+                    if tid not in bosses:
+                        issues.append(f"[audio.json] Track '{aid}' references unknown boss target_id '{tid}'")
+
+        unregistered = self.scan_unregistered_audio()
+        return {
+            "ok": len(issues) == 0,
+            "total_tracks": len(tracks),
+            "missing_count": missing_count,
+            "issues": issues,
+            "unregistered": unregistered,
+        }

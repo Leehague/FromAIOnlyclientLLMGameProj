@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "defaults": {
+    "master_volume": 0.8,
+    "bgm_volume": 0.7,
+    "sfx_volume": 0.85,
+    "bgm_fade_sec": 0.8
+  },
+  "tracks": [
+    {
+      "id": "bgm_pyongyang_night",
+      "category": "bgm",
+      "korean_name": "숨 막히는 밤: 평양",
+      "filename": "bgm_pyongyang_night.ogg",
+      "path": "assets/music/bgm/bgm_pyongyang_night.ogg",
+      "format": "ogg",
+      "volume": 0.8,
+      "loop": true,
+      "target_type": "unassigned",
+      "target_ids": [],
+      "description": "긴장감 넘치는 야간 잠입·추격·야습 분위기의 평양 밤 테마 (실제 맵/게임 로직 적용 대기)"
+    },
+    {
+      "id": "bgm_pyongyang_mist",
+      "category": "bgm",
+      "korean_name": "안개 낀 평양성",
+      "filename": "bgm_pyongyang_mist.ogg",
+      "path": "assets/music/bgm/bgm_pyongyang_mist.ogg",
+      "format": "ogg",
+      "volume": 0.8,
+      "loop": true,
+      "target_type": "unassigned",
+      "target_ids": [],
+      "description": "서늘하고 장엄한 안개 낀 성곽·관문 탐색 분위기의 테마 (실제 맵/게임 로직 적용 대기)"
+    },
+    {
+      "id": "bgm_sunny_village",
+      "category": "bgm",
+      "korean_name": "햇살 가득한 옛 마을",
+      "filename": "bgm_sunny_village.ogg",
+      "path": "assets/music/bgm/bgm_sunny_village.ogg",
+      "format": "ogg",
+      "volume": 0.75,
+      "loop": true,
+      "target_type": "unassigned",
+      "target_ids": [],
+      "description": "따스하고 평온한 조선 산촌·마을 일상 분위기의 테마 (실제 맵/게임 로직 적용 대기)"
+    }
+  ]
+}

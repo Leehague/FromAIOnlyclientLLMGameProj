@@ -25,6 +25,8 @@ from PIL import Image, ImageDraw, ImageTk
 from designer_core import (
     ART_CATEGORIES,
     ART_GEN_PROVIDERS,
+    AUDIO_CATEGORIES,
+    AUDIO_TARGET_TYPES,
     DESIGN_DOCS,
     MAP_CURVE_FUNCTIONS,
     SKILL_COST_TYPES,
@@ -77,6 +79,7 @@ class DesignerApp(tk.Tk):
         self.tab_socket = WeaponSocketTab(self.notebook, self)
         self.tab_stage = ArtStageReviewTab(self.notebook, self)
         self.tab_balance = MonsterBalanceTab(self.notebook, self)
+        self.tab_audio = AudioResourceTab(self.notebook, self)
 
         self.notebook.add(self.tab_map, text="  1. 맵 제작/수정  ")
         self.notebook.add(self.tab_art, text="  2. 아트 업로드  ")
@@ -88,6 +91,7 @@ class DesignerApp(tk.Tk):
         self.notebook.add(self.tab_socket, text="  8. 무기 손 소켓  ")
         self.notebook.add(self.tab_stage, text="  9. 아트 시안 검토  ")
         self.notebook.add(self.tab_balance, text=" 10. 몬스터·지역 밸런스 ")
+        self.notebook.add(self.tab_audio, text=" 11. 오디오·BGM 리소스 ")
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
@@ -166,6 +170,10 @@ class DesignerApp(tk.Tk):
             self.tab_socket.reload_all()
         elif idx == 8:
             self.tab_stage.reload_all()
+        elif idx == 9:
+            self.tab_balance.reload_all()
+        elif idx == 10:
+            self.tab_audio.reload_all()
 
 
 # ======================================================================
@@ -4981,6 +4989,316 @@ class MonsterBalanceTab(ttk.Frame):
             messagebox.showinfo("일괄 밸런싱 완료", f"전체 {res['regions_updated']}개 지역 기대 레벨 및 {res['monsters_updated']}종 몬스터 스펙이 동기화되었습니다.")
         except Exception as ex:
             messagebox.showerror("일괄 밸런싱 오류", str(ex))
+
+
+# ======================================================================
+# TAB 11: AUDIO / BGM RESOURCE MANAGER (오디오·BGM 리소스 관리)
+# ======================================================================
+class AudioResourceTab(ttk.Frame):
+    def __init__(self, parent, app: DesignerApp):
+        super().__init__(parent)
+        self.app = app
+        self.core = app.core
+        self._selected_id: Optional[str] = None
+        self._candidate_ids: List[str] = []
+        self._build_ui()
+        self.reload_all()
+
+    def _build_ui(self) -> None:
+        top = ttk.Frame(self, padding=(10, 8))
+        top.pack(fill="x")
+        ttk.Label(top, text="오디오·BGM 리소스 관리 (data/audio.json · assets/music/)", style="Header.TLabel").pack(side="left")
+
+        ttk.Label(top, text="분류:").pack(side="left", padx=(16, 4))
+        self.filter_cat_var = tk.StringVar(value="all")
+        cb_cat = ttk.Combobox(
+            top, textvariable=self.filter_cat_var,
+            values=["all"] + list(AUDIO_CATEGORIES.keys()), state="readonly", width=9
+        )
+        cb_cat.pack(side="left")
+        cb_cat.bind("<<ComboboxSelected>>", lambda _e: self.reload_all())
+
+        ttk.Label(top, text="타겟:").pack(side="left", padx=(10, 4))
+        self.filter_tgt_var = tk.StringVar(value="all")
+        cb_tgt = ttk.Combobox(
+            top, textvariable=self.filter_tgt_var,
+            values=["all"] + list(AUDIO_TARGET_TYPES.keys()), state="readonly", width=11
+        )
+        cb_tgt.pack(side="left")
+        cb_tgt.bind("<<ComboboxSelected>>", lambda _e: self.reload_all())
+
+        ttk.Button(top, text="새로고침", command=self.reload_all).pack(side="right", padx=3)
+        ttk.Button(top, text="무결성 검사", command=self._verify_audio).pack(side="right", padx=3)
+        ttk.Button(top, text="미등록 파일 스캔", command=self._scan_unregistered).pack(side="right", padx=3)
+        ttk.Button(top, text="+ 신규 음원 업로드", style="Accent.TButton", command=self._upload_dialog).pack(side="right", padx=3)
+
+        body = ttk.PanedWindow(self, orient="horizontal")
+        body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+        # Left pane: registered audio list
+        left = ttk.Frame(body)
+        body.add(left, weight=3)
+        cols = ("id", "cat", "kname", "fname", "target", "size", "ok")
+        self.tree = ttk.Treeview(left, columns=cols, show="headings", height=18)
+        col_specs = [
+            ("id", "트랙 ID", 145),
+            ("cat", "분류", 56),
+            ("kname", "한글 곡명", 160),
+            ("fname", "저장 영문 파일명", 175),
+            ("target", "BGM 타겟", 165),
+            ("size", "용량", 62),
+            ("ok", "파일", 48),
+        ]
+        for c, title, w in col_specs:
+            self.tree.heading(c, text=title)
+            self.tree.column(c, width=w, anchor="w" if c in ("id", "kname", "fname", "target") else "center")
+        self.tree.pack(fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", self._on_select)
+
+        # Right pane: detail metadata editor
+        right = ttk.Frame(body, padding=(12, 4))
+        body.add(right, weight=2)
+        ttk.Label(right, text="선택 음원 메타데이터 편집", style="Header.TLabel").pack(anchor="w", pady=(0, 6))
+
+        form = ttk.Frame(right)
+        form.pack(fill="x")
+        form.columnconfigure(1, weight=1)
+
+        self.v_id = tk.StringVar()
+        self.v_cat = tk.StringVar(value="bgm")
+        self.v_kname = tk.StringVar()
+        self.v_fname = tk.StringVar()
+        self.v_rename = tk.BooleanVar(value=True)
+        self.v_path = tk.StringVar()
+        self.v_vol = tk.StringVar(value="0.8")
+        self.v_loop = tk.BooleanVar(value=True)
+        self.v_target_type = tk.StringVar(value="unassigned")
+        self.v_target_ids = tk.StringVar()
+
+        rows = [
+            ("트랙 ID:", self.v_id, "readonly"),
+            ("카테고리:", self.v_cat, "cat"),
+            ("한글 곡명:", self.v_kname, "entry"),
+            ("영문 파일명:", self.v_fname, "entry"),
+            ("저장 경로:", self.v_path, "readonly"),
+            ("기본 볼륨(0~1):", self.v_vol, "entry"),
+        ]
+        for r, (lbl, var, kind) in enumerate(rows):
+            ttk.Label(form, text=lbl).grid(row=r, column=0, sticky="w", pady=3, padx=(0, 6))
+            if kind == "readonly":
+                ttk.Entry(form, textvariable=var, state="readonly").grid(row=r, column=1, sticky="ew", pady=3)
+            elif kind == "cat":
+                ttk.Combobox(form, textvariable=var, values=list(AUDIO_CATEGORIES.keys()), state="readonly").grid(row=r, column=1, sticky="ew", pady=3)
+            else:
+                ttk.Entry(form, textvariable=var).grid(row=r, column=1, sticky="ew", pady=3)
+
+        opts = ttk.Frame(right)
+        opts.pack(fill="x", pady=(4, 6))
+        ttk.Checkbutton(opts, text="파일명/분류 변경 시 실제 파일도 이동·이름변경", variable=self.v_rename).pack(side="left")
+        ttk.Checkbutton(opts, text="루프 재생", variable=self.v_loop).pack(side="right")
+
+        # BGM target selector block
+        tbox = ttk.LabelFrame(right, text="BGM 타겟 설정 (맵 / 게임 상태 / 보스 등)", padding=8)
+        tbox.pack(fill="x", pady=(4, 6))
+
+        trow = ttk.Frame(tbox)
+        trow.pack(fill="x", pady=(0, 4))
+        ttk.Label(trow, text="타겟 유형:").pack(side="left")
+        cb_tt = ttk.Combobox(
+            trow, textvariable=self.v_target_type,
+            values=list(AUDIO_TARGET_TYPES.keys()), state="readonly", width=14
+        )
+        cb_tt.pack(side="left", padx=6)
+        cb_tt.bind("<<ComboboxSelected>>", lambda _e: self._refresh_target_candidates())
+        self.lbl_tt_desc = ttk.Label(trow, text="", style="Muted.TLabel")
+        self.lbl_tt_desc.pack(side="left", padx=4)
+
+        self.target_listbox = tk.Listbox(
+            tbox, selectmode="multiple", height=5, bg=BG_INPUT, fg=FG_TEXT,
+            selectbackground=ACCENT, selectforeground="#111111", bd=0,
+            highlightthickness=1, highlightbackground=BG_PANEL, exportselection=False,
+        )
+        self.target_listbox.pack(fill="x", pady=(0, 4))
+        self.target_listbox.bind("<<ListboxSelect>>", self._on_target_listbox_select)
+
+        tid_row = ttk.Frame(tbox)
+        tid_row.pack(fill="x")
+        ttk.Label(tid_row, text="타겟 ID(쉼표 구분):").pack(side="left")
+        ttk.Entry(tid_row, textvariable=self.v_target_ids).pack(side="left", fill="x", expand=True, padx=(6, 0))
+
+        # Reference description block
+        ttk.Label(right, text="참고용 설명 (분위기·추천 용도 메모):").pack(anchor="w", pady=(4, 2))
+        self.txt_desc = tk.Text(
+            right, height=4, bg=BG_INPUT, fg=FG_TEXT, insertbackground=FG_TEXT,
+            wrap="word", bd=0, highlightthickness=1, highlightbackground=BG_PANEL,
+            font=("Malgun Gothic", 9),
+        )
+        self.txt_desc.pack(fill="both", expand=True, pady=(0, 8))
+
+        btns = ttk.Frame(right)
+        btns.pack(fill="x")
+        ttk.Button(btns, text="메타데이터 저장", style="Accent.TButton", command=self._save_selected).pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ttk.Button(btns, text="등록 삭제", command=self._delete_selected).pack(side="right")
+
+    def reload_all(self) -> None:
+        cat = self.filter_cat_var.get()
+        tgt = self.filter_tgt_var.get()
+        rows = self.core.list_audio_resources(category=cat, target_type=tgt)
+        prev = self._selected_id
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        for r in rows:
+            sz = f"{r['file_size_mb']:.2f}MB" if r["exists"] else "-"
+            st = "OK" if r["exists"] else "누락"
+            self.tree.insert(
+                "", "end", iid=r["id"],
+                values=(r["id"], r["category"], r["korean_name"], r["filename"], r["target_summary"], sz, st),
+            )
+        if prev and self.tree.exists(prev):
+            self.tree.selection_set(prev)
+            self._load_track_to_form(prev)
+        elif rows:
+            first = rows[0]["id"]
+            self.tree.selection_set(first)
+            self._load_track_to_form(first)
+        else:
+            self._selected_id = None
+            self._refresh_target_candidates()
+
+    def _on_select(self, _evt=None) -> None:
+        sel = self.tree.selection()
+        if not sel:
+            return
+        self._load_track_to_form(sel[0])
+
+    def _load_track_to_form(self, audio_id: str) -> None:
+        tr = self.core.get_audio_resource(audio_id)
+        self._selected_id = tr["id"]
+        self.v_id.set(tr["id"])
+        self.v_cat.set(tr.get("category", "bgm"))
+        self.v_kname.set(tr.get("korean_name", ""))
+        self.v_fname.set(tr.get("filename", ""))
+        self.v_path.set(tr.get("path", ""))
+        self.v_vol.set(str(tr.get("volume", 0.8)))
+        self.v_loop.set(bool(tr.get("loop", True)))
+        self.v_target_type.set(tr.get("target_type", "unassigned"))
+        self.v_target_ids.set(", ".join(tr.get("target_ids", [])))
+        self.txt_desc.delete("1.0", "end")
+        self.txt_desc.insert("1.0", tr.get("description", ""))
+        self._refresh_target_candidates()
+
+    def _refresh_target_candidates(self) -> None:
+        tt = self.v_target_type.get()
+        self.lbl_tt_desc.configure(text=AUDIO_TARGET_TYPES.get(tt, ""))
+        cands = self.core.list_audio_target_candidates(tt)
+        self._candidate_ids = [c["id"] for c in cands]
+        current_set = set(self.core.parse_target_ids(self.v_target_ids.get()))
+        self.target_listbox.delete(0, "end")
+        for idx, c in enumerate(cands):
+            self.target_listbox.insert("end", c["label"])
+            if c["id"] in current_set:
+                self.target_listbox.selection_set(idx)
+
+    def _on_target_listbox_select(self, _evt=None) -> None:
+        if not self._candidate_ids:
+            return
+        picked = [self._candidate_ids[i] for i in self.target_listbox.curselection() if i < len(self._candidate_ids)]
+        self.v_target_ids.set(", ".join(picked))
+
+    def _save_selected(self) -> None:
+        if not self._selected_id:
+            return
+        try:
+            vol = float(self.v_vol.get())
+            desc = self.txt_desc.get("1.0", "end").strip()
+            res = self.core.update_audio_resource(
+                self._selected_id,
+                category=self.v_cat.get(),
+                korean_name=self.v_kname.get(),
+                english_filename=self.v_fname.get(),
+                rename_file=self.v_rename.get(),
+                target_type=self.v_target_type.get(),
+                target_ids=self.v_target_ids.get(),
+                description=desc,
+                volume=vol,
+                loop=self.v_loop.get(),
+            )
+            self.reload_all()
+            tr = res["track"]
+            extra = " (실제 파일명 변경됨)" if res.get("renamed") else ""
+            self.app.set_status(f"[오디오 저장] {tr['id']} — {tr['korean_name']} ({tr['filename']}){extra}")
+        except Exception as ex:
+            messagebox.showerror("오디오 저장 오류", str(ex))
+
+    def _delete_selected(self) -> None:
+        if not self._selected_id:
+            return
+        aid = self._selected_id
+        if not messagebox.askyesno("오디오 등록 삭제", f"'{aid}' 항목을 data/audio.json에서 제거하시겠습니까?\n(디스크 파일은 유지됩니다.)"):
+            return
+        try:
+            self.core.delete_audio_resource(aid, delete_file=False)
+            self._selected_id = None
+            self.reload_all()
+            self.app.set_status(f"[오디오 삭제] {aid} 등록 제거 완료")
+        except Exception as ex:
+            messagebox.showerror("오디오 삭제 오류", str(ex))
+
+    def _upload_dialog(self) -> None:
+        fpath = filedialog.askopenfilename(
+            title="업로드할 오디오 파일 선택 (.ogg, .wav, .mp3, .flac)",
+            filetypes=[("Audio Files", "*.ogg *.wav *.mp3 *.flac"), ("All Files", "*.*")],
+        )
+        if not fpath:
+            return
+        src = Path(fpath)
+        kname = simpledialog.askstring("한글 곡명 입력", "한글 곡명을 입력하세요:", initialvalue=src.stem, parent=self)
+        if not kname:
+            return
+        default_en = src.name if self.core.is_safe_ascii_filename(src.name) else f"bgm_new_track{src.suffix.lower()}"
+        ename = simpledialog.askstring(
+            "저장 영문 파일명 입력",
+            "저장할 영문 파일명을 입력하세요 (ASCII 영문/숫자/밑줄만 허용):",
+            initialvalue=default_en,
+            parent=self,
+        )
+        if not ename:
+            return
+        try:
+            res = self.core.upload_audio_resource(
+                src,
+                category=self.filter_cat_var.get() if self.filter_cat_var.get() in AUDIO_CATEGORIES else "bgm",
+                korean_name=kname,
+                english_filename=ename,
+                target_type="unassigned",
+                description="",
+                overwrite=False,
+            )
+            self._selected_id = res["track"]["id"]
+            self.reload_all()
+            self.app.set_status(f"[오디오 업로드 완료] {res['track']['path']}")
+        except Exception as ex:
+            messagebox.showerror("오디오 업로드 오류", str(ex))
+
+    def _scan_unregistered(self) -> None:
+        found = self.core.scan_unregistered_audio()
+        if not found:
+            messagebox.showinfo("미등록 파일 스캔", "assets/music/ 아래 모든 음원 파일이 data/audio.json에 등록되어 있습니다.")
+            return
+        lines = [f"- {f['path']} ({f['file_size_mb']} MB, 영문명={'OK' if f['ascii_safe'] else '한글/주의'})" for f in found]
+        messagebox.showinfo("미등록 오디오 파일 발견", "아래 파일이 아직 data/audio.json에 미등록 상태입니다:\n\n" + "\n".join(lines))
+
+    def _verify_audio(self) -> None:
+        res = self.core.verify_audio_resources()
+        if res["ok"] and not res["unregistered"]:
+            messagebox.showinfo("오디오 무결성 검사", f"PASS: 총 {res['total_tracks']}개 트랙 정상 (누락 0건, 미등록 0건)")
+        else:
+            msg = f"상태: {'PASS' if res['ok'] else 'FAIL'} | 트랙 {res['total_tracks']}건 | 누락 {res['missing_count']}건 | 미등록 {len(res['unregistered'])}건"
+            if res["issues"]:
+                msg += "\n\n[오류]\n" + "\n".join(f"- {i}" for i in res["issues"])
+            if res["unregistered"]:
+                msg += "\n\n[미등록 파일]\n" + "\n".join(f"- {u['path']}" for u in res["unregistered"])
+            messagebox.showwarning("오디오 무결성 검사", msg)
 
 
 def launch_gui(core: Optional[DesignerCore] = None) -> int:

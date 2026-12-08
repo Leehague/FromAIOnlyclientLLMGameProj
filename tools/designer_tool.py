@@ -28,6 +28,8 @@ if str(THIS_DIR) not in sys.path:
 from designer_core import (
     ART_CATEGORIES,
     ART_GEN_PROVIDERS,
+    AUDIO_CATEGORIES,
+    AUDIO_TARGET_TYPES,
     DESIGN_DOCS,
     DOC_ROLE_ALIASES,
     MAP_CURVE_FUNCTIONS,
@@ -785,6 +787,78 @@ def build_parser() -> argparse.ArgumentParser:
     p = bt_sub.add_parser("validate", help="Validate all boss behavior trees and atomic action IDs")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    # --- 14. AUDIO / BGM RESOURCE MANAGER (data/audio.json + assets/music/) ---
+    p_aud = sub.add_parser("audio", help="Manage audio/BGM resources (Korean title, ASCII filename, targets, notes)")
+    aud_sub = p_aud.add_subparsers(dest="subcmd", required=True)
+
+    p = aud_sub.add_parser("list", help="List registered audio/BGM resources")
+    p.add_argument("--category", default="all", choices=["all"] + list(AUDIO_CATEGORIES.keys()))
+    p.add_argument("--target-type", default="all", choices=["all"] + list(AUDIO_TARGET_TYPES.keys()), dest="target_type")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("show", help="Show full metadata for a single audio resource")
+    p.add_argument("--id", required=True, dest="audio_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("targets", help="List available target IDs for map/boss/state BGM assignment")
+    p.add_argument("--type", required=True, choices=list(AUDIO_TARGET_TYPES.keys()), dest="target_type")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("upload", help="Copy an audio file into assets/music/<category>/ with ASCII filename and register in data/audio.json")
+    p.add_argument("--file", required=True, dest="source_file")
+    p.add_argument("--category", default="bgm", choices=list(AUDIO_CATEGORIES.keys()))
+    p.add_argument("--name", required=True, dest="korean_name", help="Korean track title (한글 곡명)")
+    p.add_argument("--filename", required=True, dest="english_filename", help="Saved ASCII English filename, e.g. bgm_town.ogg")
+    p.add_argument("--id", default=None, dest="audio_id")
+    p.add_argument("--target-type", default="unassigned", choices=list(AUDIO_TARGET_TYPES.keys()), dest="target_type")
+    p.add_argument("--targets", default="", dest="target_ids", help="Comma-separated target IDs (e.g. town,map_hanyang)")
+    p.add_argument("--desc", default="", dest="description", help="Reference description / mood notes")
+    p.add_argument("--volume", type=float, default=0.8)
+    p.add_argument("--loop", dest="loop", action="store_true", default=None)
+    p.add_argument("--no-loop", dest="loop", action="store_false")
+    p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("register", help="Register an existing file under assets/music/ into data/audio.json (optionally renaming to English)")
+    p.add_argument("--path", required=True, dest="rel_path", help="Workspace-relative path under assets/music/")
+    p.add_argument("--category", default=None, choices=list(AUDIO_CATEGORIES.keys()))
+    p.add_argument("--name", required=True, dest="korean_name", help="Korean track title (한글 곡명)")
+    p.add_argument("--filename", default=None, dest="english_filename", help="Optional ASCII English filename to rename to")
+    p.add_argument("--id", default=None, dest="audio_id")
+    p.add_argument("--target-type", default="unassigned", choices=list(AUDIO_TARGET_TYPES.keys()), dest="target_type")
+    p.add_argument("--targets", default="", dest="target_ids")
+    p.add_argument("--desc", default="", dest="description")
+    p.add_argument("--volume", type=float, default=0.8)
+    p.add_argument("--loop", dest="loop", action="store_true", default=None)
+    p.add_argument("--no-loop", dest="loop", action="store_false")
+    p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("update", help="Update audio metadata (Korean title, ASCII filename + file rename, target, description)")
+    p.add_argument("--id", required=True, dest="audio_id")
+    p.add_argument("--category", default=None, choices=list(AUDIO_CATEGORIES.keys()))
+    p.add_argument("--name", default=None, dest="korean_name")
+    p.add_argument("--filename", default=None, dest="english_filename")
+    p.add_argument("--no-rename-file", action="store_true", dest="no_rename_file")
+    p.add_argument("--target-type", default=None, choices=list(AUDIO_TARGET_TYPES.keys()), dest="target_type")
+    p.add_argument("--targets", default=None, dest="target_ids")
+    p.add_argument("--desc", default=None, dest="description")
+    p.add_argument("--volume", type=float, default=None)
+    p.add_argument("--loop", dest="loop", action="store_true", default=None)
+    p.add_argument("--no-loop", dest="loop", action="store_false")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("delete", help="Remove an audio resource entry from data/audio.json")
+    p.add_argument("--id", required=True, dest="audio_id")
+    p.add_argument("--delete-file", action="store_true", dest="delete_file")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("scan", help="Scan assets/music/ for audio files not yet registered in data/audio.json")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("verify", help="Verify all audio resources (ASCII filenames, disk presence, valid targets)")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -1526,6 +1600,94 @@ def main(argv=None) -> int:
             elif sc == "auto-sync":
                 res = core.auto_balance_all_regions()
                 _emit(res, as_json)
+            return 0
+
+        # ---------- AUDIO / BGM RESOURCE MANAGER ----------
+        if args.command == "audio":
+            sc = args.subcmd
+            if sc == "list":
+                rows = core.list_audio_resources(category=args.category, target_type=args.target_type)
+                _emit(rows, as_json, lambda rs: (
+                    print("(등록된 오디오 리소스 없음)") if not rs else [
+                        print(
+                            f"{r['id']:24s} | {r['category']:7s} | {'OK' if r['exists'] else 'MISS':4s} | "
+                            f"{r['filename']:28s} | {r['korean_name']} | [{r['target_summary']}]"
+                        )
+                        for r in rs
+                    ]
+                ))
+            elif sc == "show":
+                res = core.get_audio_resource(args.audio_id)
+                _emit(res, as_json)
+            elif sc == "targets":
+                rows = core.list_audio_target_candidates(args.target_type)
+                _emit(rows, as_json, lambda rs: (
+                    print("(자유 입력 가능 또는 목록 없음)") if not rs else [
+                        print(f"  {r['id']:22s} | {r['label']}") for r in rs
+                    ]
+                ))
+            elif sc == "upload":
+                res = core.upload_audio_resource(
+                    args.source_file,
+                    category=args.category,
+                    korean_name=args.korean_name,
+                    english_filename=args.english_filename,
+                    audio_id=args.audio_id,
+                    target_type=args.target_type,
+                    target_ids=args.target_ids,
+                    description=args.description,
+                    volume=args.volume,
+                    loop=args.loop,
+                    overwrite=args.overwrite,
+                )
+                _emit(res, as_json)
+            elif sc == "register":
+                res = core.register_audio_resource(
+                    args.rel_path,
+                    category=args.category,
+                    korean_name=args.korean_name,
+                    english_filename=args.english_filename,
+                    audio_id=args.audio_id,
+                    target_type=args.target_type,
+                    target_ids=args.target_ids,
+                    description=args.description,
+                    volume=args.volume,
+                    loop=args.loop,
+                    overwrite=args.overwrite,
+                )
+                _emit(res, as_json)
+            elif sc == "update":
+                res = core.update_audio_resource(
+                    args.audio_id,
+                    category=args.category,
+                    korean_name=args.korean_name,
+                    english_filename=args.english_filename,
+                    rename_file=not args.no_rename_file,
+                    target_type=args.target_type,
+                    target_ids=args.target_ids,
+                    description=args.description,
+                    volume=args.volume,
+                    loop=args.loop,
+                )
+                _emit(res, as_json)
+            elif sc == "delete":
+                res = core.delete_audio_resource(args.audio_id, delete_file=args.delete_file)
+                _emit(res, as_json)
+            elif sc == "scan":
+                rows = core.scan_unregistered_audio()
+                _emit(rows, as_json, lambda rs: (
+                    print("미등록 오디오 파일 없음.") if not rs else [
+                        print(f"  {r['path']} ({r['file_size_mb']} MB, ascii_safe={r['ascii_safe']})") for r in rs
+                    ]
+                ))
+            elif sc == "verify":
+                res = core.verify_audio_resources()
+                _emit(res, as_json, lambda d: (
+                    print(f"Audio Verify: {'PASS' if d['ok'] else 'FAIL'} (tracks={d['total_tracks']}, missing={d['missing_count']}, unregistered={len(d['unregistered'])})"),
+                    [print(f"  [ISSUE] {i}") for i in d["issues"]],
+                    [print(f"  [UNREGISTERED] {u['path']}") for u in d["unregistered"]],
+                ))
+                return 0 if res["ok"] else 1
             return 0
 
     except Exception as e:
