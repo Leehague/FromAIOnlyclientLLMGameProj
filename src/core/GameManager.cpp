@@ -1401,6 +1401,77 @@ int GameManager::RunSmokeTestVerification() {
             return 91;
         }
 
+        // 4. Verify Simultaneous Multi-Cost Skill (MP + Energy + HP + Cast) atomic check & deduction
+        {
+            nlohmann::json mcSkill = {
+                {"id", "smoke_multi_cost_skill"},
+                {"name", "삼원합일검"},
+                {"school", "martial"},
+                {"kind", "active"},
+                {"costs", nlohmann::json::array({
+                    {{"type", "mp"}, {"amount", 20}},
+                    {{"type", "energy"}, {"amount", 15}},
+                    {{"type", "hp"}, {"amount", 10}},
+                    {{"type", "cast"}, {"amount", 0.4}}
+                })},
+                {"cast_anim", "meditate"},
+                {"cooldown", 2.0},
+                {"effects", nlohmann::json::array({
+                    {{"type", "shield"}, {"target", "self"}, {"flat_amount", 25}, {"duration", 3.0}}
+                })}
+            };
+            std::string regId;
+            if (!m_dataManager->RegisterTransientSkillFromJson(mcSkill, &regId)) {
+                std::cerr << "[SmokeTest] FAIL: RegisterTransientSkillFromJson failed for multi-cost skill\n";
+                return 92;
+            }
+            const SkillSpec* mcSpec = m_dataManager->GetSkillSpec(regId);
+            if (!mcSpec || mcSpec->costs.size() != 4 || std::fabs(mcSpec->GetEffectiveCastTime() - 0.4f) > 0.01f) {
+                std::cerr << "[SmokeTest] FAIL: Multi-cost skill parsing mismatch\n";
+                return 92;
+            }
+            std::string fmtCost = m_skillManager->FormatSkillCostText(*mcSpec);
+            if (fmtCost.find(" + ") == std::string::npos) {
+                std::cerr << "[SmokeTest] FAIL: Multi-cost FormatSkillCostText did not join multiple costs\n";
+                return 92;
+            }
+
+            // Insufficient Energy must fail atomically without deducting MP or HP
+            pMut.hp = pMut.maxHp;
+            pMut.mp = 50.0f;
+            pMut.energy = 5.0f;
+            pMut.status.stunTimer = 0.0f;
+            int hpBeforeFail = pMut.hp;
+            float mpBeforeFail = pMut.mp;
+            if (m_skillManager->TryCastSkillById(regId, true) || m_skillManager->IsCasting() ||
+                pMut.hp != hpBeforeFail || std::fabs(pMut.mp - mpBeforeFail) > 0.1f) {
+                std::cerr << "[SmokeTest] FAIL: Multi-cost atomic insufficient check leaked resource or started cast\n";
+                return 92;
+            }
+
+            // Sufficient MP+Energy+HP enters 0.4s cast, then deducts all 3 resources simultaneously on completion
+            pMut.hp = pMut.maxHp;
+            pMut.mp = 60.0f;
+            pMut.energy = 40.0f;
+            int hpStart = pMut.hp;
+            if (!m_skillManager->TryCastSkillById(regId, true) || !m_skillManager->IsCasting()) {
+                std::cerr << "[SmokeTest] FAIL: Multi-cost skill failed to start cast\n";
+                return 92;
+            }
+            for (int st = 0; st < 5; ++st) {
+                m_skillManager->Update(0.1f);
+            }
+            if (m_skillManager->IsCasting() ||
+                pMut.hp != hpStart - 10 ||
+                pMut.mp > 41.0f ||
+                pMut.energy > 26.0f ||
+                pMut.status.shieldHp < 25) {
+                std::cerr << "[SmokeTest] FAIL: Multi-cost skill did not deduct MP+Energy+HP simultaneously on cast completion\n";
+                return 92;
+            }
+            std::cout << "[SmokeTest] Simultaneous Multi-Cost Skill (MP+Energy+HP+Cast atomic check & deduction) verified\n";
+        }
+
         // Main Story 1 sequential chain & Chapter 3 Doryeok reward spec check
         const QuestSpec* ms1 = m_dataManager->GetQuestSpec("ms1_01_return_unheung");
         const QuestSpec* ms3 = m_dataManager->GetQuestSpec("ms1_03_doryeok_awakening");

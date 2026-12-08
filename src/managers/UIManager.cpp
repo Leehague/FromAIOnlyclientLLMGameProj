@@ -1719,7 +1719,8 @@ void UIManager::RenderActionBar() {
             bool dosulBanned = (sk->school == SkillSchool::Dosul && gm.Entities().IsPlayerDosulBanned());
             s.affordable = !dosulBanned && skills.CanPayCost(*sk);
             s.subText = dosulBanned ? data.GetText("mindscape.slot_banned_tag") : skills.FormatSkillCostText(*sk);
-            if (sk->costType == SkillCostType::Mp) s.subColor = HanjiTheme::kIndigo;
+            if (sk->costs.size() > 1) s.subColor = HanjiTheme::kBronze;
+            else if (sk->costType == SkillCostType::Mp) s.subColor = HanjiTheme::kIndigo;
             else if (sk->costType == SkillCostType::Energy) s.subColor = HanjiTheme::kBronze;
             else if (sk->costType == SkillCostType::Hp) s.subColor = HanjiTheme::kSealRed;
             else if (sk->costType == SkillCostType::Cast) s.subColor = HanjiTheme::kJade;

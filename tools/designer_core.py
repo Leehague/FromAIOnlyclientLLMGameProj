@@ -2833,11 +2833,87 @@ class DesignerCore:
                 total += DesignerCore.count_pipeline_nodes(ef["on_explode"])
         return total
 
+    @staticmethod
+    def normalize_skill_costs(costs: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+        if not costs:
+            return []
+        if not isinstance(costs, list):
+            raise ValueError("costs must be a JSON array of {'type': ..., 'amount': ...}")
+        out: List[Dict[str, Any]] = []
+        valid_costs = set(SKILL_COST_TYPES)
+        for entry in costs:
+            if not isinstance(entry, dict):
+                raise ValueError("Each cost entry must be an object {'type': ..., 'amount': ...}")
+            ct = str(entry.get("type", "none")).strip()
+            if ct not in valid_costs:
+                raise ValueError(f"Invalid cost type '{ct}'. Valid: {SKILL_COST_TYPES}")
+            if ct == "none":
+                continue
+            amt = float(entry.get("amount", 0))
+            if ct == "cast":
+                amt = round(max(0.05, min(15.0, amt)), 2)
+            else:
+                amt = max(0, int(round(amt)))
+                if amt <= 0:
+                    continue
+            out.append({"type": ct, "amount": amt})
+        return out
+
+    @classmethod
+    def get_effective_skill_costs(cls, sk: Dict[str, Any]) -> List[Dict[str, Any]]:
+        raw = sk.get("costs")
+        if isinstance(raw, list) and raw:
+            return cls.normalize_skill_costs(raw)
+        out: List[Dict[str, Any]] = []
+        ct = str(sk.get("cost_type", "none")).strip()
+        amt = int(sk.get("cost_amount", 0))
+        if ct in ("mp", "energy", "hp") and amt > 0:
+            out.append({"type": ct, "amount": amt})
+        cast_t = float(sk.get("cast_time", 0.0))
+        if cast_t <= 0.0 and ct == "cast":
+            cast_t = float(amt) if amt > 0 else 1.5
+        if cast_t > 0.0:
+            out.append({"type": "cast", "amount": round(cast_t, 2)})
+        return out
+
+    @classmethod
+    def format_skill_costs_summary(cls, sk: Dict[str, Any]) -> str:
+        eff = cls.get_effective_skill_costs(sk)
+        if not eff:
+            return "none:0"
+        parts = []
+        for c in eff:
+            if c["type"] == "cast":
+                parts.append(f"cast:{c['amount']}s")
+            else:
+                parts.append(f"{c['type']}:{c['amount']}")
+        return " + ".join(parts)
+
+    @classmethod
+    def _sync_legacy_cost_fields(cls, sk: Dict[str, Any], norm_costs: List[Dict[str, Any]]) -> None:
+        sk["costs"] = norm_costs
+        primary_res = next((c for c in norm_costs if c["type"] in ("mp", "energy", "hp")), None)
+        total_cast = round(sum(float(c["amount"]) for c in norm_costs if c["type"] == "cast"), 2)
+        if primary_res:
+            sk["cost_type"] = primary_res["type"]
+            sk["cost_amount"] = int(primary_res["amount"])
+        elif total_cast > 0.0:
+            sk["cost_type"] = "cast"
+            sk["cost_amount"] = 0
+        else:
+            sk["cost_type"] = "none"
+            sk["cost_amount"] = 0
+        if total_cast > 0.0:
+            sk["cast_time"] = total_cast
+        else:
+            sk.pop("cast_time", None)
+
     def list_skills(self) -> List[Dict[str, Any]]:
         d = self.load_skills_data()
         out = []
         for s in d.get("skills", []):
             efs = s.get("effects", [])
+            eff_costs = self.get_effective_skill_costs(s)
             out.append({
                 "id": s.get("id", ""),
                 "name": s.get("name", ""),
@@ -2846,6 +2922,9 @@ class DesignerCore:
                 "passive_trigger": s.get("passive_trigger", "none"),
                 "cost_type": s.get("cost_type", "none"),
                 "cost_amount": int(s.get("cost_amount", 0)),
+                "costs": eff_costs,
+                "cost_summary": self.format_skill_costs_summary(s),
+                "cast_time": float(s.get("cast_time", 0.0)),
                 "cooldown": float(s.get("cooldown", 3.0)),
                 "unlock_level": int(s.get("unlock_level", 1)),
                 "icon_art_id": int(s.get("icon_art_id", 602)),
@@ -2882,6 +2961,10 @@ class DesignerCore:
         cast_halo_color: Optional[List[int]] = None,
         cast_glyph_color: Optional[List[int]] = None,
         cast_halo_duration: Optional[float] = None,
+        costs: Optional[List[Dict[str, Any]]] = None,
+        cast_time: Optional[float] = None,
+        cast_anim: Optional[str] = None,
+        cast_fx_style: Optional[str] = None,
     ) -> Dict[str, Any]:
         sid = skill_id.strip()
         if not re.match(r"^[a-zA-Z0-9_\-]+$", sid):
@@ -2913,6 +2996,17 @@ class DesignerCore:
             "unlock_level": max(1, int(unlock_level)),
             "effects": copy.deepcopy(effects) if effects is not None else [],
         }
+        if kind != "passive":
+            if costs is not None:
+                norm_costs = self.normalize_skill_costs(costs)
+                self._sync_legacy_cost_fields(rec, norm_costs)
+            elif cast_time is not None and float(cast_time) > 0.0:
+                rec["cast_time"] = round(max(0.05, min(15.0, float(cast_time))), 2)
+                self._sync_legacy_cost_fields(rec, self.get_effective_skill_costs(rec))
+        if cast_anim:
+            rec["cast_anim"] = str(cast_anim).strip()
+        if cast_fx_style:
+            rec["cast_fx_style"] = str(cast_fx_style).strip()
         if kind == "passive" and passive_trigger == "on_low_hp":
             rec["passive_threshold"] = max(0.05, min(0.95, float(passive_threshold)))
         if passive_bonus_stats:
@@ -2973,13 +3067,38 @@ class DesignerCore:
             sk["passive_bonus_stats"] = {str(k): float(v) for k, v in updates["passive_bonus_stats"].items()}
         if "icon_art_id" in updates and updates["icon_art_id"] is not None:
             sk["icon_art_id"] = int(updates["icon_art_id"])
-        if "cost_type" in updates and updates["cost_type"] is not None:
-            ct = str(updates["cost_type"]).strip()
-            if ct not in SKILL_COST_TYPES:
-                raise ValueError(f"Invalid cost_type '{ct}'. Valid: {SKILL_COST_TYPES}")
-            sk["cost_type"] = ct
-        if "cost_amount" in updates and updates["cost_amount"] is not None:
-            sk["cost_amount"] = max(0, int(updates["cost_amount"]))
+        if "costs" in updates and updates["costs"] is not None:
+            norm_costs = self.normalize_skill_costs(updates["costs"])
+            self._sync_legacy_cost_fields(sk, norm_costs)
+        else:
+            if "cost_type" in updates and updates["cost_type"] is not None:
+                ct = str(updates["cost_type"]).strip()
+                if ct not in SKILL_COST_TYPES:
+                    raise ValueError(f"Invalid cost_type '{ct}'. Valid: {SKILL_COST_TYPES}")
+                sk["cost_type"] = ct
+            if "cost_amount" in updates and updates["cost_amount"] is not None:
+                sk["cost_amount"] = max(0, int(updates["cost_amount"]))
+            if "cast_time" in updates and updates["cast_time"] is not None:
+                ct_sec = float(updates["cast_time"])
+                if ct_sec > 0.0:
+                    sk["cast_time"] = round(min(15.0, ct_sec), 2)
+                else:
+                    sk.pop("cast_time", None)
+            if any(k in updates and updates[k] is not None for k in ("cost_type", "cost_amount", "cast_time")) and "costs" in sk:
+                sk.pop("costs", None)
+                self._sync_legacy_cost_fields(sk, self.get_effective_skill_costs(sk))
+        if "cast_anim" in updates and updates["cast_anim"] is not None:
+            ca = str(updates["cast_anim"]).strip()
+            if ca:
+                sk["cast_anim"] = ca
+            else:
+                sk.pop("cast_anim", None)
+        if "cast_fx_style" in updates and updates["cast_fx_style"] is not None:
+            cfs = str(updates["cast_fx_style"]).strip()
+            if cfs:
+                sk["cast_fx_style"] = cfs
+            else:
+                sk.pop("cast_fx_style", None)
         if "cooldown" in updates and updates["cooldown"] is not None:
             sk["cooldown"] = max(0.0, float(updates["cooldown"]))
         if "unlock_level" in updates and updates["unlock_level"] is not None:
@@ -3205,6 +3324,22 @@ class DesignerCore:
                 issues.append(f"[skills.json] Skill '{sid}' references missing icon_art_id {sk.get('icon_art_id')}")
             if sk.get("cost_type", "none") not in valid_costs:
                 issues.append(f"[skills.json] Skill '{sid}' invalid cost_type '{sk.get('cost_type')}'")
+            if "costs" in sk:
+                if not isinstance(sk["costs"], list):
+                    issues.append(f"[skills.json] Skill '{sid}' costs must be a list")
+                else:
+                    for ci, ce in enumerate(sk["costs"]):
+                        if not isinstance(ce, dict):
+                            issues.append(f"[skills.json] Skill '{sid}' costs[{ci}] must be an object")
+                            continue
+                        cet = ce.get("type", "")
+                        if cet not in valid_costs:
+                            issues.append(f"[skills.json] Skill '{sid}' costs[{ci}] invalid type '{cet}'")
+                        try:
+                            if float(ce.get("amount", 0)) < 0:
+                                issues.append(f"[skills.json] Skill '{sid}' costs[{ci}] negative amount")
+                        except (TypeError, ValueError):
+                            issues.append(f"[skills.json] Skill '{sid}' costs[{ci}] non-numeric amount")
             if sk.get("school", "martial") not in valid_schools:
                 issues.append(f"[skills.json] Skill '{sid}' invalid school '{sk.get('school')}'")
             if sk.get("kind", "active") not in valid_kinds:

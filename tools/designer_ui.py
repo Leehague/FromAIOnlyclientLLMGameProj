@@ -3173,6 +3173,9 @@ class SkillPipelineTab(ttk.Frame):
         self.v_sk_cost_amt = tk.StringVar(value="20")
         self.v_sk_cd = tk.StringVar(value="4.0")
         self.v_sk_unlock = tk.StringVar(value="1")
+        self.v_multi_cost_type = tk.StringVar(value="cast")
+        self.v_multi_cost_amt = tk.StringVar(value="1.5")
+        self._editing_costs: List[Dict[str, Any]] = []
 
         self.v_add_effect_type = tk.StringVar(value="damage_aoe")
         self.v_node_type_edit = tk.StringVar(value="damage_aoe")
@@ -3246,6 +3249,25 @@ class SkillPipelineTab(ttk.Frame):
                 ttk.Combobox(form, textvariable=var, values=list(SKILL_COST_TYPES), state="readonly").grid(row=r, column=1, sticky="ew", padx=4, pady=3)
             else:
                 ttk.Entry(form, textvariable=var).grid(row=r, column=1, sticky="ew", padx=4, pady=3)
+
+        # Multi-cost simultaneous list editor
+        mc_box = ttk.LabelFrame(left, text="복합 코스트 (다중 동시 적용)", padding=6)
+        mc_box.pack(fill="x", pady=(6, 0))
+        self.multi_cost_list = tk.Listbox(
+            mc_box, height=3, bg=BG_INPUT, fg=FG_TEXT, selectbackground=ACCENT,
+            selectforeground="#111111", bd=0, highlightthickness=1, highlightbackground=BG_PANEL,
+            exportselection=False,
+        )
+        self.multi_cost_list.pack(fill="x", pady=(0, 4))
+        mc_ctrl = ttk.Frame(mc_box)
+        mc_ctrl.pack(fill="x")
+        ttk.Combobox(
+            mc_ctrl, textvariable=self.v_multi_cost_type,
+            values=[c for c in SKILL_COST_TYPES if c != "none"], state="readonly", width=7
+        ).pack(side="left")
+        ttk.Entry(mc_ctrl, textvariable=self.v_multi_cost_amt, width=6).pack(side="left", padx=3)
+        ttk.Button(mc_ctrl, text="+ 추가", width=6, command=self._add_multi_cost_entry).pack(side="left", padx=2)
+        ttk.Button(mc_ctrl, text="- 삭제", width=6, command=self._remove_multi_cost_entry).pack(side="left")
 
         ttk.Button(left, text="기본 정보 저장", style="Accent.TButton", command=self.save_skill_meta).pack(fill="x", pady=(8, 0))
 
@@ -3338,9 +3360,10 @@ class SkillPipelineTab(ttk.Frame):
         skills = self.core.list_skills()
         self.skill_list.delete(0, "end")
         for s in skills:
+            cost_lbl = s.get("cost_summary") or f"{s['cost_type']}:{s['cost_amount']}"
             self.skill_list.insert(
                 "end",
-                f"{s['name']} [{s['id']}] ({s['cost_type']}:{s['cost_amount']}, 노드 {s['node_count']})"
+                f"{s['name']} [{s['id']}] ({cost_lbl}, 노드 {s['node_count']})"
             )
 
         ids = [s["id"] for s in skills]
@@ -3384,6 +3407,8 @@ class SkillPipelineTab(ttk.Frame):
         self.v_sk_cost_amt.set(str(sk.get("cost_amount", 0)))
         self.v_sk_cd.set(str(sk.get("cooldown", 3.0)))
         self.v_sk_unlock.set(str(sk.get("unlock_level", 1)))
+        self._editing_costs = self.core.get_effective_skill_costs(sk)
+        self._refresh_multi_cost_listbox()
 
         # Icon preview
         art_path = self.art_lookup.get(int(sk.get("icon_art_id", 602)), "")
@@ -3438,7 +3463,7 @@ class SkillPipelineTab(ttk.Frame):
         c.create_text((rx0 + rx1) / 2, ry0 + 18, text=f"시전: {sk.get('name', '')}", fill=ACCENT, font=("Malgun Gothic", 9, "bold"))
         c.create_text(
             (rx0 + rx1) / 2, ry0 + 38,
-            text=f"{sk.get('cost_type','none').upper()} {sk.get('cost_amount',0)} | {sk.get('cooldown',0)}s",
+            text=f"{self.core.format_skill_costs_summary(sk)} | {sk.get('cooldown',0)}s",
             fill="#d9e4ff", font=("Malgun Gothic", 8)
         )
 
@@ -3664,6 +3689,38 @@ class SkillPipelineTab(ttk.Frame):
         except Exception as ex:
             messagebox.showerror("삭제 오류", str(ex))
 
+    def _refresh_multi_cost_listbox(self) -> None:
+        self.multi_cost_list.delete(0, "end")
+        if not self._editing_costs:
+            self.multi_cost_list.insert("end", "(무소모)")
+            return
+        for c in self._editing_costs:
+            unit = "초" if c["type"] == "cast" else ""
+            self.multi_cost_list.insert("end", f"{c['type']} : {c['amount']}{unit}")
+
+    def _add_multi_cost_entry(self) -> None:
+        ct = self.v_multi_cost_type.get().strip()
+        try:
+            amt = float(self.v_multi_cost_amt.get().strip())
+        except ValueError:
+            messagebox.showerror("입력 오류", "코스트 수치는 숫자로 입력하세요.")
+            return
+        if ct == "cast":
+            amt = round(max(0.05, min(15.0, amt)), 2)
+        else:
+            amt = max(1, int(round(amt)))
+        self._editing_costs.append({"type": ct, "amount": amt})
+        self._refresh_multi_cost_listbox()
+
+    def _remove_multi_cost_entry(self) -> None:
+        sel = self.multi_cost_list.curselection()
+        if not sel or not self._editing_costs:
+            return
+        idx = sel[0]
+        if 0 <= idx < len(self._editing_costs):
+            self._editing_costs.pop(idx)
+            self._refresh_multi_cost_listbox()
+
     def save_skill_meta(self) -> None:
         if not self.selected_skill_id:
             return
@@ -3672,8 +3729,7 @@ class SkillPipelineTab(ttk.Frame):
                 "name": self.v_sk_name.get(),
                 "description": self.v_sk_desc.get(),
                 "icon_art_id": int(self.v_sk_icon.get()),
-                "cost_type": self.v_sk_cost_type.get(),
-                "cost_amount": int(self.v_sk_cost_amt.get()),
+                "costs": list(self._editing_costs),
                 "cooldown": float(self.v_sk_cd.get()),
                 "unlock_level": int(self.v_sk_unlock.get()),
             })

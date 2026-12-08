@@ -793,6 +793,12 @@
       "icon_art_id": 506,
       "cost_type": "cast",
       "cost_amount": 0,
+      "costs": [
+        {
+          "type": "cast",
+          "amount": 2.2
+        }
+      ],
       "cast_time": 2.2,
       "cast_anim": "meditate",
       "cast_fx_style": "qi_gather",

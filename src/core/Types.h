@@ -97,6 +97,11 @@ enum class SkillCostType {
     Cast
 };
 
+struct SkillCostEntry {
+    SkillCostType type = SkillCostType::None;
+    float amount = 0.0f; // MP/Energy/HP amount, or Cast duration in seconds
+};
+
 enum class SkillSchool {
     Martial, // 무술 ("martial")
     Dosul    // 도술 ("dosul")
@@ -157,6 +162,7 @@ struct SkillSpec {
     int iconArtId = 602;
     SkillCostType costType = SkillCostType::Mp;
     int costAmount = 0;
+    std::vector<SkillCostEntry> costs;       // Simultaneous multi-cost entries (e.g. MP + HP + Cast)
     float castTime = 0.0f;                   // Casting / channeling duration in seconds (0 = instant)
     std::string castAnim;                    // "" | "meditate" | "dosul"
     int castAnimArtId = 0;                   // Optional explicit sprite sheet Art ID override during cast
@@ -175,7 +181,39 @@ struct SkillSpec {
     float passiveMasteryGainPerCast = 2.0f;// Slower mastery % gained by basePassiveId per cast
     std::vector<SkillEffectSpec> effects;
 
+    float GetTotalCostAmount(SkillCostType type) const {
+        if (!costs.empty()) {
+            float total = 0.0f;
+            for (const auto& c : costs) {
+                if (c.type == type && c.amount > 0.0f) {
+                    total += c.amount;
+                }
+            }
+            if (total > 0.0f || type != SkillCostType::Cast) {
+                return total;
+            }
+        }
+        if (type == SkillCostType::Cast) {
+            if (castTime > 0.0f) return castTime;
+            if (costType == SkillCostType::Cast) {
+                return (costAmount > 0) ? static_cast<float>(costAmount) : 1.5f;
+            }
+            return 0.0f;
+        }
+        if (costType == type && costAmount > 0) {
+            return static_cast<float>(costAmount);
+        }
+        return 0.0f;
+    }
+
     float GetEffectiveCastTime() const {
+        float fromCosts = 0.0f;
+        for (const auto& c : costs) {
+            if (c.type == SkillCostType::Cast && c.amount > 0.0f) {
+                fromCosts += c.amount;
+            }
+        }
+        if (fromCosts > 0.0f) return fromCosts;
         if (castTime > 0.0f) return castTime;
         if (costType == SkillCostType::Cast) {
             return (costAmount > 0) ? static_cast<float>(costAmount) : 1.5f;

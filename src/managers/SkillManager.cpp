@@ -319,31 +319,38 @@ bool SkillManager::TryCastGyeonggong(bool ignoreCooldown) {
 
 bool SkillManager::CanPayCost(const SkillSpec& spec) const {
     const auto& player = GameManager::Get().Entities().GetPlayer();
-    switch (spec.costType) {
-        case SkillCostType::None:   return true;
-        case SkillCostType::Cast:   return true;
-        case SkillCostType::Mp:     return player.mp >= static_cast<float>(spec.costAmount);
-        case SkillCostType::Energy: return player.energy >= static_cast<float>(spec.costAmount);
-        case SkillCostType::Hp:     return player.hp > spec.costAmount; // Cannot self-kill with HP cost
-    }
+    const float needMp = spec.GetTotalCostAmount(SkillCostType::Mp);
+    const float needEnergy = spec.GetTotalCostAmount(SkillCostType::Energy);
+    const int needHp = static_cast<int>(std::round(spec.GetTotalCostAmount(SkillCostType::Hp)));
+
+    if (needMp > 0.0f && player.mp < needMp) return false;
+    if (needEnergy > 0.0f && player.energy < needEnergy) return false;
+    if (needHp > 0 && player.hp <= needHp) return false; // Cannot self-kill with HP cost
     return true;
 }
 
 void SkillManager::ShowInsufficientCostFeedback(const SkillSpec& spec) const {
     const auto& data = GameManager::Get().Data();
-    switch (spec.costType) {
-        case SkillCostType::Mp:
-            GameManager::Get().AddToast(data.FormatText("toast.skill_insufficient_mp", {std::to_string(spec.costAmount)}), SKYBLUE, 1.8f);
-            break;
-        case SkillCostType::Energy:
-            GameManager::Get().AddToast(data.FormatText("toast.skill_insufficient_energy", {std::to_string(spec.costAmount)}), GOLD, 1.8f);
-            break;
-        case SkillCostType::Hp:
-            GameManager::Get().AddToast(data.GetText("toast.skill_insufficient_hp"), RED, 1.8f);
-            break;
-        case SkillCostType::None:
-        case SkillCostType::Cast:
-            break;
+    const auto& player = GameManager::Get().Entities().GetPlayer();
+    const float needMp = spec.GetTotalCostAmount(SkillCostType::Mp);
+    const float needEnergy = spec.GetTotalCostAmount(SkillCostType::Energy);
+    const int needHp = static_cast<int>(std::round(spec.GetTotalCostAmount(SkillCostType::Hp)));
+
+    if (needMp > 0.0f && player.mp < needMp) {
+        GameManager::Get().AddToast(
+            data.FormatText("toast.skill_insufficient_mp", {std::to_string(static_cast<int>(std::round(needMp)))}),
+            SKYBLUE, 1.8f);
+        return;
+    }
+    if (needEnergy > 0.0f && player.energy < needEnergy) {
+        GameManager::Get().AddToast(
+            data.FormatText("toast.skill_insufficient_energy", {std::to_string(static_cast<int>(std::round(needEnergy)))}),
+            GOLD, 1.8f);
+        return;
+    }
+    if (needHp > 0 && player.hp <= needHp) {
+        GameManager::Get().AddToast(data.GetText("toast.skill_insufficient_hp"), RED, 1.8f);
+        return;
     }
 }
 
@@ -353,13 +360,13 @@ bool SkillManager::DeductCost(const SkillSpec& spec, bool showToast) {
         return false;
     }
     auto& player = GameManager::Get().Entities().GetPlayerMutable();
-    switch (spec.costType) {
-        case SkillCostType::None:
-        case SkillCostType::Cast:   break;
-        case SkillCostType::Mp:     player.mp = std::max(0.0f, player.mp - static_cast<float>(spec.costAmount)); break;
-        case SkillCostType::Energy: player.energy = std::max(0.0f, player.energy - static_cast<float>(spec.costAmount)); break;
-        case SkillCostType::Hp:     player.hp = std::max(1, player.hp - spec.costAmount); break;
-    }
+    const float needMp = spec.GetTotalCostAmount(SkillCostType::Mp);
+    const float needEnergy = spec.GetTotalCostAmount(SkillCostType::Energy);
+    const int needHp = static_cast<int>(std::round(spec.GetTotalCostAmount(SkillCostType::Hp)));
+
+    if (needMp > 0.0f) player.mp = std::max(0.0f, player.mp - needMp);
+    if (needEnergy > 0.0f) player.energy = std::max(0.0f, player.energy - needEnergy);
+    if (needHp > 0) player.hp = std::max(1, player.hp - needHp);
     return true;
 }
 
@@ -370,30 +377,35 @@ std::string SkillManager::FormatSkillCostText(const SkillSpec& spec) const {
         std::snprintf(buf, sizeof(buf), "%.1f", sec);
         return std::string(buf);
     };
-    float effCast = spec.GetEffectiveCastTime();
-    switch (spec.costType) {
-        case SkillCostType::Mp: {
-            std::string base = data.FormatText("skill.cost_mp_fmt", {std::to_string(spec.costAmount)});
-            if (effCast > 0.0f) base += " · " + data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
-            return base;
-        }
-        case SkillCostType::Energy: {
-            std::string base = data.FormatText("skill.cost_energy_fmt", {std::to_string(spec.costAmount)});
-            if (effCast > 0.0f) base += " · " + data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
-            return base;
-        }
-        case SkillCostType::Hp: {
-            std::string base = data.FormatText("skill.cost_hp_fmt", {std::to_string(spec.costAmount)});
-            if (effCast > 0.0f) base += " · " + data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
-            return base;
-        }
-        case SkillCostType::Cast:
-            return data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
-        case SkillCostType::None:
-            if (effCast > 0.0f) return data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
-            return data.GetText("skill.cost_none");
+
+    std::vector<std::string> parts;
+    const float needMp = spec.GetTotalCostAmount(SkillCostType::Mp);
+    const float needEnergy = spec.GetTotalCostAmount(SkillCostType::Energy);
+    const int needHp = static_cast<int>(std::round(spec.GetTotalCostAmount(SkillCostType::Hp)));
+    const float effCast = spec.GetEffectiveCastTime();
+
+    if (needMp > 0.0f) {
+        parts.push_back(data.FormatText("skill.cost_mp_fmt", {std::to_string(static_cast<int>(std::round(needMp)))}));
     }
-    return "";
+    if (needEnergy > 0.0f) {
+        parts.push_back(data.FormatText("skill.cost_energy_fmt", {std::to_string(static_cast<int>(std::round(needEnergy)))}));
+    }
+    if (needHp > 0) {
+        parts.push_back(data.FormatText("skill.cost_hp_fmt", {std::to_string(needHp)}));
+    }
+    if (effCast > 0.0f) {
+        parts.push_back(data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)}));
+    }
+
+    if (parts.empty()) {
+        return data.GetText("skill.cost_none");
+    }
+    std::string out;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (i > 0) out += " + ";
+        out += parts[i];
+    }
+    return out;
 }
 
 static void TriggerSkillCastVisuals(PlayerEntity& player, const PlayerSpec& pSpec, const SkillSpec& spec, bool playCastAnim) {

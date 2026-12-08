@@ -426,6 +426,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--icon", type=int, default=602, dest="icon_art_id")
     p.add_argument("--cost-type", default="mp", choices=list(SKILL_COST_TYPES), dest="cost_type")
     p.add_argument("--cost", type=int, default=20, dest="cost_amount")
+    p.add_argument("--costs-json", default=None, dest="costs_json", help="Multi-cost JSON array, e.g. '[{\"type\":\"mp\",\"amount\":20},{\"type\":\"cast\",\"amount\":1.5}]'")
+    p.add_argument("--cast-time", type=float, default=None, dest="cast_time", help="Casting time in seconds")
+    p.add_argument("--cast-anim", default=None, dest="cast_anim", help="Casting animation state ('meditate' | 'dosul')")
+    p.add_argument("--cast-fx-style", default=None, dest="cast_fx_style", help="Casting FX style ('qi_gather' | 'dosul_circle' | 'charge_aura')")
     p.add_argument("--cooldown", type=float, default=4.0)
     p.add_argument("--unlock-level", type=int, default=1, dest="unlock_level")
     p.add_argument("--cast-glyph", default="", dest="cast_glyph", help="Optional Hanja/Hangul glyph shown inside circular Dosul halo behind player")
@@ -453,6 +457,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--icon", type=int, default=None, dest="icon_art_id")
     p.add_argument("--cost-type", default=None, choices=list(SKILL_COST_TYPES), dest="cost_type")
     p.add_argument("--cost", type=int, default=None, dest="cost_amount")
+    p.add_argument("--costs-json", default=None, dest="costs_json", help="Multi-cost JSON array, e.g. '[{\"type\":\"mp\",\"amount\":20},{\"type\":\"hp\",\"amount\":10},{\"type\":\"cast\",\"amount\":1.2}]'")
+    p.add_argument("--cast-time", type=float, default=None, dest="cast_time")
+    p.add_argument("--cast-anim", default=None, dest="cast_anim")
+    p.add_argument("--cast-fx-style", default=None, dest="cast_fx_style")
     p.add_argument("--cooldown", type=float, default=None)
     p.add_argument("--unlock-level", type=int, default=None, dest="unlock_level")
     p.add_argument("--cast-glyph", default=None, dest="cast_glyph", help="Hanja/Hangul glyph for circular Dosul halo (empty string clears)")
@@ -1168,6 +1176,7 @@ def main(argv=None) -> int:
             elif sc == "create":
                 efs = json.loads(args.effects_json) if args.effects_json else []
                 pbonus = json.loads(args.passive_bonus_json) if args.passive_bonus_json else None
+                costs_list = json.loads(args.costs_json) if args.costs_json else None
                 halo_col = [int(x.strip()) for x in args.cast_halo_color.split(",")] if args.cast_halo_color else None
                 glyph_col = [int(x.strip()) for x in args.cast_glyph_color.split(",")] if args.cast_glyph_color else None
                 res = core.create_skill(
@@ -1177,6 +1186,8 @@ def main(argv=None) -> int:
                     passive_threshold=args.passive_threshold, passive_bonus_stats=pbonus,
                     cast_glyph=args.cast_glyph, cast_halo_color=halo_col,
                     cast_glyph_color=glyph_col, cast_halo_duration=args.cast_halo_duration,
+                    costs=costs_list, cast_time=args.cast_time, cast_anim=args.cast_anim,
+                    cast_fx_style=args.cast_fx_style,
                 )
                 _emit(res, as_json)
             elif sc == "duplicate":
@@ -1184,10 +1195,12 @@ def main(argv=None) -> int:
                 _emit(res, as_json)
             elif sc == "set-meta":
                 updates = {}
-                for k in ("name", "school", "kind", "passive_trigger", "passive_threshold", "description", "icon_art_id", "cost_type", "cost_amount", "cooldown", "unlock_level", "cast_glyph", "cast_halo_duration"):
+                for k in ("name", "school", "kind", "passive_trigger", "passive_threshold", "description", "icon_art_id", "cost_type", "cost_amount", "cast_time", "cast_anim", "cast_fx_style", "cooldown", "unlock_level", "cast_glyph", "cast_halo_duration"):
                     v = getattr(args, k, None)
                     if v is not None:
                         updates[k] = v
+                if args.costs_json is not None:
+                    updates["costs"] = json.loads(args.costs_json)
                 if args.cast_halo_color is not None:
                     updates["cast_halo_color"] = [int(x.strip()) for x in args.cast_halo_color.split(",")]
                 if args.cast_glyph_color is not None:

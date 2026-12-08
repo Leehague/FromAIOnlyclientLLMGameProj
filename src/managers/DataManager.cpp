@@ -938,6 +938,56 @@ static SkillSpec ParseSkillSpecJson(const json& s) {
     spec.costType = ParseSkillCostType(s.value("cost_type", "none"));
     spec.costAmount = std::max(0, s.value("cost_amount", 0));
     spec.castTime = std::clamp(s.value("cast_time", 0.0f), 0.0f, 15.0f);
+    spec.costs.clear();
+    if (s.contains("costs") && s.at("costs").is_array()) {
+        for (const auto& c : s.at("costs")) {
+            if (!c.is_object()) continue;
+            SkillCostType ct = ParseSkillCostType(c.value("type", "none"));
+            if (ct == SkillCostType::None) continue;
+            float amt = c.value("amount", 0.0f);
+            if (ct == SkillCostType::Cast) {
+                amt = std::clamp(amt, 0.05f, 15.0f);
+            } else {
+                amt = std::max(0.0f, amt);
+                if (amt <= 0.0f) continue;
+            }
+            spec.costs.push_back(SkillCostEntry{ct, amt});
+        }
+    }
+    if (spec.costs.empty()) {
+        // Synthesize multi-cost list from legacy single cost_type/cost_amount + cast_time
+        if (spec.costType == SkillCostType::Mp || spec.costType == SkillCostType::Energy || spec.costType == SkillCostType::Hp) {
+            if (spec.costAmount > 0) {
+                spec.costs.push_back(SkillCostEntry{spec.costType, static_cast<float>(spec.costAmount)});
+            }
+        }
+        float effCast = (spec.castTime > 0.0f)
+            ? spec.castTime
+            : ((spec.costType == SkillCostType::Cast) ? ((spec.costAmount > 0) ? static_cast<float>(spec.costAmount) : 1.5f) : 0.0f);
+        if (effCast > 0.0f) {
+            spec.costs.push_back(SkillCostEntry{SkillCostType::Cast, effCast});
+        }
+    } else {
+        // Mirror primary resource & cast duration back to legacy fields for backward compatibility
+        bool setPrimary = false;
+        float totalCast = 0.0f;
+        for (const auto& c : spec.costs) {
+            if (c.type == SkillCostType::Cast) {
+                totalCast += c.amount;
+            } else if (!setPrimary) {
+                spec.costType = c.type;
+                spec.costAmount = static_cast<int>(std::round(c.amount));
+                setPrimary = true;
+            }
+        }
+        if (totalCast > 0.0f && spec.castTime <= 0.0f) {
+            spec.castTime = std::clamp(totalCast, 0.05f, 15.0f);
+        }
+        if (!setPrimary && totalCast > 0.0f) {
+            spec.costType = SkillCostType::Cast;
+            spec.costAmount = 0;
+        }
+    }
     spec.castAnim = s.value("cast_anim", "");
     spec.castAnimArtId = std::max(0, s.value("cast_anim_art_id", 0));
     spec.castFxStyle = s.value("cast_fx_style", "qi_gather");
