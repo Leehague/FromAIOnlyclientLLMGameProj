@@ -23,3 +23,7 @@ art_staging/*
 
 # Local Track A balance QA RL experiments (kept out of production data/rl_models/)
 experiments/
+
+# Raw uncompressed audio source files (WAV masters kept local; OGG assets go in assets/music/)
+musicsrc/
+
