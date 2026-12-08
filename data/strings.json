@@ -520,7 +520,7 @@
     "sysmenu.btn_load": "불러오기",
     "sysmenu.btn_delete": "삭제",
     "sysmenu.btn_resume": "계속하기 (ESC)",
-    "sysmenu.hint": "ESC 키로 시스템 메뉴를 열고 닫을 수 있으며, O 키로 조작키 설정 탭을 바로 열 수 있습니다.",
+    "sysmenu.hint": "ESC: 최상위 창 닫기 / 시스템 메뉴 토글  |  O: 조작키 설정  |  각 UI 창 상단 제목을 드래그해 위치 이동 가능",
     "toast.save_deleted": "슬롯 {0} 저장 기록을 삭제했습니다.",
     "itembar.hint_short": "좌:사용 우:교체",
     "ui.inv_quickslot": "슬롯 등록",

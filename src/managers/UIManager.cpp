@@ -104,16 +104,20 @@ std::string UIManager::ResolveOverworldMapId(const std::string& mapId) const {
     return mapId;
 }
 
-void UIManager::OpenWorldMap(bool fullFieldMode) {
-    CloseAllPanels();
+void UIManager::OpenWorldMap(bool fullFieldMode, bool preserveSystemMenu) {
+    if (!preserveSystemMenu) {
+        CloseAllPanels();
+    }
     EnsureWorldMapThumbnails();
     m_worldMapOpen = true;
     m_worldMapFullFieldMode = fullFieldMode;
     m_selectedWorldMapId = ResolveOverworldMapId(GameManager::Get().Map().GetCurrentMapId());
+    BringPanelToFront("world_map_panel");
 }
 
 void UIManager::CloseWorldMap() {
     m_worldMapOpen = false;
+    if (m_draggingPanelId == "world_map_panel") m_draggingPanelId.clear();
 }
 
 void UIManager::CloseAllPanels() {
@@ -137,6 +141,9 @@ void UIManager::CloseAllPanels() {
     m_waitingRebind = false;
     m_nameInputFocused = false;
     m_exitDialogOpen = false;
+    m_draggingPanelId.clear();
+    m_panelZOrder.clear();
+    m_lastPanelRects.clear();
 }
 
 void UIManager::RefreshSaveSlotCache() {
@@ -158,6 +165,26 @@ void UIManager::OpenSystemMenu(int initialTab) {
     m_systemMenuTab = (initialTab == 1) ? 1 : 0;
     RefreshSaveSlotCache();
     m_exitDialogOpen = true;
+    BringPanelToFront("exit_panel");
+}
+
+void UIManager::OpenUtilityPanelFromSystemMenu(const std::string& panelId) {
+    // Keep the ESC system menu open underneath while opening & focusing the requested utility panel on top!
+    if (panelId == "stats_panel") {
+        m_statsOpen = true;
+        BringPanelToFront("stats_panel");
+    } else if (panelId == "skill_panel") {
+        m_skillBookOpen = true;
+        BringPanelToFront("skill_panel");
+    } else if (panelId == "inventory_panel") {
+        m_inventoryOpen = true;
+        BringPanelToFront("inventory_panel");
+    } else if (panelId == "quest_log_panel") {
+        m_questLogOpen = true;
+        BringPanelToFront("quest_log_panel");
+    } else if (panelId == "world_map_panel") {
+        OpenWorldMap(false, true);
+    }
 }
 
 void UIManager::OpenExitDialog() {
@@ -167,6 +194,193 @@ void UIManager::OpenExitDialog() {
 void UIManager::CloseExitDialog() {
     m_exitDialogOpen = false;
     m_waitingRebind = false;
+    if (m_draggingPanelId == "exit_panel") m_draggingPanelId.clear();
+}
+
+bool UIManager::IsPanelOpenById(const std::string& panelId) const {
+    if (panelId == "exit_panel")      return m_exitDialogOpen;
+    if (panelId == "dialogue_panel")  return m_dialogueOpen;
+    if (panelId == "shop_panel")      return m_shopOpen;
+    if (panelId == "service_panel")   return m_serviceOpen;
+    if (panelId == "inventory_panel") return m_inventoryOpen;
+    if (panelId == "quest_log_panel") return m_questLogOpen;
+    if (panelId == "skill_panel")     return m_skillBookOpen;
+    if (panelId == "stats_panel")     return m_statsOpen;
+    if (panelId == "world_map_panel") return m_worldMapOpen;
+    if (panelId == "dev_panel")       return GameManager::Get().IsDevModeEnabled();
+    return false;
+}
+
+void UIManager::BringPanelToFront(const std::string& panelId) {
+    if (panelId.empty()) return;
+    auto it = std::find(m_panelZOrder.begin(), m_panelZOrder.end(), panelId);
+    if (it != m_panelZOrder.end()) {
+        m_panelZOrder.erase(it);
+    }
+    m_panelZOrder.push_back(panelId);
+}
+
+std::string UIManager::GetTopmostOpenPanelId() const {
+    for (auto it = m_panelZOrder.rbegin(); it != m_panelZOrder.rend(); ++it) {
+        if (*it == "dev_panel") continue;
+        if (IsPanelOpenById(*it)) return *it;
+    }
+    return "";
+}
+
+void UIManager::SetPanelDragOffset(const std::string& panelId, Vector2 offset) {
+    if (panelId.empty()) return;
+    m_panelOffsets[panelId] = offset;
+}
+
+Vector2 UIManager::GetPanelDragOffset(const std::string& panelId) const {
+    auto it = m_panelOffsets.find(panelId);
+    if (it != m_panelOffsets.end()) return it->second;
+    return Vector2{0.0f, 0.0f};
+}
+
+void UIManager::ResetAllPanelOffsets() {
+    m_panelOffsets.clear();
+    m_draggingPanelId.clear();
+}
+
+bool UIManager::CloseTopmostUtilityPanel() {
+    for (auto it = m_panelZOrder.rbegin(); it != m_panelZOrder.rend(); ++it) {
+        const std::string& id = *it;
+        if (id == "exit_panel" || id == "dev_panel") continue;
+        if (!IsPanelOpenById(id)) continue;
+        if (id == "world_map_panel")      CloseWorldMap();
+        else if (id == "stats_panel")     m_statsOpen = false;
+        else if (id == "skill_panel")     m_skillBookOpen = false;
+        else if (id == "inventory_panel") m_inventoryOpen = false;
+        else if (id == "quest_log_panel") m_questLogOpen = false;
+        else if (id == "shop_panel")      m_shopOpen = false;
+        else if (id == "service_panel")   m_serviceOpen = false;
+        else if (id == "dialogue_panel")  m_dialogueOpen = false;
+        if (m_draggingPanelId == id) m_draggingPanelId.clear();
+        return true;
+    }
+    return false;
+}
+
+void UIManager::EnsureOpenPanelsInZOrder() {
+    static const char* kAllPanels[] = {
+        "dialogue_panel", "shop_panel", "service_panel",
+        "inventory_panel", "quest_log_panel", "skill_panel",
+        "stats_panel", "world_map_panel", "exit_panel"
+    };
+    for (const char* pid : kAllPanels) {
+        if (IsPanelOpenById(pid)) {
+            if (std::find(m_panelZOrder.begin(), m_panelZOrder.end(), pid) == m_panelZOrder.end()) {
+                m_panelZOrder.push_back(pid);
+            }
+        }
+    }
+    // Prune closed panels from Z-order & last-rect cache
+    m_panelZOrder.erase(
+        std::remove_if(m_panelZOrder.begin(), m_panelZOrder.end(),
+                       [this](const std::string& id) {
+                           if (!IsPanelOpenById(id)) {
+                               m_lastPanelRects.erase(id);
+                               return true;
+                           }
+                           return false;
+                       }),
+        m_panelZOrder.end());
+}
+
+bool UIManager::IsPanelInteractive(const std::string& panelId) const {
+    if (panelId.empty()) return !m_exitDialogOpen && m_draggingPanelId.empty();
+    if (!m_draggingPanelId.empty()) return (m_draggingPanelId == panelId);
+
+    Vector2 mp = GetMousePosition();
+    // Walk front-to-back: if any open higher panel covers the cursor, lower panels cannot be clicked.
+    for (auto it = m_panelZOrder.rbegin(); it != m_panelZOrder.rend(); ++it) {
+        const std::string& id = *it;
+        if (!IsPanelOpenById(id)) continue;
+        if (id == panelId) return true;
+        auto rectIt = m_lastPanelRects.find(id);
+        if (rectIt != m_lastPanelRects.end() && CheckCollisionPointRec(mp, rectIt->second)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Rectangle UIManager::ApplyDraggablePanelRect(const std::string& panelId, Rectangle baseRect,
+                                             float dragBarHeight, float dragBarMaxWidth) {
+    auto& gm = GameManager::Get();
+    float sw = static_cast<float>(gm.GetScreenWidthPx());
+    float sh = static_cast<float>(gm.GetScreenHeightPx());
+
+    Vector2& off = m_panelOffsets[panelId];
+    auto clampRect = [&](Rectangle& r) {
+        float minX = 6.0f - std::max(0.0f, r.width - 140.0f);
+        float maxX = std::max(minX, sw - 140.0f);
+        if (r.width <= sw - 12.0f) {
+            minX = 6.0f;
+            maxX = sw - r.width - 6.0f;
+        }
+        float minY = 6.0f;
+        float maxY = std::max(minY, sh - std::min(r.height, 64.0f) - 6.0f);
+        if (r.height <= sh - 12.0f) {
+            maxY = sh - r.height - 6.0f;
+        }
+        r.x = std::clamp(r.x, minX, maxX);
+        r.y = std::clamp(r.y, minY, maxY);
+    };
+
+    Rectangle rect{baseRect.x + off.x, baseRect.y + off.y, baseRect.width, baseRect.height};
+    clampRect(rect);
+    off.x = rect.x - baseRect.x;
+    off.y = rect.y - baseRect.y;
+
+    Vector2 mp = GetMousePosition();
+    float barW = (dragBarMaxWidth > 0.0f) ? std::min(dragBarMaxWidth, rect.width) : rect.width;
+    Rectangle dragStrip{rect.x, rect.y, barW, dragBarHeight};
+
+    if (m_draggingPanelId == panelId) {
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            rect.x = mp.x - m_dragGrabOffset.x;
+            rect.y = mp.y - m_dragGrabOffset.y;
+            clampRect(rect);
+            off.x = rect.x - baseRect.x;
+            off.y = rect.y - baseRect.y;
+        } else {
+            m_draggingPanelId.clear();
+        }
+    } else if (m_draggingPanelId.empty() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && IsPanelInteractive(panelId)) {
+        if (CheckCollisionPointRec(mp, rect)) {
+            if (panelId != "dev_panel") {
+                BringPanelToFront(panelId);
+            }
+            if (CheckCollisionPointRec(mp, dragStrip)) {
+                m_draggingPanelId = panelId;
+                m_dragGrabOffset = Vector2{mp.x - rect.x, mp.y - rect.y};
+            }
+        }
+    }
+
+    m_lastPanelRects[panelId] = rect;
+    return rect;
+}
+
+void UIManager::DrawDragGripIndicator(Rectangle panel, float dragBarHeight, float dragBarMaxWidth) const {
+    float barW = (dragBarMaxWidth > 0.0f) ? std::min(dragBarMaxWidth, panel.width) : panel.width;
+    Rectangle dragStrip{panel.x + 4.0f, panel.y + 2.0f, std::max(24.0f, barW - 8.0f), std::max(12.0f, dragBarHeight - 4.0f)};
+    Vector2 mp = GetMousePosition();
+    bool isDragging = (!m_activeRenderPanelId.empty() && m_draggingPanelId == m_activeRenderPanelId);
+    bool hover = isDragging || (m_draggingPanelId.empty() && IsPanelInteractive(m_activeRenderPanelId) && CheckCollisionPointRec(mp, dragStrip));
+    if (hover) {
+        DrawRectangleRounded(dragStrip, 0.25f, 4, Color{174, 48, 40, static_cast<unsigned char>(isDragging ? 34 : 18)});
+    }
+    // Subtle 3-dot centered top drag handle
+    float cx = panel.x + barW * 0.5f;
+    float cy = panel.y + 6.5f;
+    Color dotCol = hover ? HanjiTheme::kSealRed : Color{130, 110, 86, 140};
+    DrawCircle(static_cast<int>(cx - 8.0f), static_cast<int>(cy), 1.8f, dotCol);
+    DrawCircle(static_cast<int>(cx), static_cast<int>(cy), 1.8f, dotCol);
+    DrawCircle(static_cast<int>(cx + 8.0f), static_cast<int>(cy), 1.8f, dotCol);
 }
 
 bool UIManager::IsBlockingGameplayInput() const {
@@ -664,7 +878,7 @@ void UIManager::Update(float dt) {
     auto& gm = GameManager::Get();
     auto& input = gm.Input();
 
-    // Top-level Unified ESC System Menu (Save/Load Slots + Keybindings + Exit) takes highest input priority
+    // Top-level Unified ESC System Menu (keeps utility panels usable on top, ESC pops topmost first!)
     if (m_exitDialogOpen) {
         if (m_waitingRebind) {
             if (IsKeyPressed(KEY_ESCAPE)) {
@@ -680,12 +894,45 @@ void UIManager::Update(float dt) {
             return;
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
+            if (CloseTopmostUtilityPanel()) {
+                return;
+            }
             CloseExitDialog();
             return;
         }
+        if (gm.GetScreen() == GameScreen::Playing) {
+            if (input.IsActionPressed(InputAction::CharacterStats)) {
+                if (m_statsOpen && GetTopmostOpenPanelId() == "stats_panel") m_statsOpen = false;
+                else OpenUtilityPanelFromSystemMenu("stats_panel");
+                return;
+            }
+            if (input.IsActionPressed(InputAction::SkillBook)) {
+                if (m_skillBookOpen && GetTopmostOpenPanelId() == "skill_panel") m_skillBookOpen = false;
+                else OpenUtilityPanelFromSystemMenu("skill_panel");
+                return;
+            }
+            if (input.IsActionPressed(InputAction::Inventory)) {
+                if (m_inventoryOpen && GetTopmostOpenPanelId() == "inventory_panel") m_inventoryOpen = false;
+                else OpenUtilityPanelFromSystemMenu("inventory_panel");
+                return;
+            }
+            if (input.IsActionPressed(InputAction::QuestLog)) {
+                if (m_questLogOpen && GetTopmostOpenPanelId() == "quest_log_panel") m_questLogOpen = false;
+                else OpenUtilityPanelFromSystemMenu("quest_log_panel");
+                return;
+            }
+            if (input.IsActionPressed(InputAction::WorldMap)) {
+                if (m_worldMapOpen && GetTopmostOpenPanelId() == "world_map_panel") CloseWorldMap();
+                else OpenUtilityPanelFromSystemMenu("world_map_panel");
+                return;
+            }
+        }
         if (input.IsActionPressed(InputAction::Settings)) {
-            if (m_systemMenuTab == 1) CloseExitDialog();
-            else m_systemMenuTab = 1;
+            if (m_systemMenuTab == 1 && GetTopmostOpenPanelId() == "exit_panel") CloseExitDialog();
+            else {
+                m_systemMenuTab = 1;
+                BringPanelToFront("exit_panel");
+            }
             return;
         }
         return;
@@ -721,19 +968,19 @@ void UIManager::Update(float dt) {
     if (!m_dialogueOpen && !m_shopOpen && !m_serviceOpen) {
         if (input.IsActionPressed(InputAction::Inventory)) {
             m_inventoryOpen = !m_inventoryOpen;
-            if (m_inventoryOpen) { m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
+            if (m_inventoryOpen) { m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; BringPanelToFront("inventory_panel"); }
         }
         if (input.IsActionPressed(InputAction::QuestLog)) {
             m_questLogOpen = !m_questLogOpen;
-            if (m_questLogOpen) { m_inventoryOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
+            if (m_questLogOpen) { m_inventoryOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; BringPanelToFront("quest_log_panel"); }
         }
         if (input.IsActionPressed(InputAction::SkillBook)) {
             m_skillBookOpen = !m_skillBookOpen;
-            if (m_skillBookOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
+            if (m_skillBookOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_statsOpen = false; m_worldMapOpen = false; m_settingsOpen = false; BringPanelToFront("skill_panel"); }
         }
         if (input.IsActionPressed(InputAction::CharacterStats)) {
             m_statsOpen = !m_statsOpen;
-            if (m_statsOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_skillBookOpen = false; m_worldMapOpen = false; m_settingsOpen = false; }
+            if (m_statsOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_skillBookOpen = false; m_worldMapOpen = false; m_settingsOpen = false; BringPanelToFront("stats_panel"); }
         }
         if (input.IsActionPressed(InputAction::WorldMap)) {
             if (m_worldMapOpen) CloseWorldMap();
@@ -907,7 +1154,12 @@ void UIManager::DrawSumukhwaBackdrop(int sw, int sh, Color topCol, Color bottomC
 }
 
 bool UIManager::DrawButton(Rectangle rect, const std::string& label, Color bg, Color hoverBg, bool ignoreExitModal) const {
-    bool blocked = m_exitDialogOpen && !ignoreExitModal;
+    bool blocked = false;
+    if (!m_activeRenderPanelId.empty()) {
+        blocked = !IsPanelInteractive(m_activeRenderPanelId) || !m_draggingPanelId.empty();
+    } else {
+        blocked = (m_exitDialogOpen && !ignoreExitModal) || !m_draggingPanelId.empty();
+    }
     Vector2 mp = GetMousePosition();
     bool hover = !blocked && CheckCollisionPointRec(mp, rect);
     DrawRectangleRounded(Rectangle{rect.x + 1.5f, rect.y + 2.0f, rect.width, rect.height}, 0.16f, 6, Color{34, 26, 18, 68});
@@ -1053,7 +1305,15 @@ void UIManager::RenderTitleScreen() {
     }
 
     RenderSettingsPanel();
-    RenderExitDialog();
+    if (m_exitDialogOpen) {
+        EnsureOpenPanelsInZOrder();
+        int sw = gm.GetScreenWidthPx();
+        int sh = gm.GetScreenHeightPx();
+        DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 155});
+        m_activeRenderPanelId = "exit_panel";
+        RenderExitDialog();
+        m_activeRenderPanelId.clear();
+    }
     RenderToasts();
 }
 
@@ -1758,11 +2018,13 @@ void UIManager::RenderDialoguePanel() {
         }
     }
 
+    box = ApplyDraggablePanelRect("dialogue_panel", box, 36.0f);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(box, bg, border, true);
+    DrawDragGripIndicator(box, 36.0f);
 
     std::string speaker = GetCurrentDialogueSpeaker();
     int portraitArtId = GetCurrentDialoguePortraitArtId();
@@ -1906,12 +2168,13 @@ void UIManager::RenderShopPanel() {
     if (!npc) return;
 
     const HudWidgetSpec* spec = data.GetHudWidget("shop_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{306.0f, 108.0f, 668.0f, 502.0f});
+    Rectangle panel = ApplyDraggablePanelRect("shop_panel", WidgetRect(spec, Rectangle{306.0f, 108.0f, 668.0f, 502.0f}), 40.0f);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(panel, bg, border, true);
+    DrawDragGripIndicator(panel, 40.0f);
 
     res.DrawTextKRFit(data.FormatText("ui.shop_header_fmt", {npc->name, std::to_string(eco.GetGold())}),
                       panel.x + 22, panel.y + 15, std::max(100.0f, panel.width - 44.0f), 19.5f, accent, 13.0f, 0);
@@ -1996,11 +2259,13 @@ void UIManager::RenderNpcServicePanel() {
     const HudWidgetSpec* spec = data.GetHudWidget("shop_panel");
     Rectangle panel = WidgetRect(spec, Rectangle{306.0f, 120.0f, 668.0f, 460.0f});
     panel.height = std::min(panel.height, 444.0f);
+    panel = ApplyDraggablePanelRect("service_panel", panel, 40.0f);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(panel, bg, border, true);
+    DrawDragGripIndicator(panel, 40.0f);
 
     std::string roleTitleKey = "npc.service_title_blacksmith";
     if (npc->role == "innkeeper") roleTitleKey = "npc.service_title_innkeeper";
@@ -2156,12 +2421,13 @@ void UIManager::RenderInventoryPanel() {
     auto& eco = gm.Economy();
 
     const HudWidgetSpec* spec = data.GetHudWidget("inventory_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{336.0f, 128.0f, 608.0f, 462.0f});
+    Rectangle panel = ApplyDraggablePanelRect("inventory_panel", WidgetRect(spec, Rectangle{336.0f, 128.0f, 608.0f, 462.0f}), 40.0f);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kJade;
 
     DrawHanjiPanel(panel, bg, border, true);
+    DrawDragGripIndicator(panel, 40.0f);
 
     res.DrawTextKRFit(data.GetText("ui.inv_title"), panel.x + 22, panel.y + 15, panel.width - 44, 19.5f, accent, 13.0f, 0);
 
@@ -2257,12 +2523,15 @@ void UIManager::RenderQuestLogPanel() {
     const auto& quests = gm.Quests();
 
     const HudWidgetSpec* spec = data.GetHudWidget("quest_log_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{326.0f, 138.0f, 628.0f, 442.0f});
+    Rectangle basePanel = WidgetRect(spec, Rectangle{326.0f, 138.0f, 628.0f, 442.0f});
+    float dragMaxW = std::max(140.0f, basePanel.width - 280.0f);
+    Rectangle panel = ApplyDraggablePanelRect("quest_log_panel", basePanel, 40.0f, dragMaxW);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(panel, bg, border, true);
+    DrawDragGripIndicator(panel, 40.0f, dragMaxW);
 
     res.DrawTextKRFit(data.GetText("ui.quest_log_title"), panel.x + 22, panel.y + 14, 240.0f, 19.5f, accent, 13.0f, 0);
 
@@ -2309,7 +2578,7 @@ void UIManager::RenderQuestLogPanel() {
     const int kPerPage = 3;
     int maxScroll = std::max(0, totalVisibleCount - kPerPage);
     float wheel = GetMouseWheelMove();
-    if (!m_exitDialogOpen && wheel != 0.0f) {
+    if (IsPanelInteractive("quest_log_panel") && wheel != 0.0f) {
         m_questLogScroll -= (wheel > 0.0f) ? 1 : -1;
     }
     m_questLogScroll = std::clamp(m_questLogScroll, 0, maxScroll);
@@ -2437,12 +2706,15 @@ void UIManager::RenderSkillPanel() {
     const auto& player = ent.GetPlayer();
 
     const HudWidgetSpec* spec = data.GetHudWidget("skill_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{206.0f, 70.0f, 868.0f, 578.0f});
+    Rectangle basePanel = WidgetRect(spec, Rectangle{206.0f, 70.0f, 868.0f, 578.0f});
+    float dragMaxW = std::max(160.0f, basePanel.width - 460.0f);
+    Rectangle panel = ApplyDraggablePanelRect("skill_panel", basePanel, 44.0f, dragMaxW);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(panel, bg, border, true);
+    DrawDragGripIndicator(panel, 44.0f, dragMaxW);
 
     res.DrawTextKRFit(data.GetText("skill.panel_title"), panel.x + 22, panel.y + 12, panel.width - 475, 20.0f, accent, 13.0f, 0);
 
@@ -2493,7 +2765,7 @@ void UIManager::RenderSkillPanel() {
     const float slotH = 44.0f;
     const float slotsStartY = panel.y + 58.0f;
     Vector2 mp = GetMousePosition();
-    bool mouseClick = !m_exitDialogOpen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    bool mouseClick = IsPanelInteractive("skill_panel") && m_draggingPanelId.empty() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 
     for (int i = 0; i < unlockedSlots; ++i) {
         int col = i % slotsPerRow;
@@ -2762,7 +3034,7 @@ void UIManager::RenderSkillPanel() {
     int maxScroll = std::max(0, totalRows - visibleRows);
 
     float wheel = GetMouseWheelMove();
-    if (!m_exitDialogOpen && wheel != 0.0f) {
+    if (IsPanelInteractive("skill_panel") && wheel != 0.0f) {
         m_skillBookScroll -= (wheel > 0.0f) ? 1 : -1;
     }
     m_skillBookScroll = std::clamp(m_skillBookScroll, 0, maxScroll);
@@ -2861,12 +3133,13 @@ void UIManager::RenderStatsPanel() {
     const auto& player = ent.GetPlayer();
 
     const HudWidgetSpec* spec = data.GetHudWidget("stats_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{216.0f, 82.0f, 848.0f, 554.0f});
+    Rectangle panel = ApplyDraggablePanelRect("stats_panel", WidgetRect(spec, Rectangle{216.0f, 82.0f, 848.0f, 554.0f}), 40.0f);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(panel, bg, border, true);
+    DrawDragGripIndicator(panel, 40.0f);
 
     res.DrawTextKRFit(data.GetText("stats.panel_title"), panel.x + 22, panel.y + 14, panel.width - 260, 20.5f, accent, 13.0f, 0);
     std::string ptsTxt = data.FormatText("stats.points_fmt", {std::to_string(player.statPoints)});
@@ -3043,18 +3316,15 @@ void UIManager::RenderExitDialog() {
     auto& input = gm.Input();
     auto& save = gm.Save();
 
-    int sw = gm.GetScreenWidthPx();
-    int sh = gm.GetScreenHeightPx();
-    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 165});
-
     const HudWidgetSpec* spec = data.GetHudWidget("exit_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{176.0f, 42.0f, 928.0f, 636.0f});
+    Rectangle panel = ApplyDraggablePanelRect("exit_panel", WidgetRect(spec, Rectangle{176.0f, 42.0f, 928.0f, 636.0f}), 42.0f);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     bool inGame = (gm.GetScreen() != GameScreen::Title);
     DrawHanjiPanel(panel, bg, border, true);
+    DrawDragGripIndicator(panel, 42.0f);
 
     // 1. Header: Title + current player status (when in-game)
     const std::string& title = inGame ? data.GetText("sysmenu.title") : data.GetText("sysmenu.title_lobby");
@@ -3091,31 +3361,27 @@ void UIManager::RenderExitDialog() {
         float ux = panel.x + 24.0f;
 
         if (DrawButton(Rectangle{ux, utilY, utilW, utilH}, statsLbl, HanjiTheme::kBronze, HanjiTheme::kWoodHover, true)) {
-            CloseAllPanels();
-            m_statsOpen = true;
+            OpenUtilityPanelFromSystemMenu("stats_panel");
             return;
         }
         ux += utilW + utilGap;
         if (DrawButton(Rectangle{ux, utilY, utilW, utilH}, skillLbl, HanjiTheme::kBronze, HanjiTheme::kWoodHover, true)) {
-            CloseAllPanels();
-            m_skillBookOpen = true;
+            OpenUtilityPanelFromSystemMenu("skill_panel");
             return;
         }
         ux += utilW + utilGap;
         if (DrawButton(Rectangle{ux, utilY, utilW, utilH}, invLbl, HanjiTheme::kBronze, HanjiTheme::kWoodHover, true)) {
-            CloseAllPanels();
-            m_inventoryOpen = true;
+            OpenUtilityPanelFromSystemMenu("inventory_panel");
             return;
         }
         ux += utilW + utilGap;
         if (DrawButton(Rectangle{ux, utilY, utilW, utilH}, questLbl, HanjiTheme::kBronze, HanjiTheme::kWoodHover, true)) {
-            CloseAllPanels();
-            m_questLogOpen = true;
+            OpenUtilityPanelFromSystemMenu("quest_log_panel");
             return;
         }
         ux += utilW + utilGap;
         if (DrawButton(Rectangle{ux, utilY, utilW, utilH}, mapLbl, HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
-            OpenWorldMap(false);
+            OpenUtilityPanelFromSystemMenu("world_map_panel");
             return;
         }
         tabY = utilY + utilH + 8.0f;
@@ -3425,17 +3691,16 @@ void UIManager::RenderWorldMapPanel() {
     const auto& ent = gm.Entities();
     const auto& quests = gm.Quests();
 
-    int sw = gm.GetScreenWidthPx();
-    int sh = gm.GetScreenHeightPx();
-    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 165});
-
     const HudWidgetSpec* spec = data.GetHudWidget("world_map_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{70.0f, 42.0f, 1140.0f, 636.0f});
+    Rectangle basePanel = WidgetRect(spec, Rectangle{70.0f, 42.0f, 1140.0f, 636.0f});
+    float dragMaxW = std::max(240.0f, basePanel.width - 560.0f);
+    Rectangle panel = ApplyDraggablePanelRect("world_map_panel", basePanel, 48.0f, dragMaxW);
     Color panelBg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color panelBorder = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(panel, panelBg, panelBorder, true);
+    DrawDragGripIndicator(panel, 48.0f, dragMaxW);
 
     std::string curMapId = mapMgr.GetCurrentMapId();
     std::string curOverworldId = ResolveOverworldMapId(curMapId);
@@ -3761,7 +4026,7 @@ void UIManager::RenderWorldMapPanel() {
 
     // 6. Overlay ALL Field Maps directly on top of the Korean Peninsula!
     Vector2 mousePos = GetMousePosition();
-    bool leftClicked = !m_exitDialogOpen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    bool leftClicked = IsPanelInteractive("world_map_panel") && m_draggingPanelId.empty() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     float pulse = 2.2f * std::sin(static_cast<float>(GetTime()) * 5.0f);
 
     // Sort so selected & current map render on top of overlapping pins
@@ -4128,8 +4393,23 @@ void UIManager::RenderMindscapeDecisionOverlay() {
     }
 }
 
+void UIManager::RenderManagedPanelById(const std::string& panelId) {
+    m_activeRenderPanelId = panelId;
+    if (panelId == "dialogue_panel")       RenderDialoguePanel();
+    else if (panelId == "shop_panel")      RenderShopPanel();
+    else if (panelId == "service_panel")   RenderNpcServicePanel();
+    else if (panelId == "inventory_panel") RenderInventoryPanel();
+    else if (panelId == "quest_log_panel") RenderQuestLogPanel();
+    else if (panelId == "skill_panel")     RenderSkillPanel();
+    else if (panelId == "stats_panel")     RenderStatsPanel();
+    else if (panelId == "world_map_panel") RenderWorldMapPanel();
+    else if (panelId == "exit_panel")      RenderExitDialog();
+    m_activeRenderPanelId.clear();
+}
+
 void UIManager::Render() {
-    GameScreen screen = GameManager::Get().GetScreen();
+    auto& gm = GameManager::Get();
+    GameScreen screen = gm.GetScreen();
     if (screen == GameScreen::Title) {
         RenderTitleScreen();
         return;
@@ -4142,25 +4422,33 @@ void UIManager::Render() {
     RenderActionBar();
     RenderItemQuickBar();
     RenderRLDebugOverlay();
+    m_activeRenderPanelId = "dev_panel";
     RenderDevBalancePanel();
+    m_activeRenderPanelId.clear();
     RenderToasts();
 
-    RenderDialoguePanel();
-    RenderShopPanel();
-    RenderNpcServicePanel();
-    RenderInventoryPanel();
-    RenderQuestLogPanel();
-    RenderSkillPanel();
-    RenderStatsPanel();
-    RenderWorldMapPanel();
+    // Ensure legacy settings flag routes into unified ESC menu before Z-order pass
     RenderSettingsPanel();
+    EnsureOpenPanelsInZOrder();
+
+    if (m_exitDialogOpen || m_worldMapOpen) {
+        DrawRectangle(0, 0, gm.GetScreenWidthPx(), gm.GetScreenHeightPx(), Color{24, 18, 12, 150});
+    }
+
+    // Snapshot Z-order since clicking a background panel promotes it to front
+    auto zSnapshot = m_panelZOrder;
+    for (const auto& pid : zSnapshot) {
+        if (IsPanelOpenById(pid)) {
+            RenderManagedPanelById(pid);
+        }
+    }
+
     RenderMindscapeDecisionOverlay();
 
     if (screen == GameScreen::GameOver) RenderGameOverOverlay();
     else if (screen == GameScreen::Victory) RenderVictoryOverlay();
 
-    RenderExitDialog();
-    if (m_exitDialogOpen) RenderToasts();
+    if (!zSnapshot.empty()) RenderToasts();
 }
 
 void UIManager::RenderRLDebugOverlay() const {
@@ -4239,9 +4527,10 @@ void UIManager::RenderDevBalancePanel() {
     const MapSpec* curMap = gm.Map().GetCurrentMapSpec();
 
     float sw = static_cast<float>(gm.GetScreenWidthPx());
-    Rectangle box{sw - 318.0f, 198.0f, 304.0f, 412.0f};
+    Rectangle box = ApplyDraggablePanelRect("dev_panel", Rectangle{sw - 318.0f, 198.0f, 304.0f, 412.0f}, 30.0f);
     DrawRectangleRec(box, Color{16, 18, 28, 228});
     DrawRectangleLinesEx(box, 1.8f, Color{245, 195, 65, 235});
+    DrawDragGripIndicator(box, 30.0f);
 
     res.DrawTextKRFit(data.GetText("dev.title"), box.x + 10.0f, box.y + 8.0f, box.width - 20.0f, 16.0f, GOLD);
 

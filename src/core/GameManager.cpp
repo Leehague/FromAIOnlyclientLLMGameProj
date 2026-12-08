@@ -905,10 +905,31 @@ int GameManager::RunSmokeTestVerification() {
             std::cerr << "[SmokeTest] FAIL: SaveManager::GetSlotSummary failed to parse saved slot\n";
             return 24;
         }
+        // Verify launching utility panels from ESC keeps ESC menu open underneath & supports drag offsets + Z-order
+        m_uiManager->OpenUtilityPanelFromSystemMenu("stats_panel");
+        m_uiManager->SetPanelDragOffset("exit_panel", Vector2{-30.0f, 10.0f});
+        m_uiManager->SetPanelDragOffset("stats_panel", Vector2{45.0f, -15.0f});
+        RenderFrame();
+        if (!m_uiManager->IsExitDialogOpen() || !m_uiManager->IsStatsOpen() ||
+            m_uiManager->GetTopmostOpenPanelId() != "stats_panel" ||
+            std::fabs(m_uiManager->GetPanelDragOffset("stats_panel").x - 45.0f) > 1.0f) {
+            m_saveManager->DeleteSave(kExitTestSlot);
+            std::cerr << "[SmokeTest] FAIL: ESC utility overlay or panel drag offset failed\n";
+            return 33;
+        }
+        m_uiManager->OpenUtilityPanelFromSystemMenu("world_map_panel");
+        RenderFrame();
+        if (!m_uiManager->IsExitDialogOpen() || !m_uiManager->IsWorldMapOpen() ||
+            m_uiManager->GetTopmostOpenPanelId() != "world_map_panel") {
+            m_saveManager->DeleteSave(kExitTestSlot);
+            std::cerr << "[SmokeTest] FAIL: ESC world map overlay did not keep ESC menu open\n";
+            return 34;
+        }
+        m_uiManager->ResetAllPanelOffsets();
+        m_uiManager->CloseAllPanels();
         m_saveManager->DeleteSave(kExitTestSlot);
-        m_uiManager->CloseExitDialog();
         m_shouldQuit = false;
-        std::cout << "[SmokeTest] Unified ESC System Menu (Utility Links + Multi-Slot Save/Load + Keybindings + Exit) verified\n";
+        std::cout << "[SmokeTest] Unified ESC System Menu (Non-Closing Utility Overlays + Z-Order + Drag + Save/Load + Keybinds) verified\n";
     }
 
     // Test Dedicated Consumable Quick-Item Bar (4 freely assignable slots, right-click cycle, 0.4s global cooldown, Save/Load)

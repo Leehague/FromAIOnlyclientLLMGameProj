@@ -43,9 +43,13 @@ public:
     int GetCurrentDialoguePortraitArtId() const;
     void PushToast(const std::string& text, Color color = GOLD, float duration = 2.5f);
 
-    void OpenWorldMap(bool fullFieldMode = false);
+    void OpenWorldMap(bool fullFieldMode = false, bool preserveSystemMenu = false);
     void CloseWorldMap();
     bool IsWorldMapOpen() const { return m_worldMapOpen; }
+    bool IsStatsOpen() const { return m_statsOpen; }
+    bool IsSkillBookOpen() const { return m_skillBookOpen; }
+    bool IsInventoryOpen() const { return m_inventoryOpen; }
+    bool IsQuestLogOpen() const { return m_questLogOpen; }
     size_t GetCachedWorldMapThumbCount() const { return m_worldMapThumbs.size(); }
     size_t GetVisibleQuestLogCount(bool completedTab = false) const;
 
@@ -54,10 +58,18 @@ public:
     bool IsSettingsOpen() const { return m_settingsOpen || (m_exitDialogOpen && m_systemMenuTab == 1); }
     void OpenExitDialog();
     void OpenSystemMenu(int initialTab = 0);
+    void OpenUtilityPanelFromSystemMenu(const std::string& panelId);
     int GetSystemMenuTab() const { return m_systemMenuTab; }
     void CloseExitDialog();
     bool IsExitDialogOpen() const { return m_exitDialogOpen; }
     void RefreshSaveSlotCache();
+
+    // Window Z-order & click-and-drag state (also used by automated smoke tests)
+    void BringPanelToFront(const std::string& panelId);
+    std::string GetTopmostOpenPanelId() const;
+    void SetPanelDragOffset(const std::string& panelId, Vector2 offset);
+    Vector2 GetPanelDragOffset(const std::string& panelId) const;
+    void ResetAllPanelOffsets();
 
 private:
     void UpdateLobbyNameInput(float dt);
@@ -117,6 +129,14 @@ private:
                       float fontSize, int shieldOverlay = 0, int maxVal = 1) const;
     void DrawSumukhwaBackdrop(int sw, int sh, Color topCol, Color bottomCol) const;
     bool DrawButton(Rectangle rect, const std::string& label, Color bg, Color hoverBg, bool ignoreExitModal = false) const;
+    bool IsPanelOpenById(const std::string& panelId) const;
+    bool IsPanelInteractive(const std::string& panelId) const;
+    bool CloseTopmostUtilityPanel();
+    void EnsureOpenPanelsInZOrder();
+    Rectangle ApplyDraggablePanelRect(const std::string& panelId, Rectangle baseRect,
+                                      float dragBarHeight = 40.0f, float dragBarMaxWidth = -1.0f);
+    void DrawDragGripIndicator(Rectangle panel, float dragBarHeight = 40.0f, float dragBarMaxWidth = -1.0f) const;
+    void RenderManagedPanelById(const std::string& panelId);
     static void PopLastUtf8Char(std::string& s);
     static size_t CountUtf8Chars(const std::string& s);
 
@@ -132,6 +152,14 @@ private:
     bool m_exitDialogOpen = false;
     int m_systemMenuTab = 0; // 0=Save/Load Slots, 1=Keybinding Settings
     std::array<SaveSlotSummary, SaveManager::kMaxManualSlots> m_saveSlotCache{};
+
+    // Multi-window Z-order & click-and-drag window manager state
+    std::vector<std::string> m_panelZOrder;
+    std::unordered_map<std::string, Vector2> m_panelOffsets;
+    std::unordered_map<std::string, Rectangle> m_lastPanelRects;
+    std::string m_draggingPanelId;
+    Vector2 m_dragGrabOffset{0.0f, 0.0f};
+    std::string m_activeRenderPanelId;
 
     struct WorldMapThumb {
         Texture2D tex{};
