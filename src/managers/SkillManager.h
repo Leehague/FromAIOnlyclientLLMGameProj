@@ -52,13 +52,20 @@ public:
     float GetGyeonggongCooldown() const { return m_gyeonggongCooldown; }
     bool TryCastGyeonggong(bool ignoreCooldown = false);
 
-    // Resource cost & casting (Active skills)
+    // Resource cost & casting (Active skills — including Casting/Channeling with stun cancel)
     bool CanPayCost(const SkillSpec& spec) const;
     bool TryCastSlot(int slotIdx);
     bool TryCastSkillById(const std::string& skillId, bool ignoreCooldown = false);
     bool CastSkillFromItem(const std::string& skillId);
     bool ExecuteMirrorSkill(const std::string& skillId, Vector2 origin, Vector2 dir, int mirrorAtk, float mirrorDosulMult);
     std::string FormatSkillCostText(const SkillSpec& spec) const;
+
+    bool IsCasting() const { return m_activeCast.active; }
+    const ActiveSkillCastState& GetActiveCast() const { return m_activeCast; }
+    float GetCastProgress() const;
+    bool IsCastMoveLocked() const;
+    bool CancelActiveCast(bool dueToStun = false, bool showFeedback = true);
+    void OnPlayerStunned();
 
     // Mastery Tier System (1성..12성 대성, 극성) & System Breakthrough Quests
     SkillMasteryState GetSkillMastery(const std::string& skillId) const;
@@ -88,6 +95,8 @@ public:
 
 private:
     void RegisterBuiltinEffects();
+    bool StartSkillCast(const SkillSpec& spec, int slotIdx, bool ignoreCooldown);
+    bool CompleteSkillExecution(const SkillSpec& spec, int slotIdx, bool ignoreCooldown);
     bool DeductCost(const SkillSpec& spec, bool showToast);
     void ShowInsufficientCostFeedback(const SkillSpec& spec) const;
     void RecordSkillCastMastery(const SkillSpec& spec);
@@ -115,5 +124,6 @@ private:
     std::vector<std::string> m_unlockedSkills;
     std::unordered_map<std::string, float> m_passiveCooldowns;
     std::unordered_map<std::string, SkillMasteryState> m_mastery;
+    ActiveSkillCastState m_activeCast;
     bool m_inPassiveTrigger = false;
 };

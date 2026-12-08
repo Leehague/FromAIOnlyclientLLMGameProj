@@ -195,6 +195,8 @@ private:
     void MoveEntityWithCollision(Vector2& pos, float radius, Vector2 delta);
 
     void RenderPlayer() const;
+    void RenderPlayerCastingFx(bool foregroundPass) const;
+    void RenderPlayerCastBar() const;
     void RenderPlayerDosulHalo() const;
     void RenderPlayerDosulGlyphOverlay() const;
     void RenderNpc(const NpcEntity& npc) const;

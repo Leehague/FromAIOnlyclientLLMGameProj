@@ -23,7 +23,8 @@ enum class AnimState {
     Walk,
     Attack,
     Roll,
-    DosulCast
+    DosulCast,
+    Meditate
 };
 
 enum class GameScreen {
@@ -92,7 +93,8 @@ enum class SkillCostType {
     None,
     Mp,
     Energy,
-    Hp
+    Hp,
+    Cast
 };
 
 enum class SkillSchool {
@@ -155,6 +157,13 @@ struct SkillSpec {
     int iconArtId = 602;
     SkillCostType costType = SkillCostType::Mp;
     int costAmount = 0;
+    float castTime = 0.0f;                   // Casting / channeling duration in seconds (0 = instant)
+    std::string castAnim;                    // "" | "meditate" | "dosul"
+    int castAnimArtId = 0;                   // Optional explicit sprite sheet Art ID override during cast
+    std::string castFxStyle = "qi_gather";   // "qi_gather" | "dosul_circle" | "charge_aura"
+    Color castFxColor{105, 222, 245, 225};   // Animated casting FX color
+    bool castCancelOnStun = true;            // Interrupts cast & cancels skill when stunned
+    bool castMoveLocked = true;              // Locks movement/attack during cast
     float cooldown = 3.0f;
     int unlockLevel = 1;
     std::string castGlyph; // Optional Hanja/Hangul glyph shown inside circular Dosul halo behind player
@@ -165,6 +174,23 @@ struct SkillSpec {
     float masteryGainPerCast = 8.0f;       // Mastery % gained by this skill per cast (0..100%)
     float passiveMasteryGainPerCast = 2.0f;// Slower mastery % gained by basePassiveId per cast
     std::vector<SkillEffectSpec> effects;
+
+    float GetEffectiveCastTime() const {
+        if (castTime > 0.0f) return castTime;
+        if (costType == SkillCostType::Cast) {
+            return (costAmount > 0) ? static_cast<float>(costAmount) : 1.5f;
+        }
+        return 0.0f;
+    }
+};
+
+struct ActiveSkillCastState {
+    bool active = false;
+    std::string skillId;
+    int slotIndex = -1; // >=0 active slot, -1 direct cast, -2 gyeonggong
+    float elapsed = 0.0f;
+    float duration = 0.0f;
+    bool ignoreCooldown = false;
 };
 
 struct SkillMasteryState {
@@ -343,6 +369,7 @@ struct PlayerAnimSpec {
     int attackDrawArtId = 106;  // 공격 3타 / 발도 검기 (Draw Cleave)
     int rollArtId = 104;
     int dosulArtId = 107;       // 도술 시전 모션 (Two-finger Taoist mudra cast)
+    int meditateArtId = 0;      // 운기조식 가부좌 명상 모션 (Art ID 108, 0 또는 미매핑 시 폴백)
     int frameWidth = 48;
     int frameHeight = 48;
     float renderWidth = 48.0f;  // World-space display size (decoupled from source texture pixel resolution)
@@ -355,6 +382,7 @@ struct PlayerAnimSpec {
     float rollFps = 13.5f;
     float dosulFps = 10.5f;
     float dosulDuration = 0.38f;
+    float meditateFps = 5.0f;
 };
 
 struct StartItemEntry {

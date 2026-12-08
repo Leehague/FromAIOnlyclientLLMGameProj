@@ -54,6 +54,7 @@
     "attack_draw_art_id": 106,
     "roll_art_id": 104,
     "dosul_art_id": 107,
+    "meditate_art_id": 0,
     "frame_width": 96,
     "frame_height": 96,
     "render_width": 48,
@@ -65,6 +66,7 @@
     "attack_fps": 15.0,
     "roll_fps": 13.5,
     "dosul_fps": 10.5,
-    "dosul_duration": 0.38
+    "dosul_duration": 0.38,
+    "meditate_fps": 5.0
   }
 }

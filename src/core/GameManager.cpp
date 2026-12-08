@@ -1342,13 +1342,41 @@ int GameManager::RunSmokeTestVerification() {
             return 89;
         }
 
-        // Dedicated recovery skills: inner_breath_meditation (MP) & spirit_draw_ritual (Energy + '氣' halo)
+        // Dedicated recovery skills: inner_breath_meditation (2.2s Casting + Meditate anim + Stun cancel -> MP) & spirit_draw_ritual (Energy + '氣' halo)
         auto& pMut = m_entityManager->GetPlayerMutable();
         pMut.mp = 10.0f;
         pMut.energy = 10.0f;
+        pMut.status.stunTimer = 0.0f;
+
+        // 1. Verify Casting starts in Meditate pose, does NOT restore MP immediately, and cancels completely on Stun
         if (!m_skillManager->TryCastSkillById("inner_breath_meditation", true) ||
-            m_entityManager->GetPlayer().mp < 50.0f) {
-            std::cerr << "[SmokeTest] FAIL: inner_breath_meditation failed to restore MP\n";
+            !m_skillManager->IsCasting() ||
+            m_entityManager->GetPlayer().animState != AnimState::Meditate ||
+            m_entityManager->GetPlayer().mp >= 25.0f) {
+            std::cerr << "[SmokeTest] FAIL: inner_breath_meditation did not enter casting/meditate state\n";
+            return 90;
+        }
+        m_skillManager->Update(0.5f);
+        RenderFrame(); // Renders animated qi_gather casting FX & overhead cast progress bar
+        pMut.status.stunTimer = 0.6f;
+        m_skillManager->OnPlayerStunned();
+        if (m_skillManager->IsCasting() || m_entityManager->GetPlayer().mp >= 25.0f) {
+            std::cerr << "[SmokeTest] FAIL: Stun did not cancel active skill casting\n";
+            return 90;
+        }
+
+        // 2. Verify full 2.2s cast completes and restores MP (+45)
+        pMut.status.stunTimer = 0.0f;
+        pMut.mp = 10.0f;
+        if (!m_skillManager->TryCastSkillById("inner_breath_meditation", true) || !m_skillManager->IsCasting()) {
+            std::cerr << "[SmokeTest] FAIL: inner_breath_meditation failed to restart cast\n";
+            return 90;
+        }
+        for (int step = 0; step < 25; ++step) {
+            m_skillManager->Update(0.1f);
+        }
+        if (m_skillManager->IsCasting() || m_entityManager->GetPlayer().mp < 50.0f) {
+            std::cerr << "[SmokeTest] FAIL: inner_breath_meditation failed to complete cast and restore MP\n";
             return 90;
         }
         if (!m_skillManager->TryCastSkillById("spirit_draw_ritual", true) ||

@@ -614,6 +614,7 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
     m_player.dashIsRoll = false;
     m_player.dosulCastTimer = 0.0f;
     m_player.dosulHaloTimer = 0.0f;
+    GameManager::Get().Skills().CancelActiveCast(false, false);
     m_gatherCooldowns.clear();
     m_relayPulses.clear();
     m_captainAlerted = false;
@@ -1020,9 +1021,14 @@ void EntityManager::UpdatePlayer(float dt) {
     m_player.energy = std::min(static_cast<float>(m_player.maxEnergy), m_player.energy + m_player.energyRegenPerSec * dt);
     m_player.status.Update(dt);
 
-    // Block movement/combat inputs while modal UI, headless RL control, or player stun is active
+    // Block movement/combat inputs while modal UI, headless RL control, player stun, or move-locked skill cast is active
     bool uiBlocking = m_headlessPlayerControlled || ui.IsBlockingGameplayInput();
     bool stunned = m_player.status.IsStunned();
+    auto& skillsMgr = GameManager::Get().Skills();
+    if (stunned && skillsMgr.IsCasting()) {
+        skillsMgr.OnPlayerStunned();
+    }
+    bool castLocked = skillsMgr.IsCastMoveLocked();
     const auto& input = GameManager::Get().Input();
 
     // Quick consumable hotkeys (freely assignable 4 slots with 0.4s global cooldown)
@@ -1036,7 +1042,7 @@ void EntityManager::UpdatePlayer(float dt) {
     }
 
     // Interact with NPC, map puzzle/clue/stealth/escort object, interact-only warp, or nearby herb tile
-    if (!uiBlocking && !stunned && input.IsActionPressed(InputAction::Interact)) {
+    if (!uiBlocking && !stunned && !castLocked && input.IsActionPressed(InputAction::Interact)) {
         if (const NpcSpec* npc = FindNearestInteractableNpc(54.0f)) {
             ui.InteractWithNpc(*npc);
             return;
@@ -1055,7 +1061,7 @@ void EntityManager::UpdatePlayer(float dt) {
     // 8-Direction Movement Input (customizable via InputManager)
     float ix = 0.0f;
     float iy = 0.0f;
-    if (!uiBlocking && !stunned) {
+    if (!uiBlocking && !stunned && !castLocked) {
         if (input.IsActionDown(InputAction::MoveLeft))  ix -= 1.0f;
         if (input.IsActionDown(InputAction::MoveRight)) ix += 1.0f;
         if (input.IsActionDown(InputAction::MoveUp))    iy -= 1.0f;
@@ -1069,7 +1075,7 @@ void EntityManager::UpdatePlayer(float dt) {
     }
 
     // Roll Input (뇌려타곤 — short moderate-speed continuous evasion roll with dedicated 8-dir roll animation)
-    if (!uiBlocking && !stunned && input.IsActionPressed(InputAction::Dash) && m_player.dashCooldownTimer <= 0.0f && m_player.dashTimer <= 0.0f) {
+    if (!uiBlocking && !stunned && !castLocked && input.IsActionPressed(InputAction::Dash) && m_player.dashCooldownTimer <= 0.0f && m_player.dashTimer <= 0.0f) {
         m_player.dashTimer = spec.dashDuration;
         m_player.dashDurationTotal = std::max(0.05f, spec.dashDuration);
         m_player.dashCooldownTimer = spec.dashCooldown;
@@ -1086,8 +1092,8 @@ void EntityManager::UpdatePlayer(float dt) {
         m_player.animTimer = 0.0f;
     }
 
-    // Melee Attack Input (customizable key or Left Mouse; blocked mid-roll)
-    bool attackPressed = !uiBlocking && !stunned && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll) &&
+    // Melee Attack Input (customizable key or Left Mouse; blocked mid-roll and mid-cast)
+    bool attackPressed = !uiBlocking && !stunned && !castLocked && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll) &&
         (input.IsActionPressed(InputAction::Attack) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
     if (attackPressed && m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) {
         if (m_player.disguise.active) {
@@ -1145,8 +1151,11 @@ void EntityManager::UpdatePlayer(float dt) {
         }
     }
 
-    // Action timers & AnimState priority: Roll > DosulCast > Attack > Walk/Idle
-    if (m_player.dashTimer > 0.0f && m_player.dashIsRoll) {
+    // Action timers & AnimState priority: ActiveCast(Meditate/DosulCast) > Roll > DosulCast > Attack > Walk/Idle
+    if (skillsMgr.IsCasting()) {
+        const SkillSpec* castSpec = GameManager::Get().Data().GetSkillSpec(skillsMgr.GetActiveCast().skillId);
+        m_player.animState = (castSpec && castSpec->castAnim == "meditate") ? AnimState::Meditate : AnimState::DosulCast;
+    } else if (m_player.dashTimer > 0.0f && m_player.dashIsRoll) {
         m_player.animState = AnimState::Roll;
     } else if (m_player.dosulCastTimer > 0.0f) {
         m_player.dosulCastTimer = std::max(0.0f, m_player.dosulCastTimer - dt);
@@ -1163,11 +1172,18 @@ void EntityManager::UpdatePlayer(float dt) {
     }
 
     // 8-Direction Sprite Frame Advancement
-    if (m_player.animState == AnimState::Roll) {
+    if (m_player.animState == AnimState::Meditate) {
+        float fps = std::max(1.0f, spec.anim.meditateFps);
+        m_player.animTimer += dt * fps;
+        if (m_player.animTimer >= 1.0f) {
+            m_player.animTimer -= 1.0f;
+            m_player.animFrame = (m_player.animFrame + 1) % std::max(1, spec.anim.framesPerRow);
+        }
+    } else if (m_player.animState == AnimState::Roll) {
         float progress = 1.0f - std::clamp(m_player.dashTimer / std::max(0.05f, m_player.dashDurationTotal), 0.0f, 1.0f);
         m_player.animFrame = std::clamp(static_cast<int>(progress * static_cast<float>(spec.anim.framesPerRow)),
                                         0, std::max(0, spec.anim.framesPerRow - 1));
-    } else if (m_player.animState == AnimState::DosulCast) {
+    } else if (m_player.animState == AnimState::DosulCast && !skillsMgr.IsCasting()) {
         float progress = 1.0f - std::clamp(m_player.dosulCastTimer / std::max(0.05f, m_player.dosulCastDurationTotal), 0.0f, 1.0f);
         m_player.animFrame = std::clamp(static_cast<int>(progress * static_cast<float>(spec.anim.framesPerRow)),
                                         0, std::max(0, spec.anim.framesPerRow - 1));
@@ -1175,6 +1191,7 @@ void EntityManager::UpdatePlayer(float dt) {
         float fps = spec.anim.idleFps;
         if (m_player.animState == AnimState::Walk) fps = spec.anim.walkFps;
         else if (m_player.animState == AnimState::Attack) fps = spec.anim.attackFps;
+        else if (m_player.animState == AnimState::DosulCast) fps = spec.anim.dosulFps;
 
         m_player.animTimer += dt * fps;
         if (m_player.animTimer >= 1.0f) {
@@ -3186,6 +3203,111 @@ void EntityManager::RenderMirrorSelf() const {
     }
 }
 
+void EntityManager::RenderPlayerCastingFx(bool foregroundPass) const {
+    const auto& skills = GameManager::Get().Skills();
+    if (!skills.IsCasting()) return;
+    const auto& cast = skills.GetActiveCast();
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(cast.skillId);
+    if (!spec) return;
+
+    float prog = skills.GetCastProgress();
+    float timeSec = static_cast<float>(GetTime());
+    Color fx = spec->castFxColor;
+    auto withA = [](Color c, float alpha01) -> Color {
+        int a = static_cast<int>(std::round(static_cast<float>(c.a) * std::clamp(alpha01, 0.0f, 1.0f)));
+        c.a = static_cast<unsigned char>(std::clamp(a, 0, 255));
+        return c;
+    };
+
+    Vector2 feet{m_player.pos.x, m_player.pos.y + 6.0f};
+    Vector2 core{m_player.pos.x, m_player.pos.y - 4.0f};
+    float pulse = 0.5f + 0.5f * std::sin(timeSec * 6.0f);
+
+    if (!foregroundPass) {
+        // Background pass: Ground glowing lotus/meridian ring + expanding aura under seated/casting character
+        float outerRx = 22.0f + 5.0f * prog + 2.0f * pulse;
+        float outerRy = outerRx * 0.48f;
+        Color gradInner = withA(fx, 0.36f + 0.24f * prog);
+        Color gradOuter{fx.r, fx.g, fx.b, 0};
+        DrawCircleGradient(static_cast<int>(core.x), static_cast<int>(core.y), 24.0f + 10.0f * prog + 3.0f * pulse, gradInner, gradOuter);
+
+        DrawEllipse(static_cast<int>(feet.x), static_cast<int>(feet.y), outerRx, outerRy, withA(fx, 0.16f + 0.14f * prog));
+        DrawEllipseLines(static_cast<int>(feet.x), static_cast<int>(feet.y), outerRx, outerRy, withA(fx, 0.85f));
+        DrawEllipseLines(static_cast<int>(feet.x), static_cast<int>(feet.y), outerRx * 0.68f, outerRy * 0.68f, withA(Color{252, 240, 190, 255}, 0.65f + 0.25f * pulse));
+
+        // 8 rotating meridian petals / rune spokes on the ground ring
+        int petals = (spec->castFxStyle == "charge_aura") ? 6 : 8;
+        float rot = timeSec * (spec->castFxStyle == "dosul_circle" ? 1.4f : 1.0f);
+        for (int i = 0; i < petals; ++i) {
+            float ang = rot + static_cast<float>(i) * (2.0f * PI / static_cast<float>(petals));
+            Vector2 p0{feet.x + std::cos(ang) * (outerRx * 0.55f), feet.y + std::sin(ang) * (outerRy * 0.55f)};
+            Vector2 p1{feet.x + std::cos(ang) * (outerRx * 1.08f), feet.y + std::sin(ang) * (outerRy * 1.08f)};
+            DrawLineEx(p0, p1, 1.3f, withA(fx, 0.70f));
+            DrawCircleV(p1, 1.8f, withA(Color{255, 248, 220, 255}, 0.78f));
+        }
+
+        // Expanding rhythmic qi wave ring
+        float wavePhase = std::fmod(timeSec * 1.35f, 1.0f);
+        float wRx = 10.0f + wavePhase * 28.0f;
+        DrawEllipseLines(static_cast<int>(feet.x), static_cast<int>(feet.y), wRx, wRx * 0.48f, withA(fx, (1.0f - wavePhase) * 0.75f));
+    } else {
+        // Foreground pass: 8 inward-spiraling spirit qi orbs flowing into dantian + rising lotus wisps
+        for (int k = 0; k < 8; ++k) {
+            float phase = std::fmod(timeSec * 1.25f + static_cast<float>(k) * 0.125f, 1.0f);
+            float inv = 1.0f - phase; // 1 at outer rim -> 0 at dantian core
+            float ang = timeSec * 2.2f + static_cast<float>(k) * (2.0f * PI / 8.0f) + phase * 1.6f;
+            float rad = 6.0f + inv * 34.0f;
+            Vector2 orb{
+                core.x + std::cos(ang) * rad,
+                core.y + std::sin(ang) * (rad * 0.52f) + (inv * 8.0f) - phase * 6.0f
+            };
+            float orbAlpha = std::sin(phase * PI) * (0.65f + 0.35f * prog);
+            Color orbCol = (k % 2 == 0) ? fx : Color{250, 242, 200, 255};
+            DrawCircleV(orb, 2.8f + 1.4f * (1.0f - inv), withA(orbCol, orbAlpha * 0.40f));
+            DrawCircleV(orb, 1.4f + 0.7f * (1.0f - inv), withA(Color{255, 255, 255, 255}, orbAlpha * 0.92f));
+        }
+    }
+}
+
+void EntityManager::RenderPlayerCastBar() const {
+    const auto& skills = GameManager::Get().Skills();
+    if (!skills.IsCasting()) return;
+    const auto& cast = skills.GetActiveCast();
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+    const SkillSpec* spec = data.GetSkillSpec(cast.skillId);
+    if (!spec) return;
+
+    const auto& pSpec = data.GetPlayerSpec();
+    float rh = (pSpec.anim.renderHeight > 1.0f) ? pSpec.anim.renderHeight : static_cast<float>(pSpec.anim.frameHeight);
+    float prog = skills.GetCastProgress();
+    float rem = std::max(0.0f, cast.duration - cast.elapsed);
+
+    char secBuf[16];
+    std::snprintf(secBuf, sizeof(secBuf), "%.1f", rem);
+    std::string label = data.FormatText("skill.casting_bar_fmt", {spec->name, std::string(secBuf)});
+
+    float barW = 74.0f;
+    float barH = 7.0f;
+    float bx = m_player.pos.x - barW * 0.5f;
+    float by = m_player.pos.y - rh * 0.65f - 14.0f;
+
+    // Label above bar
+    float tw = res.MeasureTextKR(label, 9.5f);
+    Rectangle lblBg{m_player.pos.x - tw * 0.5f - 4.0f, by - 13.0f, tw + 8.0f, 11.5f};
+    DrawRectangleRounded(lblBg, 0.3f, 4, Color{20, 18, 24, 205});
+    res.DrawTextKR(label, m_player.pos.x - tw * 0.5f, by - 12.0f, 9.5f, Color{245, 242, 224, 255});
+
+    // Bar track + animated fill
+    Rectangle track{bx, by, barW, barH};
+    DrawRectangleRounded(track, 0.35f, 4, Color{24, 20, 18, 225});
+    if (prog > 0.01f) {
+        Rectangle fill{bx + 1.0f, by + 1.0f, std::max(2.0f, (barW - 2.0f) * prog), barH - 2.0f};
+        DrawRectangleRounded(fill, 0.35f, 4, spec->castFxColor);
+    }
+    DrawRectangleRoundedLinesEx(track, 0.35f, 4, 0.9f, Color{236, 204, 128, 235});
+}
+
 void EntityManager::RenderPlayerDosulHalo() const {
     if (m_player.dosulHaloTimer <= 0.0f) return;
     const auto& res = GameManager::Get().Resources();
@@ -3432,8 +3554,22 @@ void EntityManager::RenderPlayer() const {
     const ItemVisualSpec* armorVis  = eqArmor  ? &eqArmor->visual  : nullptr;
     const ItemVisualSpec* weaponVis = eqWeapon ? &eqWeapon->visual : nullptr;
 
+    const auto& skills = GameManager::Get().Skills();
     int artId = spec.anim.idleArtId;
-    if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
+    if (m_player.animState == AnimState::Meditate) {
+        int desiredArt = 0;
+        if (skills.IsCasting()) {
+            if (const SkillSpec* cSpec = data.GetSkillSpec(skills.GetActiveCast().skillId)) {
+                if (cSpec->castAnimArtId > 0 && res.HasTexture(cSpec->castAnimArtId)) {
+                    desiredArt = cSpec->castAnimArtId;
+                }
+            }
+        }
+        if (desiredArt == 0 && spec.anim.meditateArtId > 0 && res.HasTexture(spec.anim.meditateArtId)) {
+            desiredArt = spec.anim.meditateArtId;
+        }
+        artId = (desiredArt > 0) ? desiredArt : spec.anim.dosulArtId;
+    } else if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
     else if (m_player.animState == AnimState::DosulCast) artId = spec.anim.dosulArtId;
     else if (m_player.animState == AnimState::Walk) artId = spec.anim.walkArtId;
     else if (m_player.animState == AnimState::Attack) {
@@ -3467,6 +3603,11 @@ void EntityManager::RenderPlayer() const {
         Color outer{inner.r, inner.g, inner.b, 0};
         DrawCircleGradient(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 2.0f),
                            18.0f + pulse * 4.0f, inner, outer);
+    }
+
+    // Background casting / meditation FX (ground meridian ring & rising qi aura)
+    if (skills.IsCasting()) {
+        RenderPlayerCastingFx(false);
     }
 
     // Dynamic behind-character circular Dosul halo FX with JSON-specified Hanja/Hangul glyph
@@ -3537,7 +3678,8 @@ void EntityManager::RenderPlayer() const {
     bool showSocketWeapon = (eqWeapon != nullptr && weaponVis != nullptr &&
                              weaponVis->weaponArtId > 0 &&
                              m_player.animState != AnimState::Roll &&
-                             m_player.animState != AnimState::DosulCast);
+                             m_player.animState != AnimState::DosulCast &&
+                             m_player.animState != AnimState::Meditate);
     WeaponSocketPose weaponPose = showSocketWeapon ? computeWeaponSocket() : WeaponSocketPose{};
 
     auto drawSocketWeapon = [&](Color bodyTint) {
@@ -3617,6 +3759,12 @@ void EntityManager::RenderPlayer() const {
     // Subtle pass-2 ethereal rim glow so any lower glyph strokes behind the hat brim remain legible
     if (m_player.dosulHaloTimer > 0.0f && !m_player.dosulHaloGlyph.empty()) {
         RenderPlayerDosulGlyphOverlay();
+    }
+
+    // Foreground casting particles + overhead casting progress bar
+    if (skills.IsCasting()) {
+        RenderPlayerCastingFx(true);
+        RenderPlayerCastBar();
     }
 
     // Show herb gather prompt when standing on/near an available herb patch with active gather quest

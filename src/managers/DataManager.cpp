@@ -18,6 +18,7 @@ static SkillCostType ParseSkillCostType(const std::string& s) {
     if (s == "mp") return SkillCostType::Mp;
     if (s == "energy") return SkillCostType::Energy;
     if (s == "hp") return SkillCostType::Hp;
+    if (s == "cast") return SkillCostType::Cast;
     return SkillCostType::None;
 }
 
@@ -316,6 +317,7 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.attackDrawArtId = a.value("attack_draw_art_id", 106);
         m_playerSpec.anim.rollArtId = a.value("roll_art_id", 104);
         m_playerSpec.anim.dosulArtId = a.value("dosul_art_id", 107);
+        m_playerSpec.anim.meditateArtId = a.value("meditate_art_id", 0);
         m_playerSpec.anim.frameWidth = a.value("frame_width", 48);
         m_playerSpec.anim.frameHeight = a.value("frame_height", 48);
         m_playerSpec.anim.renderWidth = a.value("render_width", static_cast<float>(m_playerSpec.anim.frameWidth));
@@ -328,6 +330,7 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.rollFps = a.value("roll_fps", 13.5f);
         m_playerSpec.anim.dosulFps = a.value("dosul_fps", 10.5f);
         m_playerSpec.anim.dosulDuration = a.value("dosul_duration", 0.38f);
+        m_playerSpec.anim.meditateFps = a.value("meditate_fps", 5.0f);
         return true;
     } catch (const std::exception& e) {
         std::cerr << "[DataManager] Error parsing player.json: " << e.what() << "\n";
@@ -932,6 +935,13 @@ static SkillSpec ParseSkillSpecJson(const json& s) {
     spec.iconArtId = s.value("icon_art_id", 602);
     spec.costType = ParseSkillCostType(s.value("cost_type", "none"));
     spec.costAmount = std::max(0, s.value("cost_amount", 0));
+    spec.castTime = std::clamp(s.value("cast_time", 0.0f), 0.0f, 15.0f);
+    spec.castAnim = s.value("cast_anim", "");
+    spec.castAnimArtId = std::max(0, s.value("cast_anim_art_id", 0));
+    spec.castFxStyle = s.value("cast_fx_style", "qi_gather");
+    spec.castFxColor = ParseColorRGBA(s, "cast_fx_color", Color{105, 222, 245, 225});
+    spec.castCancelOnStun = s.value("cast_cancel_on_stun", true);
+    spec.castMoveLocked = s.value("cast_move_locked", true);
     spec.cooldown = std::max(0.0f, s.value("cooldown", spec.kind == SkillKind::Passive ? 0.0f : 3.0f));
     spec.unlockLevel = std::max(1, s.value("unlock_level", 1));
     spec.castGlyph = s.value("cast_glyph", "");

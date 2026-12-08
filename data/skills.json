@@ -789,10 +789,21 @@
       "school": "martial",
       "kind": "active",
       "passive_trigger": "none",
-      "description": "호흡을 가다듬어 단전의 내공을 45 회복합니다. 낮은 자연 회복을 보완하는 기본 무공 운기법입니다.",
+      "description": "2.2초간 가부좌를 틀고 호흡을 가다듬어 단전의 내공을 45 회복합니다. 시전 중 기절(스턴)에 걸리면 운기조식이 취소됩니다.",
       "icon_art_id": 506,
-      "cost_type": "none",
+      "cost_type": "cast",
       "cost_amount": 0,
+      "cast_time": 2.2,
+      "cast_anim": "meditate",
+      "cast_fx_style": "qi_gather",
+      "cast_fx_color": [
+        95,
+        222,
+        245,
+        230
+      ],
+      "cast_cancel_on_stun": true,
+      "cast_move_locked": true,
       "cooldown": 9.0,
       "unlock_level": 1,
       "effects": [

@@ -52,6 +52,7 @@ void SkillManager::Shutdown() {
     m_unlockedSkills.clear();
     m_passiveCooldowns.clear();
     m_mastery.clear();
+    m_activeCast = ActiveSkillCastState{};
     m_inPassiveTrigger = false;
 }
 
@@ -91,6 +92,7 @@ void SkillManager::Reset() {
     m_unlockedSkills.clear();
     m_passiveCooldowns.clear();
     m_mastery.clear();
+    m_activeCast = ActiveSkillCastState{};
     m_inPassiveTrigger = false;
 
     int startLvl = data.GetPlayerSpec().startLevel;
@@ -319,6 +321,7 @@ bool SkillManager::CanPayCost(const SkillSpec& spec) const {
     const auto& player = GameManager::Get().Entities().GetPlayer();
     switch (spec.costType) {
         case SkillCostType::None:   return true;
+        case SkillCostType::Cast:   return true;
         case SkillCostType::Mp:     return player.mp >= static_cast<float>(spec.costAmount);
         case SkillCostType::Energy: return player.energy >= static_cast<float>(spec.costAmount);
         case SkillCostType::Hp:     return player.hp > spec.costAmount; // Cannot self-kill with HP cost
@@ -339,6 +342,7 @@ void SkillManager::ShowInsufficientCostFeedback(const SkillSpec& spec) const {
             GameManager::Get().AddToast(data.GetText("toast.skill_insufficient_hp"), RED, 1.8f);
             break;
         case SkillCostType::None:
+        case SkillCostType::Cast:
             break;
     }
 }
@@ -350,7 +354,8 @@ bool SkillManager::DeductCost(const SkillSpec& spec, bool showToast) {
     }
     auto& player = GameManager::Get().Entities().GetPlayerMutable();
     switch (spec.costType) {
-        case SkillCostType::None:   break;
+        case SkillCostType::None:
+        case SkillCostType::Cast:   break;
         case SkillCostType::Mp:     player.mp = std::max(0.0f, player.mp - static_cast<float>(spec.costAmount)); break;
         case SkillCostType::Energy: player.energy = std::max(0.0f, player.energy - static_cast<float>(spec.costAmount)); break;
         case SkillCostType::Hp:     player.hp = std::max(1, player.hp - spec.costAmount); break;
@@ -360,11 +365,33 @@ bool SkillManager::DeductCost(const SkillSpec& spec, bool showToast) {
 
 std::string SkillManager::FormatSkillCostText(const SkillSpec& spec) const {
     const auto& data = GameManager::Get().Data();
+    auto fmtSec = [](float sec) {
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "%.1f", sec);
+        return std::string(buf);
+    };
+    float effCast = spec.GetEffectiveCastTime();
     switch (spec.costType) {
-        case SkillCostType::Mp:     return data.FormatText("skill.cost_mp_fmt", {std::to_string(spec.costAmount)});
-        case SkillCostType::Energy: return data.FormatText("skill.cost_energy_fmt", {std::to_string(spec.costAmount)});
-        case SkillCostType::Hp:     return data.FormatText("skill.cost_hp_fmt", {std::to_string(spec.costAmount)});
-        case SkillCostType::None:   return data.GetText("skill.cost_none");
+        case SkillCostType::Mp: {
+            std::string base = data.FormatText("skill.cost_mp_fmt", {std::to_string(spec.costAmount)});
+            if (effCast > 0.0f) base += " · " + data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
+            return base;
+        }
+        case SkillCostType::Energy: {
+            std::string base = data.FormatText("skill.cost_energy_fmt", {std::to_string(spec.costAmount)});
+            if (effCast > 0.0f) base += " · " + data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
+            return base;
+        }
+        case SkillCostType::Hp: {
+            std::string base = data.FormatText("skill.cost_hp_fmt", {std::to_string(spec.costAmount)});
+            if (effCast > 0.0f) base += " · " + data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
+            return base;
+        }
+        case SkillCostType::Cast:
+            return data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
+        case SkillCostType::None:
+            if (effCast > 0.0f) return data.FormatText("skill.cost_cast_fmt", {fmtSec(effCast)});
+            return data.GetText("skill.cost_none");
     }
     return "";
 }
@@ -596,8 +623,117 @@ static bool SkillHasDisguiseEffect(const SkillSpec& spec) {
     return false;
 }
 
+float SkillManager::GetCastProgress() const {
+    if (!m_activeCast.active || m_activeCast.duration <= 0.001f) return 0.0f;
+    return std::clamp(m_activeCast.elapsed / m_activeCast.duration, 0.0f, 1.0f);
+}
+
+bool SkillManager::IsCastMoveLocked() const {
+    if (!m_activeCast.active) return false;
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(m_activeCast.skillId);
+    return spec ? spec->castMoveLocked : true;
+}
+
+bool SkillManager::CancelActiveCast(bool dueToStun, bool showFeedback) {
+    if (!m_activeCast.active) return false;
+    auto& gm = GameManager::Get();
+    const auto& data = gm.Data();
+    const SkillSpec* spec = data.GetSkillSpec(m_activeCast.skillId);
+    std::string skillName = spec ? spec->name : m_activeCast.skillId;
+
+    m_activeCast = ActiveSkillCastState{};
+    auto& player = gm.Entities().GetPlayerMutable();
+    if (player.animState == AnimState::Meditate || player.animState == AnimState::DosulCast) {
+        player.animState = AnimState::Idle;
+        player.animFrame = 0;
+        player.animTimer = 0.0f;
+    }
+
+    if (showFeedback) {
+        if (dueToStun) {
+            gm.Combat().SpawnFloatingText(Vector2{player.pos.x, player.pos.y - 34.0f},
+                                          data.GetText("skill.cast_interrupted_float"), RED, 15.0f);
+            gm.AddToast(data.FormatText("toast.cast_interrupted_stun", {skillName}), RED, 2.2f);
+        } else {
+            gm.AddToast(data.FormatText("toast.cast_cancelled", {skillName}), ORANGE, 1.6f);
+        }
+    }
+    return true;
+}
+
+void SkillManager::OnPlayerStunned() {
+    if (!m_activeCast.active) return;
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(m_activeCast.skillId);
+    if (!spec || spec->castCancelOnStun) {
+        CancelActiveCast(true, true);
+    }
+}
+
+bool SkillManager::StartSkillCast(const SkillSpec& spec, int slotIdx, bool ignoreCooldown) {
+    if (m_activeCast.active) return false;
+    auto& gm = GameManager::Get();
+    auto& ent = gm.Entities();
+    auto& player = ent.GetPlayerMutable();
+
+    if (!CanPayCost(spec)) {
+        ShowInsufficientCostFeedback(spec);
+        return false;
+    }
+
+    if (!SkillHasDisguiseEffect(spec) && ent.IsPlayerDisguised()) {
+        ent.CancelPlayerDisguise(false);
+    }
+
+    m_activeCast.active = true;
+    m_activeCast.skillId = spec.id;
+    m_activeCast.slotIndex = slotIdx;
+    m_activeCast.elapsed = 0.0f;
+    m_activeCast.duration = std::max(0.05f, spec.GetEffectiveCastTime());
+    m_activeCast.ignoreCooldown = ignoreCooldown;
+
+    player.attackTimer = 0.0f;
+    player.dashTimer = 0.0f;
+    player.dashIsRoll = false;
+    player.dosulCastTimer = 0.0f;
+    player.animState = (spec.castAnim == "meditate") ? AnimState::Meditate : AnimState::DosulCast;
+    player.animFrame = 0;
+    player.animTimer = 0.0f;
+    return true;
+}
+
+bool SkillManager::CompleteSkillExecution(const SkillSpec& spec, int slotIdx, bool ignoreCooldown) {
+    auto& gm = GameManager::Get();
+    auto& ent = gm.Entities();
+    auto& player = ent.GetPlayerMutable();
+    if (player.hp <= 0 || player.status.IsStunned()) return false;
+    if (!DeductCost(spec, true)) return false;
+
+    if (!SkillHasDisguiseEffect(spec) && ent.IsPlayerDisguised()) {
+        ent.CancelPlayerDisguise(false);
+    }
+
+    if (slotIdx >= 0 && slotIdx < static_cast<int>(m_slotCooldowns.size()) && !ignoreCooldown) {
+        m_slotCooldowns[static_cast<size_t>(slotIdx)] = spec.cooldown;
+    }
+
+    const auto& pSpec = gm.Data().GetPlayerSpec();
+    bool playPostAnim = (spec.castAnim != "meditate");
+    TriggerSkillCastVisuals(player, pSpec, spec, playPostAnim);
+    if (!playPostAnim) {
+        player.animState = AnimState::Idle;
+        player.animFrame = 0;
+        player.animTimer = 0.0f;
+    }
+
+    SkillExecContext ctx = BuildSkillExecContext(spec, ent, *this, player.pos);
+    ExecuteEffects(spec.effects, ctx);
+    RecordSkillCastMastery(spec);
+    return true;
+}
+
 bool SkillManager::TryCastSlot(int slotIdx) {
     if (slotIdx < 0 || slotIdx >= m_unlockedSlotCount) return false;
+    if (m_activeCast.active) return false;
     const std::string& sid = m_equippedSlots[static_cast<size_t>(slotIdx)];
     if (sid.empty()) return false;
     if (m_slotCooldowns[static_cast<size_t>(slotIdx)] > 0.0f) return false;
@@ -617,20 +753,10 @@ bool SkillManager::TryCastSlot(int slotIdx) {
         return false;
     }
 
-    if (!DeductCost(*spec, true)) return false;
-
-    if (!SkillHasDisguiseEffect(*spec) && ent.IsPlayerDisguised()) {
-        ent.CancelPlayerDisguise(false);
+    if (spec->GetEffectiveCastTime() > 0.0f) {
+        return StartSkillCast(*spec, slotIdx, false);
     }
-
-    m_slotCooldowns[static_cast<size_t>(slotIdx)] = spec->cooldown;
-    const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
-    TriggerSkillCastVisuals(player, pSpec, *spec, true);
-
-    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
-    ExecuteEffects(spec->effects, ctx);
-    RecordSkillCastMastery(*spec);
-    return true;
+    return CompleteSkillExecution(*spec, slotIdx, false);
 }
 
 bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCooldown) {
@@ -658,25 +784,14 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
         return TryCastSlot(slotIdx);
     }
     if (spec->kind != SkillKind::Active) return false;
+    if (m_activeCast.active) return false;
     auto& player = ent.GetPlayerMutable();
     if (player.hp <= 0 || player.status.IsStunned()) return false;
-    if (!DeductCost(*spec, true)) return false;
 
-    if (!SkillHasDisguiseEffect(*spec) && ent.IsPlayerDisguised()) {
-        ent.CancelPlayerDisguise(false);
+    if (spec->GetEffectiveCastTime() > 0.0f) {
+        return StartSkillCast(*spec, slotIdx, ignoreCooldown);
     }
-
-    if (slotIdx >= 0) {
-        m_slotCooldowns[static_cast<size_t>(slotIdx)] = spec->cooldown;
-    }
-
-    const auto& pSpec = GameManager::Get().Data().GetPlayerSpec();
-    TriggerSkillCastVisuals(player, pSpec, *spec, true);
-
-    SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
-    ExecuteEffects(spec->effects, ctx);
-    RecordSkillCastMastery(*spec);
-    return true;
+    return CompleteSkillExecution(*spec, slotIdx, ignoreCooldown);
 }
 
 bool SkillManager::CastSkillFromItem(const std::string& skillId) {
@@ -841,7 +956,31 @@ void SkillManager::Update(float dt) {
 
     auto& gm = GameManager::Get();
     if (gm.GetScreen() != GameScreen::Playing) return;
+
+    // Advance active skill casting / channeling & check stun/death interruption
+    if (m_activeCast.active) {
+        const auto& player = gm.Entities().GetPlayer();
+        const SkillSpec* spec = gm.Data().GetSkillSpec(m_activeCast.skillId);
+        if (!spec || player.hp <= 0) {
+            CancelActiveCast(false, false);
+        } else if (spec->castCancelOnStun && player.status.IsStunned()) {
+            CancelActiveCast(true, true);
+        } else {
+            m_activeCast.elapsed += dt;
+            if (m_activeCast.elapsed >= m_activeCast.duration) {
+                std::string finishedId = m_activeCast.skillId;
+                int finishedSlot = m_activeCast.slotIndex;
+                bool finishedIgnoreCd = m_activeCast.ignoreCooldown;
+                m_activeCast = ActiveSkillCastState{};
+                if (const SkillSpec* doneSpec = gm.Data().GetSkillSpec(finishedId)) {
+                    CompleteSkillExecution(*doneSpec, finishedSlot, finishedIgnoreCd);
+                }
+            }
+        }
+    }
+
     if (gm.UI().IsBlockingGameplayInput()) return;
+    if (m_activeCast.active) return;
 
     const auto& input = gm.Input();
     if (input.IsActionPressed(InputAction::Gyeonggong)) {
@@ -969,6 +1108,7 @@ void SkillManager::HandleStun(const SkillEffectSpec& ef, const SkillExecContext&
         p.status.stunTimer = std::max(p.status.stunTimer, dur);
         combat.SpawnFloatingText(Vector2{p.pos.x, p.pos.y - 28.0f},
                                  GameManager::Get().Data().GetText("combat.stun_float"), YELLOW, 15.0f);
+        OnPlayerStunned();
         return;
     }
 

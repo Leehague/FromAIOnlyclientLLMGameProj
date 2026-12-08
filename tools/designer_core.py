@@ -137,7 +137,7 @@ DESIGN_DOCS: Dict[str, Dict[str, Any]] = {
     "keybindings": {"file": "data/keybindings.json", "label": "기본 조작키 (keybindings.json)", "mode": "list", "collection": "bindings", "id_field": "action", "name_field": "action"},
 }
 
-SKILL_COST_TYPES: Tuple[str, ...] = ("mp", "energy", "hp", "none")
+SKILL_COST_TYPES: Tuple[str, ...] = ("mp", "energy", "hp", "cast", "none")
 SKILL_SCHOOLS: Tuple[str, ...] = ("martial", "dosul")
 SKILL_KINDS: Tuple[str, ...] = ("active", "passive", "gyeonggong")
 PASSIVE_TRIGGERS: Tuple[str, ...] = ("none", "always", "on_hit", "on_crit", "on_kill", "on_damaged", "on_low_hp")

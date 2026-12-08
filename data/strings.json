@@ -526,6 +526,11 @@
     "ui.inv_quickslot": "슬롯 등록",
     "sysmenu.util_btn_fmt": "{0} [{1}]",
     "toast.quick_item_assigned": "소비 슬롯 {0}에 [{1}]을(를) 등록했습니다.",
-    "toast.quick_item_empty": "[{0}] 보유 수량이 없습니다."
+    "toast.quick_item_empty": "[{0}] 보유 수량이 없습니다.",
+    "skill.cost_cast_fmt": "시전 {0}초",
+    "skill.casting_bar_fmt": "{0} 시전 {1}초",
+    "skill.cast_interrupted_float": "시전 취소!",
+    "toast.cast_interrupted_stun": "기절하여 [{0}] 시전이 취소되었습니다!",
+    "toast.cast_cancelled": "[{0}] 시전이 취소되었습니다."
   }
 }

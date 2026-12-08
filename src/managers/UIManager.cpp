@@ -1722,6 +1722,7 @@ void UIManager::RenderActionBar() {
             if (sk->costType == SkillCostType::Mp) s.subColor = HanjiTheme::kIndigo;
             else if (sk->costType == SkillCostType::Energy) s.subColor = HanjiTheme::kBronze;
             else if (sk->costType == SkillCostType::Hp) s.subColor = HanjiTheme::kSealRed;
+            else if (sk->costType == SkillCostType::Cast) s.subColor = HanjiTheme::kJade;
             else s.subColor = HanjiTheme::kInkSub;
             s.clickAction = 100 + i;
         } else {
