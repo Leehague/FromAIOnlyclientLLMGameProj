@@ -139,14 +139,34 @@ void UIManager::CloseAllPanels() {
     m_exitDialogOpen = false;
 }
 
-void UIManager::OpenExitDialog() {
+void UIManager::RefreshSaveSlotCache() {
+    auto& save = GameManager::Get().Save();
+    auto& res = GameManager::Get().Resources();
+    for (int i = 0; i < SaveManager::kMaxManualSlots; ++i) {
+        m_saveSlotCache[static_cast<size_t>(i)] = save.GetSlotSummary(i + 1);
+        if (m_saveSlotCache[static_cast<size_t>(i)].exists) {
+            res.EnsureGlyphsForText(m_saveSlotCache[static_cast<size_t>(i)].playerName);
+            res.EnsureGlyphsForText(m_saveSlotCache[static_cast<size_t>(i)].mapName);
+        }
+    }
+}
+
+void UIManager::OpenSystemMenu(int initialTab) {
     m_nameInputFocused = false;
     m_waitingRebind = false;
+    m_settingsOpen = false;
+    m_systemMenuTab = (initialTab == 1) ? 1 : 0;
+    RefreshSaveSlotCache();
     m_exitDialogOpen = true;
+}
+
+void UIManager::OpenExitDialog() {
+    OpenSystemMenu(0);
 }
 
 void UIManager::CloseExitDialog() {
     m_exitDialogOpen = false;
+    m_waitingRebind = false;
 }
 
 bool UIManager::IsBlockingGameplayInput() const {
@@ -644,16 +664,8 @@ void UIManager::Update(float dt) {
     auto& gm = GameManager::Get();
     auto& input = gm.Input();
 
-    // Top-level Exit & Save confirmation modal takes highest input priority
+    // Top-level Unified ESC System Menu (Save/Load Slots + Keybindings + Exit) takes highest input priority
     if (m_exitDialogOpen) {
-        if (IsKeyPressed(KEY_ESCAPE)) {
-            m_exitDialogOpen = false;
-        }
-        return;
-    }
-
-    // Settings panel input capture (works on BOTH Title screen and Playing screen)
-    if (m_settingsOpen) {
         if (m_waitingRebind) {
             if (IsKeyPressed(KEY_ESCAPE)) {
                 m_waitingRebind = false;
@@ -667,14 +679,31 @@ void UIManager::Update(float dt) {
             }
             return;
         }
-        if (IsKeyPressed(KEY_ESCAPE) || input.IsActionPressed(InputAction::Settings)) {
-            m_settingsOpen = false;
+        if (IsKeyPressed(KEY_ESCAPE)) {
+            CloseExitDialog();
+            return;
+        }
+        if (input.IsActionPressed(InputAction::Settings)) {
+            if (m_systemMenuTab == 1) CloseExitDialog();
+            else m_systemMenuTab = 1;
+            return;
         }
         return;
     }
 
+    // Legacy standalone Settings panel fallback (routes cleanly if opened directly)
+    if (m_settingsOpen) {
+        m_settingsOpen = false;
+        OpenSystemMenu(1);
+        return;
+    }
+
     if (gm.GetScreen() == GameScreen::Title) {
+        bool wasFocused = m_nameInputFocused;
         UpdateLobbyNameInput(dt);
+        if (!wasFocused && IsKeyPressed(KEY_ESCAPE)) {
+            OpenSystemMenu(0);
+        }
         return;
     }
 
@@ -684,7 +713,7 @@ void UIManager::Update(float dt) {
         if (m_dialogueOpen || m_shopOpen || m_serviceOpen || m_inventoryOpen || m_questLogOpen || m_skillBookOpen || m_statsOpen || m_worldMapOpen || m_settingsOpen) {
             CloseAllPanels();
         } else {
-            OpenExitDialog();
+            OpenSystemMenu(0);
         }
         return;
     }
@@ -711,8 +740,8 @@ void UIManager::Update(float dt) {
             else OpenWorldMap(false);
         }
         if (input.IsActionPressed(InputAction::Settings)) {
-            m_settingsOpen = !m_settingsOpen;
-            if (m_settingsOpen) { m_inventoryOpen = false; m_questLogOpen = false; m_skillBookOpen = false; m_statsOpen = false; m_worldMapOpen = false; }
+            CloseAllPanels();
+            OpenSystemMenu(1);
         }
     }
 
@@ -980,7 +1009,7 @@ void UIManager::RenderTitleScreen() {
             }
         } else if (elem.type == "button") {
             std::string label = resolveElemText(elem);
-            bool disabled = (elem.action == "continue_game" && !gm.Save().HasSaveFile(1));
+            bool disabled = (elem.action == "continue_game" && !gm.Save().HasAnySaveFile());
             bool hover = !modalOpen && !disabled && CheckCollisionPointRec(mp, r);
             Color bgCol = disabled ? Color{178, 168, 148, 210} : (hover ? elem.hoverColor : elem.bgColor);
             Color bdCol = disabled ? Color{128, 118, 100, 200} : elem.borderColor;
@@ -999,11 +1028,21 @@ void UIManager::RenderTitleScreen() {
                 if (elem.action == "start_game") {
                     gm.StartNewGame();
                 } else if (elem.action == "continue_game") {
-                    gm.ContinueSavedGame(1);
+                    int existingCount = 0;
+                    int singleSlot = 1;
+                    for (int s = 1; s <= SaveManager::kMaxManualSlots; ++s) {
+                        if (gm.Save().HasSaveFile(s)) {
+                            ++existingCount;
+                            singleSlot = s;
+                        }
+                    }
+                    if (existingCount == 1) {
+                        gm.ContinueSavedGame(singleSlot);
+                    } else {
+                        OpenSystemMenu(0);
+                    }
                 } else if (elem.action == "open_settings") {
-                    m_nameInputFocused = false;
-                    m_settingsOpen = true;
-                    m_waitingRebind = false;
+                    OpenSystemMenu(1);
                 }
             }
         }
@@ -1380,17 +1419,19 @@ void UIManager::RenderActionBar() {
     const auto& input = gm.Input();
     const auto& player = gm.Entities().GetPlayer();
     const auto& pSpec = data.GetPlayerSpec();
-    const auto& eco = gm.Economy();
+    auto& eco = gm.Economy();
     auto& skills = gm.Skills();
 
-    Rectangle bar = WidgetRect(spec, Rectangle{70.0f, 646.0f, 1140.0f, 62.0f});
+    Rectangle bar = WidgetRect(spec, Rectangle{80.0f, 632.0f, 1120.0f, 76.0f});
     Color bg = spec ? spec->bgColor : Color{240, 231, 208, 238};
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     DrawHanjiPanel(bar, bg, border, true);
 
+    enum class SlotKind { Skill, Gyeonggong, Dash, Consumable };
     struct SlotInfo {
+        SlotKind kind = SlotKind::Skill;
         std::string key;
         std::string name;
         std::string subText;
@@ -1398,17 +1439,20 @@ void UIManager::RenderActionBar() {
         float cd = 0.0f;
         float maxCd = 1.0f;
         int count = -1;
+        int iconArtId = 0;
         bool affordable = true;
-        int clickAction = 0; // 0=none, 1=inv, 2=quest, 3=save, 4=settings, 5=skillbook, 100+i=cast skill slot i
+        int clickAction = 0; // 0=none, 5=skillbook, 7=gyeonggong, 100+i=cast skill slot i, 200=use consumable itemId
+        std::string itemId;
     };
 
     auto kName = [&](InputAction act) { return InputManager::GetKeyDisplayName(input.GetPrimaryKey(act)); };
     std::vector<SlotInfo> slots;
 
-    // 1. Dynamic Equipped Skill Slots (default 3 .. expandable up to 10, default keys 1..0)
+    // 1. Equipped Skill Slots (1..0)
     int slotCount = skills.GetUnlockedSlotCount();
     for (int i = 0; i < slotCount; ++i) {
         SlotInfo s;
+        s.kind = SlotKind::Skill;
         s.key = kName(SkillSlotToInputAction(i));
         const std::string& sid = skills.GetEquippedSkillId(i);
         const SkillSpec* sk = sid.empty() ? nullptr : data.GetSkillSpec(sid);
@@ -1435,6 +1479,7 @@ void UIManager::RenderActionBar() {
     // 2. Dedicated Gyeonggong (경공) Movement Skill Slot
     {
         SlotInfo g;
+        g.kind = SlotKind::Gyeonggong;
         g.key = kName(InputAction::Gyeonggong);
         const std::string& gsid = skills.GetEquippedGyeonggongId();
         const SkillSpec* gsk = gsid.empty() ? nullptr : data.GetSkillSpec(gsid);
@@ -1455,78 +1500,137 @@ void UIManager::RenderActionBar() {
         slots.push_back(std::move(g));
     }
 
-    // 3. Roll (뇌려타곤) & Utility Quick Slots
-    std::string statSub = (player.statPoints > 0) ? ("+" + std::to_string(player.statPoints)) : "";
-    slots.push_back({kName(InputAction::Dash),           data.GetText("action.name_dash"),      "", HanjiTheme::kInkDark, player.dashCooldownTimer, pSpec.dashCooldown, -1, true, 0});
-    slots.push_back({kName(InputAction::Potion1),        data.GetText("action.name_potion1"),   "", HanjiTheme::kInkDark, 0.0f, 1.0f, eco.GetItemCount("potion_hp"), true, 0});
-    slots.push_back({kName(InputAction::Potion2),        data.GetText("action.name_potion2"),   "", HanjiTheme::kInkDark, 0.0f, 1.0f, eco.GetItemCount("potion_hi"), true, 0});
-    slots.push_back({kName(InputAction::CharacterStats), data.GetText("action.name_stats"),     statSub, HanjiTheme::kSealRed, 0.0f, 1.0f, -1, true, 6});
-    slots.push_back({kName(InputAction::SkillBook),      data.GetText("action.name_skillbook"), "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 5});
-    slots.push_back({kName(InputAction::Inventory),      data.GetText("action.name_inv"),       "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 1});
-    slots.push_back({kName(InputAction::QuestLog),       data.GetText("action.name_quest"),     "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 2});
-    slots.push_back({kName(InputAction::WorldMap),       data.GetText("action.name_map"),       "", HanjiTheme::kJade,    0.0f, 1.0f, -1, true, 8});
-    slots.push_back({kName(InputAction::QuickSave),      data.GetText("action.name_save"),      "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 3});
-    slots.push_back({kName(InputAction::Settings),       data.GetText("action.name_settings"),  "", HanjiTheme::kInkDark, 0.0f, 1.0f, -1, true, 4});
+    // 3. Roll (구르기)
+    {
+        SlotInfo d;
+        d.kind = SlotKind::Dash;
+        d.key = kName(InputAction::Dash);
+        d.name = data.GetText("action.name_dash");
+        d.cd = player.dashCooldownTimer;
+        d.maxCd = pSpec.dashCooldown;
+        d.subColor = HanjiTheme::kInkSub;
+        slots.push_back(std::move(d));
+    }
 
-    float gap = 4.0f;
-    float padX = 10.0f;
-    float slotW = std::max(46.0f, (bar.width - padX * 2.0f - gap * static_cast<float>(slots.size() - 1)) / static_cast<float>(slots.size()));
-    float slotH = std::max(36.0f, bar.height - 14.0f);
-    float sx = bar.x + padX;
+    // 4. Consumable Quick Slots: always show R (potion_hp) & T (potion_hi), plus any other owned consumables
+    auto pushConsumableSlot = [&](const std::string& itemId, const std::string& keyLabel, const std::string& fallbackName) {
+        const ItemSpec* it = data.GetItemSpec(itemId);
+        int cnt = eco.GetItemCount(itemId);
+        SlotInfo c;
+        c.kind = SlotKind::Consumable;
+        c.key = keyLabel;
+        c.name = it ? it->name : fallbackName;
+        c.count = cnt;
+        c.iconArtId = it ? it->artId : 0;
+        c.affordable = (cnt > 0);
+        c.subText = (cnt > 0) ? data.GetText("action.click_use") : data.GetText("action.out_of_stock");
+        c.subColor = (cnt > 0) ? HanjiTheme::kJade : HanjiTheme::kInkMuted;
+        c.clickAction = 200;
+        c.itemId = itemId;
+        slots.push_back(std::move(c));
+    };
+
+    pushConsumableSlot("potion_hp", kName(InputAction::Potion1), data.GetText("action.name_potion1"));
+    pushConsumableSlot("potion_hi", kName(InputAction::Potion2), data.GetText("action.name_potion2"));
+
+    for (const auto& inv : eco.GetInventory()) {
+        if (inv.count <= 0) continue;
+        if (inv.itemId == "potion_hp" || inv.itemId == "potion_hi") continue;
+        const ItemSpec* it = data.GetItemSpec(inv.itemId);
+        if (!it || it->type != ItemType::Consumable) continue;
+        pushConsumableSlot(inv.itemId, data.GetText("action.key_item"), it->name);
+    }
+
+    if (slots.empty()) return;
+
+    const float gap = 6.0f;
+    const float padX = 12.0f;
+    const float availW = std::max(120.0f, bar.width - padX * 2.0f);
+    const float countF = static_cast<float>(slots.size());
+    float slotW = (availW - gap * (countF - 1.0f)) / countF;
+    slotW = std::clamp(slotW, 62.0f, 146.0f);
+    const float totalW = slotW * countF + gap * (countF - 1.0f);
+    const float slotH = std::max(50.0f, bar.height - 14.0f);
+    float sx = bar.x + (bar.width - totalW) * 0.5f;
     Vector2 mp = GetMousePosition();
 
     for (const auto& s : slots) {
-        Rectangle r{sx, bar.y + 7.0f, slotW, slotH};
-        bool isSkillSlot = (s.clickAction >= 100 || s.clickAction == 7);
-        bool isGyeonggongSlot = (s.clickAction == 7);
-        bool hover = s.clickAction > 0 && !IsBlockingGameplayInput() && CheckCollisionPointRec(mp, r);
-        Color slotBg = isGyeonggongSlot
-            ? (s.affordable ? Color{234, 246, 240, 255} : Color{226, 206, 194, 255})
-            : (isSkillSlot
-                ? (s.affordable ? Color{250, 243, 224, 255} : Color{226, 206, 194, 255})
-                : Color{230, 218, 192, 255});
-        if (hover) slotBg = Color{255, 248, 228, 255};
+        Rectangle r{sx, bar.y + (bar.height - slotH) * 0.5f, slotW, slotH};
+        bool clickable = (s.clickAction > 0) && (s.kind != SlotKind::Consumable || s.count > 0);
+        bool hover = clickable && !IsBlockingGameplayInput() && CheckCollisionPointRec(mp, r);
 
-        DrawRectangleRounded(r, 0.12f, 4, slotBg);
+        Color slotBg = Color{246, 239, 222, 255};
+        Color bd = HanjiTheme::kBronze;
+        if (s.kind == SlotKind::Gyeonggong) {
+            slotBg = s.affordable ? Color{232, 245, 238, 255} : Color{226, 206, 194, 255};
+            bd = HanjiTheme::kJade;
+        } else if (s.kind == SlotKind::Skill) {
+            slotBg = s.affordable ? Color{250, 243, 224, 255} : Color{226, 206, 194, 255};
+            bd = HanjiTheme::kBronze;
+        } else if (s.kind == SlotKind::Dash) {
+            slotBg = Color{234, 225, 204, 255};
+            bd = HanjiTheme::kCardBorder;
+        } else { // Consumable
+            slotBg = (s.count > 0) ? Color{236, 244, 234, 255} : Color{224, 216, 200, 235};
+            bd = (s.count > 0) ? HanjiTheme::kJade : HanjiTheme::kCardBorder;
+        }
+        if (hover) {
+            slotBg = Color{255, 249, 232, 255};
+            bd = HanjiTheme::kSealRed;
+        }
+
+        DrawRectangleRounded(r, 0.14f, 4, slotBg);
         if (s.cd > 0.0f && s.maxCd > 0.0f) {
             float ratio = std::clamp(s.cd / s.maxCd, 0.0f, 1.0f);
             DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y + r.height * (1.0f - ratio)),
                           static_cast<int>(r.width), static_cast<int>(r.height * ratio), Color{34, 26, 20, 145});
         }
-        Color bd = hover ? HanjiTheme::kSealRed
-                         : (isGyeonggongSlot ? HanjiTheme::kJade : (isSkillSlot ? HanjiTheme::kBronze : HanjiTheme::kCardBorder));
-        DrawRectangleRoundedLinesEx(r, 0.12f, 4, hover ? 1.6f : 1.0f, bd);
+        DrawRectangleRoundedLinesEx(r, 0.14f, 4, hover ? 1.8f : 1.15f, bd);
 
-        res.DrawTextKRFit(s.key, r.x + 4, r.y + 2, std::max(16.0f, slotW - 26.0f), 10.5f, accent, 8.5f, 0);
-        float nameFont = (slotW < 64.0f) ? 10.0f : 11.5f;
-        res.DrawTextKRFit(s.name, r.x + 4, r.y + 16.0f, std::max(16.0f, slotW - 8.0f), nameFont,
-                          s.affordable ? HanjiTheme::kInkDark : Color{148, 62, 54, 255}, 8.5f, 0);
-
-        if (!s.subText.empty()) {
-            res.DrawTextKRFit(s.subText, r.x + 4, r.y + slotH - 14.0f, std::max(16.0f, slotW - 8.0f), 9.5f,
-                              s.affordable ? s.subColor : HanjiTheme::kSealRed, 8.0f, 0);
+        // Optional small icon for consumable slots
+        float keyMaxW = std::max(24.0f, slotW - 34.0f);
+        if (s.kind == SlotKind::Consumable && s.iconArtId > 0) {
+            const Texture2D& tex = res.GetTexture(s.iconArtId);
+            if (tex.id != 0) {
+                float icoSz = 20.0f;
+                DrawTexturePro(tex, Rectangle{0, 0, static_cast<float>(tex.width), static_cast<float>(tex.height)},
+                               Rectangle{r.x + slotW - icoSz - 5.0f, r.y + 3.0f, icoSz, icoSz},
+                               Vector2{0, 0}, 0.0f, (s.count > 0) ? WHITE : Color{180, 180, 180, 150});
+                keyMaxW = std::max(20.0f, slotW - icoSz - 12.0f);
+            }
         }
 
+        // Top-left key label (enlarged)
+        res.DrawTextKRFit(s.key, r.x + 6.0f, r.y + 3.0f, keyMaxW, 13.5f, accent, 10.5f, 0);
+
+        // Center title (enlarged)
+        float nameFont = (slotW < 88.0f) ? 13.5f : 15.5f;
+        res.DrawTextKRFit(s.name, r.x + 6.0f, r.y + 21.0f, std::max(24.0f, slotW - 12.0f), nameFont,
+                          s.affordable ? HanjiTheme::kInkDark : Color{148, 62, 54, 255}, 10.5f, 0);
+
+        // Bottom-left cost / hint (enlarged)
+        if (!s.subText.empty()) {
+            float subMaxW = (s.count >= 0) ? std::max(24.0f, slotW - 44.0f) : std::max(24.0f, slotW - 12.0f);
+            res.DrawTextKRFit(s.subText, r.x + 6.0f, r.y + slotH - 18.0f, subMaxW, 12.5f,
+                              s.affordable ? s.subColor : HanjiTheme::kSealRed, 9.5f, 0);
+        }
+
+        // Bottom-right item count or top-right cooldown (enlarged)
         if (s.count >= 0) {
             std::string cnt = data.FormatText("ui.count_fmt", {std::to_string(s.count)});
-            res.DrawTextKRFit(cnt, r.x + slotW - 28.0f, r.y + slotH - 15.0f, 24.0f, 11.0f,
-                              s.count > 0 ? HanjiTheme::kJade : HanjiTheme::kInkMuted, 8.5f, 2);
+            res.DrawTextKRFit(cnt, r.x + slotW - 40.0f, r.y + slotH - 19.0f, 34.0f, 14.0f,
+                              s.count > 0 ? HanjiTheme::kJade : HanjiTheme::kInkMuted, 10.5f, 2);
         } else if (s.cd > 0.0f) {
             char buf[16];
             std::snprintf(buf, sizeof(buf), "%.1f", s.cd);
-            res.DrawTextKR(buf, r.x + slotW - 24.0f, r.y + 2, 10.5f, HanjiTheme::kSealRed);
+            res.DrawTextKRFit(buf, r.x + slotW - 38.0f, r.y + 3.0f, 32.0f, 13.0f, HanjiTheme::kSealRed, 10.0f, 2);
         }
 
         if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (s.clickAction == 1) { CloseAllPanels(); m_inventoryOpen = true; }
-            else if (s.clickAction == 2) { CloseAllPanels(); m_questLogOpen = true; }
-            else if (s.clickAction == 3) { gm.Save().SaveGame(1, false); }
-            else if (s.clickAction == 4) { CloseAllPanels(); m_settingsOpen = true; }
-            else if (s.clickAction == 5) { CloseAllPanels(); m_skillBookOpen = true; }
-            else if (s.clickAction == 6) { CloseAllPanels(); m_statsOpen = true; }
+            if (s.clickAction == 5) { CloseAllPanels(); m_skillBookOpen = true; }
             else if (s.clickAction == 7) { skills.TryCastGyeonggong(); }
-            else if (s.clickAction == 8) { OpenWorldMap(false); }
-            else if (s.clickAction >= 100) { skills.TryCastSlot(s.clickAction - 100); }
+            else if (s.clickAction >= 100 && s.clickAction < 200) { skills.TryCastSlot(s.clickAction - 100); }
+            else if (s.clickAction == 200 && !s.itemId.empty()) { eco.UseOrEquipItem(s.itemId); }
         }
         sx += slotW + gap;
     }
@@ -2870,72 +2974,10 @@ void UIManager::RenderStatsPanel() {
 }
 
 void UIManager::RenderSettingsPanel() {
+    // Keybinding settings are now integrated into the unified ESC System Menu (RenderExitDialog, tab 1).
     if (!m_settingsOpen) return;
-    auto& gm = GameManager::Get();
-    const auto& data = gm.Data();
-    const auto& res = gm.Resources();
-    auto& input = gm.Input();
-
-    int sw = gm.GetScreenWidthPx();
-    int sh = gm.GetScreenHeightPx();
-    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 145});
-
-    const HudWidgetSpec* spec = data.GetHudWidget("settings_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{196.0f, 64.0f, 888.0f, 590.0f});
-    Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
-    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
-    Color accent = spec ? spec->accentColor : HanjiTheme::kIndigo;
-
-    DrawHanjiPanel(panel, bg, border, true);
-
-    res.DrawTextKRFit(data.GetText("settings.title"), panel.x + 22, panel.y + 14, panel.width - 44, 20.5f, accent, 13.0f, 0);
-    res.DrawTextKRFit(data.GetText("settings.hint"), panel.x + 22, panel.y + 42, panel.width - 44, 13.5f, HanjiTheme::kInkSub, 10.5f, 0);
-
-    const auto& bindings = input.GetAllBindings();
-    const int cols = 3;
-    const float colGap = 12.0f;
-    const float colW = (panel.width - 44.0f - colGap * (cols - 1)) / static_cast<float>(cols);
-    const float rowH = 42.0f;
-    const float startY = panel.y + 68.0f;
-
-    for (size_t i = 0; i < bindings.size(); ++i) {
-        const auto& b = bindings[i];
-        int col = static_cast<int>(i % cols);
-        int row = static_cast<int>(i / cols);
-        float rx = panel.x + 22.0f + col * (colW + colGap);
-        float ry = startY + row * (rowH + 5.0f);
-
-        Rectangle card{rx, ry, colW, rowH};
-        bool listening = (m_waitingRebind && m_rebindTargetAction == b.action);
-        DrawHanjiCard(card, listening, listening ? HanjiTheme::kSealRed : HanjiTheme::kCardBorder);
-        res.DrawTextKRFit(data.GetText(b.labelKey), card.x + 10, card.y + 13,
-                          std::max(50.0f, card.width - 112.0f), 13.0f, HanjiTheme::kInkDark, 9.5f, 0);
-
-        std::string keyText = listening
-            ? data.GetText("settings.waiting_key")
-            : InputManager::GetKeyDisplayName(b.primaryKey);
-        Color btnBg = listening ? HanjiTheme::kSealRed : HanjiTheme::kIndigo;
-        Color btnHv = listening ? HanjiTheme::kSealHover : HanjiTheme::kIndigoHover;
-
-        Rectangle keyBtn{card.x + card.width - 96.0f, card.y + 5.0f, 88.0f, 32.0f};
-        if (DrawButton(keyBtn, keyText, btnBg, btnHv)) {
-            m_waitingRebind = true;
-            m_rebindTargetAction = b.action;
-        }
-    }
-
-    if (DrawButton(Rectangle{panel.x + 22, panel.y + panel.height - 46, 150, 34},
-                   data.GetText("settings.reset_btn"), HanjiTheme::kSealRed, HanjiTheme::kSealHover)) {
-        m_waitingRebind = false;
-        input.ResetToDefaults(true);
-        PushToast(data.GetText("toast.keybind_reset"), GOLD, 2.2f);
-    }
-
-    if (DrawButton(Rectangle{panel.x + panel.width - 134, panel.y + panel.height - 46, 112, 34},
-                   data.GetText("ui.btn_close"), HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
-        m_waitingRebind = false;
-        m_settingsOpen = false;
-    }
+    m_settingsOpen = false;
+    OpenSystemMenu(1);
 }
 
 void UIManager::RenderExitDialog() {
@@ -2943,30 +2985,25 @@ void UIManager::RenderExitDialog() {
     auto& gm = GameManager::Get();
     const auto& data = gm.Data();
     const auto& res = gm.Resources();
+    auto& input = gm.Input();
+    auto& save = gm.Save();
 
     int sw = gm.GetScreenWidthPx();
     int sh = gm.GetScreenHeightPx();
     DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 165});
 
     const HudWidgetSpec* spec = data.GetHudWidget("exit_panel");
-    Rectangle panel = WidgetRect(spec, Rectangle{376.0f, 172.0f, 528.0f, 374.0f});
+    Rectangle panel = WidgetRect(spec, Rectangle{176.0f, 50.0f, 928.0f, 620.0f});
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
-    Color border = spec ? spec->borderColor : HanjiTheme::kSealRed;
+    Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kSealRed;
 
     bool inGame = (gm.GetScreen() != GameScreen::Title);
-    if (!inGame) {
-        panel.height = std::min(panel.height, 250.0f);
-        panel.y = (sh - panel.height) * 0.5f;
-    }
-
     DrawHanjiPanel(panel, bg, border, true);
 
-    const std::string& title = inGame ? data.GetText("exit.title") : data.GetText("exit.title_lobby");
-    res.DrawTextKRFit(title, panel.x + 20.0f, panel.y + 20.0f, std::max(80.0f, panel.width - 40.0f), 23.0f, accent, 15.0f, 1);
-
-    const std::string& subtitle = inGame ? data.GetText("exit.subtitle_playing") : data.GetText("exit.subtitle_lobby");
-    res.DrawTextKRFit(subtitle, panel.x + 20.0f, panel.y + 56.0f, std::max(80.0f, panel.width - 40.0f), 15.0f, HanjiTheme::kInkDark, 11.0f, 1);
+    // 1. Header: Title + current player status (when in-game)
+    const std::string& title = inGame ? data.GetText("sysmenu.title") : data.GetText("sysmenu.title_lobby");
+    res.DrawTextKRFit(title, panel.x + 24.0f, panel.y + 16.0f, 360.0f, 22.0f, accent, 14.0f, 0);
 
     if (inGame) {
         const auto& player = gm.Entities().GetPlayer();
@@ -2974,56 +3011,230 @@ void UIManager::RenderExitDialog() {
         const MapSpec* ms = gm.Map().GetCurrentMapSpec();
         std::string mapName = ms ? ms->name : gm.Map().GetCurrentMapId();
         std::string statusLine = data.FormatText("exit.status_fmt", {pName, std::to_string(player.level), mapName});
+        res.DrawTextKRFit(statusLine, panel.x + 390.0f, panel.y + 20.0f,
+                          std::max(120.0f, panel.width - 414.0f), 14.5f, HanjiTheme::kIndigo, 10.5f, 2);
+    }
 
-        Rectangle statusCard{panel.x + 28.0f, panel.y + 90.0f, panel.width - 56.0f, 40.0f};
-        DrawHanjiCard(statusCard, true, HanjiTheme::kCardBorder);
-        res.DrawTextKRFit(statusLine, statusCard.x + 10.0f, statusCard.y + 12.0f,
-                          std::max(60.0f, statusCard.width - 20.0f), 14.5f, HanjiTheme::kIndigo, 10.5f, 1);
+    // 2. Top Tab Bar: [Save / Load (Slots 1-3)] | [Keybinding Settings]
+    float tabY = panel.y + 52.0f;
+    float tabGap = 12.0f;
+    float tabW = (panel.width - 48.0f - tabGap) * 0.5f;
+    float tabH = 36.0f;
 
-        float btnX = panel.x + 36.0f;
-        float btnW = panel.width - 72.0f;
-        float halfW = (btnW - 14.0f) * 0.5f;
+    Color tab0Bg = (m_systemMenuTab == 0) ? HanjiTheme::kIndigo : HanjiTheme::kWood;
+    Color tab0Hv = (m_systemMenuTab == 0) ? HanjiTheme::kIndigoHover : HanjiTheme::kWoodHover;
+    Color tab1Bg = (m_systemMenuTab == 1) ? HanjiTheme::kIndigo : HanjiTheme::kWood;
+    Color tab1Hv = (m_systemMenuTab == 1) ? HanjiTheme::kIndigoHover : HanjiTheme::kWoodHover;
 
-        if (DrawButton(Rectangle{btnX, panel.y + 150.0f, btnW, 46.0f},
-                       data.GetText("exit.btn_save_quit"), HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
-            gm.ConfirmQuit(true);
+    if (DrawButton(Rectangle{panel.x + 24.0f, tabY, tabW, tabH},
+                   data.GetText("sysmenu.tab_save_load"), tab0Bg, tab0Hv, true)) {
+        m_waitingRebind = false;
+        m_systemMenuTab = 0;
+        RefreshSaveSlotCache();
+    }
+    if (DrawButton(Rectangle{panel.x + 24.0f + tabW + tabGap, tabY, tabW, tabH},
+                   data.GetText("sysmenu.tab_keybinds"), tab1Bg, tab1Hv, true)) {
+        m_systemMenuTab = 1;
+    }
+
+    DrawLineEx(Vector2{panel.x + 22.0f, tabY + tabH + 8.0f},
+               Vector2{panel.x + panel.width - 22.0f, tabY + tabH + 8.0f},
+               1.2f, HanjiTheme::kCardBorder);
+
+    // 3. Tab Body
+    const float bodyTop = tabY + tabH + 16.0f;
+    const float footerTop = panel.y + panel.height - 84.0f;
+
+    if (m_systemMenuTab == 0) {
+        // Tab 0: Multi-Slot Save / Load (Slots 1..3)
+        const std::string& subHint = inGame ? data.GetText("sysmenu.save_hint_playing") : data.GetText("sysmenu.save_hint_lobby");
+        res.DrawTextKRFit(subHint, panel.x + 24.0f, bodyTop, panel.width - 48.0f, 14.0f, HanjiTheme::kInkSub, 10.5f, 0);
+
+        auto formatPlayTime = [](float sec) -> std::string {
+            int total = std::max(0, static_cast<int>(sec));
+            int h = total / 3600;
+            int m = (total % 3600) / 60;
+            int s = total % 60;
+            char buf[24];
+            std::snprintf(buf, sizeof(buf), "%02d:%02d:%02d", h, m, s);
+            return std::string(buf);
+        };
+
+        float cardY = bodyTop + 28.0f;
+        float availBodyH = std::max(240.0f, footerTop - cardY - 12.0f);
+        float cardGap = 12.0f;
+        float cardH = std::min(114.0f, (availBodyH - cardGap * 2.0f) / 3.0f);
+        float cardW = panel.width - 48.0f;
+
+        for (int i = 0; i < SaveManager::kMaxManualSlots; ++i) {
+            int slotNum = i + 1;
+            const auto& info = m_saveSlotCache[static_cast<size_t>(i)];
+            Rectangle card{panel.x + 24.0f, cardY + i * (cardH + cardGap), cardW, cardH};
+            DrawHanjiCard(card, info.exists, info.exists ? HanjiTheme::kBronze : HanjiTheme::kCardBorder);
+
+            std::string badgeLabel = data.FormatText("sysmenu.slot_badge_fmt", {std::to_string(slotNum)});
+            DrawSealBadge(Rectangle{card.x + 14.0f, card.y + (card.height - 32.0f) * 0.5f, 78.0f, 32.0f},
+                          badgeLabel, info.exists ? HanjiTheme::kSealRed : HanjiTheme::kWood, 13.5f);
+
+            float infoX = card.x + 108.0f;
+            float btnZoneW = inGame ? 302.0f : 238.0f;
+            float infoW = std::max(140.0f, card.width - 124.0f - btnZoneW);
+
+            if (info.exists) {
+                std::string line1 = data.FormatText("sysmenu.slot_info_fmt", {info.playerName, std::to_string(info.level), info.mapName});
+                std::string line2 = data.FormatText("sysmenu.slot_meta_fmt", {info.savedAt, formatPlayTime(info.playTimeSec)});
+                res.DrawTextKRFit(line1, infoX, card.y + card.height * 0.5f - 22.0f, infoW, 17.0f, HanjiTheme::kInkDark, 12.0f, 0);
+                res.DrawTextKRFit(line2, infoX, card.y + card.height * 0.5f + 6.0f, infoW, 13.5f, HanjiTheme::kInkSub, 10.0f, 0);
+            } else {
+                res.DrawTextKRFit(data.GetText("sysmenu.slot_empty"), infoX, card.y + card.height * 0.5f - 20.0f,
+                                  infoW, 16.5f, HanjiTheme::kInkMuted, 12.0f, 0);
+                res.DrawTextKRFit(inGame ? data.GetText("sysmenu.slot_empty_hint") : data.GetText("sysmenu.slot_empty_lobby"),
+                                  infoX, card.y + card.height * 0.5f + 6.0f, infoW, 13.0f, HanjiTheme::kInkMuted, 10.0f, 0);
+            }
+
+            float btnY = card.y + (card.height - 40.0f) * 0.5f;
+            float bx = card.x + card.width - btnZoneW + 8.0f;
+
+            if (inGame) {
+                if (DrawButton(Rectangle{bx, btnY, 94.0f, 40.0f},
+                               data.GetText("sysmenu.btn_save"), HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
+                    if (save.SaveGame(slotNum, false)) {
+                        RefreshSaveSlotCache();
+                    }
+                }
+                bx += 102.0f;
+            }
+
+            // Load button (disabled style when slot is empty)
+            float loadW = inGame ? 104.0f : 132.0f;
+            Rectangle loadRect{bx, btnY, loadW, 40.0f};
+            if (info.exists) {
+                if (DrawButton(loadRect, data.GetText("sysmenu.btn_load"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover, true)) {
+                    if (inGame) {
+                        save.LoadGame(slotNum, false);
+                    } else {
+                        gm.ContinueSavedGame(slotNum);
+                    }
+                    return;
+                }
+            } else {
+                DrawRectangleRounded(loadRect, 0.14f, 4, Color{192, 184, 166, 200});
+                DrawRectangleRoundedLinesEx(loadRect, 0.14f, 4, 1.0f, HanjiTheme::kCardBorder);
+                res.DrawTextKRFit(data.GetText("sysmenu.btn_load"), loadRect.x + 6.0f, loadRect.y + 12.0f,
+                                  loadRect.width - 12.0f, 14.0f, HanjiTheme::kInkMuted, 10.5f, 1);
+            }
+            bx += loadW + 8.0f;
+
+            // Delete button
+            float delW = 74.0f;
+            Rectangle delRect{bx, btnY, delW, 40.0f};
+            if (info.exists) {
+                if (DrawButton(delRect, data.GetText("sysmenu.btn_delete"), HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
+                    if (save.DeleteSave(slotNum)) {
+                        PushToast(data.FormatText("toast.save_deleted", {std::to_string(slotNum)}), ORANGE, 2.2f);
+                        RefreshSaveSlotCache();
+                    }
+                }
+            } else {
+                DrawRectangleRounded(delRect, 0.14f, 4, Color{192, 184, 166, 175});
+                DrawRectangleRoundedLinesEx(delRect, 0.14f, 4, 1.0f, HanjiTheme::kCardBorder);
+                res.DrawTextKRFit(data.GetText("sysmenu.btn_delete"), delRect.x + 6.0f, delRect.y + 12.0f,
+                                  delRect.width - 12.0f, 13.5f, HanjiTheme::kInkMuted, 10.0f, 1);
+            }
+        }
+    } else {
+        // Tab 1: Integrated Keybinding Settings (3 columns x 9 rows)
+        res.DrawTextKRFit(data.GetText("settings.hint"), panel.x + 24.0f, bodyTop + 4.0f,
+                          panel.width - 210.0f, 13.5f, HanjiTheme::kInkSub, 10.5f, 0);
+
+        if (DrawButton(Rectangle{panel.x + panel.width - 174.0f, bodyTop - 2.0f, 150.0f, 28.0f},
+                       data.GetText("settings.reset_btn"), HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
+            m_waitingRebind = false;
+            input.ResetToDefaults(true);
+            PushToast(data.GetText("toast.keybind_reset"), GOLD, 2.2f);
+        }
+
+        const auto& bindings = input.GetAllBindings();
+        const int cols = 3;
+        const int rows = std::max(1, static_cast<int>((bindings.size() + cols - 1) / cols));
+        const float colGap = 10.0f;
+        const float rowGap = 4.0f;
+        const float colW = (panel.width - 48.0f - colGap * (cols - 1)) / static_cast<float>(cols);
+        const float gridTop = bodyTop + 32.0f;
+        const float availGridH = std::max(200.0f, footerTop - gridTop - 10.0f);
+        const float rowH = std::min(40.0f, (availGridH - rowGap * (rows - 1)) / static_cast<float>(rows));
+
+        for (size_t i = 0; i < bindings.size(); ++i) {
+            const auto& b = bindings[i];
+            int col = static_cast<int>(i % cols);
+            int row = static_cast<int>(i / cols);
+            float rx = panel.x + 24.0f + col * (colW + colGap);
+            float ry = gridTop + row * (rowH + rowGap);
+
+            Rectangle card{rx, ry, colW, rowH};
+            bool listening = (m_waitingRebind && m_rebindTargetAction == b.action);
+            DrawHanjiCard(card, listening, listening ? HanjiTheme::kSealRed : HanjiTheme::kCardBorder);
+            res.DrawTextKRFit(data.GetText(b.labelKey), card.x + 10.0f, card.y + (rowH - 14.0f) * 0.5f,
+                              std::max(50.0f, card.width - 108.0f), 13.5f, HanjiTheme::kInkDark, 10.0f, 0);
+
+            std::string keyText = listening
+                ? data.GetText("settings.waiting_key")
+                : InputManager::GetKeyDisplayName(b.primaryKey);
+            Color btnBg = listening ? HanjiTheme::kSealRed : HanjiTheme::kIndigo;
+            Color btnHv = listening ? HanjiTheme::kSealHover : HanjiTheme::kIndigoHover;
+
+            Rectangle keyBtn{card.x + card.width - 94.0f, card.y + 4.0f, 86.0f, std::max(24.0f, rowH - 8.0f)};
+            if (DrawButton(keyBtn, keyText, btnBg, btnHv, true)) {
+                m_waitingRebind = true;
+                m_rebindTargetAction = b.action;
+            }
+        }
+    }
+
+    // 4. Bottom Fixed Bar (Continue / Save & Quit / Quit Without Save)
+    DrawLineEx(Vector2{panel.x + 22.0f, footerTop},
+               Vector2{panel.x + panel.width - 22.0f, footerTop},
+               1.2f, HanjiTheme::kCardBorder);
+
+    float btnY = footerTop + 10.0f;
+    float btnH = 42.0f;
+    float totalBtnW = panel.width - 48.0f;
+    if (inGame) {
+        float gap = 14.0f;
+        float w = (totalBtnW - gap * 2.0f) / 3.0f;
+        if (DrawButton(Rectangle{panel.x + 24.0f, btnY, w, btnH},
+                       data.GetText("sysmenu.btn_resume"), HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
+            CloseExitDialog();
             return;
         }
-        if (DrawButton(Rectangle{btnX, panel.y + 206.0f, btnW, 42.0f},
-                       data.GetText("exit.btn_save_only"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover, true)) {
-            gm.Save().SaveGame(1, false);
+        if (DrawButton(Rectangle{panel.x + 24.0f + w + gap, btnY, w, btnH},
+                       data.GetText("exit.btn_save_quit"), HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
+            gm.ConfirmQuit(true, 1);
+            return;
         }
-        if (DrawButton(Rectangle{btnX, panel.y + 260.0f, halfW, 44.0f},
+        if (DrawButton(Rectangle{panel.x + 24.0f + (w + gap) * 2.0f, btnY, w, btnH},
                        data.GetText("exit.btn_quit_no_save"), HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
             gm.ConfirmQuit(false);
             return;
         }
-        if (DrawButton(Rectangle{btnX + halfW + 14.0f, panel.y + 260.0f, halfW, 44.0f},
+    } else {
+        float gap = 16.0f;
+        float w = (totalBtnW - gap) * 0.5f;
+        if (DrawButton(Rectangle{panel.x + 24.0f, btnY, w, btnH},
                        data.GetText("exit.btn_cancel"), HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
-            m_exitDialogOpen = false;
+            CloseExitDialog();
             return;
         }
-    } else {
-        float btnX = panel.x + 36.0f;
-        float btnW = panel.width - 72.0f;
-        float halfW = (btnW - 14.0f) * 0.5f;
-        float btnY = panel.y + 116.0f;
-
-        if (DrawButton(Rectangle{btnX, btnY, halfW, 46.0f},
+        if (DrawButton(Rectangle{panel.x + 24.0f + w + gap, btnY, w, btnH},
                        data.GetText("exit.btn_quit_confirm"), HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
             gm.ConfirmQuit(false);
             return;
         }
-        if (DrawButton(Rectangle{btnX + halfW + 14.0f, btnY, halfW, 46.0f},
-                       data.GetText("exit.btn_cancel"), HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
-            m_exitDialogOpen = false;
-            return;
-        }
     }
 
-    const std::string& hint = data.GetText("exit.hint");
-    res.DrawTextKRFit(hint, panel.x + 20.0f, panel.y + panel.height - 28.0f,
-                      std::max(80.0f, panel.width - 40.0f), 12.5f, HanjiTheme::kInkSub, 9.5f, 1);
+    const std::string& hint = data.GetText("sysmenu.hint");
+    res.DrawTextKRFit(hint, panel.x + 24.0f, panel.y + panel.height - 24.0f,
+                      std::max(80.0f, panel.width - 48.0f), 12.0f, HanjiTheme::kInkMuted, 9.5f, 1);
 }
 
 namespace {

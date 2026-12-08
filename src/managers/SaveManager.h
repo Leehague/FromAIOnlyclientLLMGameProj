@@ -4,11 +4,23 @@
 #include <filesystem>
 #include <string>
 
+struct SaveSlotSummary {
+    int slot = 1;
+    bool exists = false;
+    std::string savedAt;
+    std::string playerName;
+    int level = 1;
+    std::string mapId;
+    std::string mapName;
+    float playTimeSec = 0.0f;
+};
+
 // JSON-based client-only persistence manager using Memento / Snapshot pattern
 // with atomic file writes (.tmp -> .bak -> rename) and backup fallback.
 class SaveManager : public IManager {
 public:
     static constexpr int kSaveVersion = 1;
+    static constexpr int kMaxManualSlots = 3;
 
     const char* GetName() const override { return "SaveManager"; }
     bool Init() override;
@@ -17,6 +29,8 @@ public:
     void Shutdown() override {}
 
     bool HasSaveFile(int slot = 1) const;
+    bool HasAnySaveFile(int maxSlots = kMaxManualSlots) const;
+    SaveSlotSummary GetSlotSummary(int slot) const;
     bool SaveGame(int slot = 1, bool silent = false);
     bool LoadGame(int slot = 1, bool silent = false);
     bool DeleteSave(int slot = 1);

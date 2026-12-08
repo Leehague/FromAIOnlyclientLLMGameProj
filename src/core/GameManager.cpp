@@ -884,8 +884,14 @@ int GameManager::RunSmokeTestVerification() {
             std::cerr << "[SmokeTest] FAIL: RequestExitDialog did not open modal or quit prematurely\n";
             return 21;
         }
-        // Render exit modal over Playing and Title screens
+        // Render unified ESC system menu (Tab 0: Save/Load Slots + Tab 1: Keybinding Settings)
         UpdateFrame(1.0f / 60.0f);
+        RenderFrame();
+        m_uiManager->OpenSystemMenu(1);
+        if (!m_uiManager->IsSettingsOpen() || m_uiManager->GetSystemMenuTab() != 1) {
+            std::cerr << "[SmokeTest] FAIL: OpenSystemMenu(1) did not switch to keybinding tab\n";
+            return 23;
+        }
         RenderFrame();
         ConfirmQuit(true, kExitTestSlot);
         if (!m_shouldQuit || !m_saveManager->HasSaveFile(kExitTestSlot)) {
@@ -893,10 +899,16 @@ int GameManager::RunSmokeTestVerification() {
             std::cerr << "[SmokeTest] FAIL: ConfirmQuit(saveBeforeQuit=true) failed\n";
             return 22;
         }
+        SaveSlotSummary summary = m_saveManager->GetSlotSummary(kExitTestSlot);
+        if (!summary.exists || summary.playerName != "ExitTester" || summary.level < 1) {
+            m_saveManager->DeleteSave(kExitTestSlot);
+            std::cerr << "[SmokeTest] FAIL: SaveManager::GetSlotSummary failed to parse saved slot\n";
+            return 24;
+        }
         m_saveManager->DeleteSave(kExitTestSlot);
         m_uiManager->CloseExitDialog();
         m_shouldQuit = false;
-        std::cout << "[SmokeTest] Exit & Save confirmation UI flow verified\n";
+        std::cout << "[SmokeTest] Unified ESC System Menu (Multi-Slot Save/Load + Keybindings + Exit) verified\n";
     }
 
     // Test UTF-8 Korean UI text wrapping & truncation overflow guards

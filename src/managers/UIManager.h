@@ -2,6 +2,8 @@
 
 #include "core/IManager.h"
 #include "core/Types.h"
+#include "managers/SaveManager.h"
+#include <array>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -49,10 +51,13 @@ public:
 
     const std::string& GetLobbyPlayerName() const { return m_lobbyPlayerName; }
     bool IsNameInputFocused() const { return m_nameInputFocused; }
-    bool IsSettingsOpen() const { return m_settingsOpen; }
+    bool IsSettingsOpen() const { return m_settingsOpen || (m_exitDialogOpen && m_systemMenuTab == 1); }
     void OpenExitDialog();
+    void OpenSystemMenu(int initialTab = 0);
+    int GetSystemMenuTab() const { return m_systemMenuTab; }
     void CloseExitDialog();
     bool IsExitDialogOpen() const { return m_exitDialogOpen; }
+    void RefreshSaveSlotCache();
 
 private:
     void UpdateLobbyNameInput(float dt);
@@ -124,6 +129,8 @@ private:
     bool m_worldMapOpen = false;
     bool m_settingsOpen = false;
     bool m_exitDialogOpen = false;
+    int m_systemMenuTab = 0; // 0=Save/Load Slots, 1=Keybinding Settings
+    std::array<SaveSlotSummary, SaveManager::kMaxManualSlots> m_saveSlotCache{};
 
     struct WorldMapThumb {
         Texture2D tex{};

@@ -71,6 +71,58 @@ bool SaveManager::HasSaveFile(int slot) const {
     return fs::exists(GetSlotPath(slot), ec) || fs::exists(GetBackupPath(slot), ec);
 }
 
+bool SaveManager::HasAnySaveFile(int maxSlots) const {
+    for (int s = 1; s <= maxSlots; ++s) {
+        if (HasSaveFile(s)) return true;
+    }
+    return false;
+}
+
+SaveSlotSummary SaveManager::GetSlotSummary(int slot) const {
+    SaveSlotSummary info;
+    info.slot = slot;
+
+    auto tryReadJson = [](const fs::path& p, json& outJson) -> bool {
+        std::error_code ec;
+        if (!fs::exists(p, ec)) return false;
+        std::ifstream in(p, std::ios::binary);
+        if (!in.is_open()) return false;
+        try {
+            in >> outJson;
+            return outJson.is_object();
+        } catch (...) {
+            return false;
+        }
+    };
+
+    json root;
+    if (!tryReadJson(GetSlotPath(slot), root) && !tryReadJson(GetBackupPath(slot), root)) {
+        return info;
+    }
+
+    auto& gm = GameManager::Get();
+    const auto& data = gm.Data();
+    info.exists = true;
+    info.savedAt = root.value("saved_at", std::string{});
+    info.playTimeSec = root.value("play_time_sec", 0.0f);
+    info.mapId = root.value("map_id", data.GetPlayerSpec().startMap);
+    if (const MapSpec* ms = data.GetMapSpec(info.mapId)) {
+        info.mapName = ms->name;
+    } else {
+        info.mapName = info.mapId;
+    }
+
+    info.playerName = data.GetPlayerSpec().name;
+    info.level = 1;
+    if (root.contains("player") && root.at("player").is_object()) {
+        const auto& pj = root.at("player");
+        std::string nm = pj.value("name", std::string{});
+        if (!nm.empty()) info.playerName = nm;
+        info.level = pj.value("level", 1);
+    }
+    return info;
+}
+
 void SaveManager::TriggerAutoSave() {
     if (!m_autoSaveEnabled) return;
     if (GameManager::Get().GetScreen() != GameScreen::Playing) return;
