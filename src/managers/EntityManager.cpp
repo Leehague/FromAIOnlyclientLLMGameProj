@@ -3495,6 +3495,41 @@ void EntityManager::RenderPlayerDosulGlyphOverlay() const {
     res.DrawDosulGlyphCentered(m_player.dosulHaloGlyph, center, glyphSize, fill, Color{0, 0, 0, 0}, glow);
 }
 
+int EntityManager::ResolvePlayerMeditateArtId() const {
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+    const auto& skills = GameManager::Get().Skills();
+    const auto& anim = data.GetPlayerSpec().anim;
+    const auto& cfg = data.GetSkillConfig();
+
+    std::string activeSkillId = "inner_breath_meditation";
+    const SkillSpec* cSpec = nullptr;
+    if (skills.IsCasting() && !skills.GetActiveCast().skillId.empty()) {
+        activeSkillId = skills.GetActiveCast().skillId;
+        cSpec = data.GetSkillSpec(activeSkillId);
+    }
+
+    // 1. Geukseong (극성, tier >= 13) -> C variant (Art ID 110)
+    SkillMasteryState st = skills.GetSkillMastery(activeSkillId);
+    if (st.tier >= cfg.geukseongTier && anim.meditateGeukseongArtId > 0 && res.HasTexture(anim.meditateGeukseongArtId)) {
+        return anim.meditateGeukseongArtId;
+    }
+
+    // 2. Breakthrough Ready (각 성취 단계 돌파 가능 상태: 숙련도 10할) -> B variant (Art ID 109)
+    if (skills.IsBreakthroughReady(activeSkillId) && anim.meditateBreakthroughArtId > 0 && res.HasTexture(anim.meditateBreakthroughArtId)) {
+        return anim.meditateBreakthroughArtId;
+    }
+
+    // 3. Skill explicit override or Default Meditate (기본 모션) -> A variant (Art ID 108)
+    if (cSpec && cSpec->castAnimArtId > 0 && res.HasTexture(cSpec->castAnimArtId)) {
+        return cSpec->castAnimArtId;
+    }
+    if (anim.meditateArtId > 0 && res.HasTexture(anim.meditateArtId)) {
+        return anim.meditateArtId;
+    }
+    return anim.dosulArtId;
+}
+
 void EntityManager::RenderPlayer() const {
     const auto& data = GameManager::Get().Data();
     const auto& spec = data.GetPlayerSpec();
@@ -3557,18 +3592,7 @@ void EntityManager::RenderPlayer() const {
     const auto& skills = GameManager::Get().Skills();
     int artId = spec.anim.idleArtId;
     if (m_player.animState == AnimState::Meditate) {
-        int desiredArt = 0;
-        if (skills.IsCasting()) {
-            if (const SkillSpec* cSpec = data.GetSkillSpec(skills.GetActiveCast().skillId)) {
-                if (cSpec->castAnimArtId > 0 && res.HasTexture(cSpec->castAnimArtId)) {
-                    desiredArt = cSpec->castAnimArtId;
-                }
-            }
-        }
-        if (desiredArt == 0 && spec.anim.meditateArtId > 0 && res.HasTexture(spec.anim.meditateArtId)) {
-            desiredArt = spec.anim.meditateArtId;
-        }
-        artId = (desiredArt > 0) ? desiredArt : spec.anim.dosulArtId;
+        artId = ResolvePlayerMeditateArtId();
     } else if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
     else if (m_player.animState == AnimState::DosulCast) artId = spec.anim.dosulArtId;
     else if (m_player.animState == AnimState::Walk) artId = spec.anim.walkArtId;

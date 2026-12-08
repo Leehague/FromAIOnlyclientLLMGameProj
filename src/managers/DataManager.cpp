@@ -317,7 +317,9 @@ bool DataManager::LoadPlayer() {
         m_playerSpec.anim.attackDrawArtId = a.value("attack_draw_art_id", 106);
         m_playerSpec.anim.rollArtId = a.value("roll_art_id", 104);
         m_playerSpec.anim.dosulArtId = a.value("dosul_art_id", 107);
-        m_playerSpec.anim.meditateArtId = a.value("meditate_art_id", 0);
+        m_playerSpec.anim.meditateArtId = a.value("meditate_art_id", 108);
+        m_playerSpec.anim.meditateBreakthroughArtId = a.value("meditate_breakthrough_art_id", 109);
+        m_playerSpec.anim.meditateGeukseongArtId = a.value("meditate_geukseong_art_id", 110);
         m_playerSpec.anim.frameWidth = a.value("frame_width", 48);
         m_playerSpec.anim.frameHeight = a.value("frame_height", 48);
         m_playerSpec.anim.renderWidth = a.value("render_width", static_cast<float>(m_playerSpec.anim.frameWidth));

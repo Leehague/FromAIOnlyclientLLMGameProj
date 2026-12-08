@@ -368,8 +368,10 @@ struct PlayerAnimSpec {
     int attackKiArtId = 105;    // 공격 2타 / 검기 포함 (Ki Slash)
     int attackDrawArtId = 106;  // 공격 3타 / 발도 검기 (Draw Cleave)
     int rollArtId = 104;
-    int dosulArtId = 107;       // 도술 시전 모션 (Two-finger Taoist mudra cast)
-    int meditateArtId = 0;      // 운기조식 가부좌 명상 모션 (Art ID 108, 0 또는 미매핑 시 폴백)
+    int dosulArtId = 107;                // 도술 시전 모션 (Two-finger Taoist mudra cast)
+    int meditateArtId = 108;             // 운기조식 기본 가부좌 명상 (v1_A)
+    int meditateBreakthroughArtId = 109; // 운기조식 10할 돌파 대기 상태 (v1_B)
+    int meditateGeukseongArtId = 110;    // 운기조식 대성->극성 도달 상태 (v1_C)
     int frameWidth = 48;
     int frameHeight = 48;
     float renderWidth = 48.0f;  // World-space display size (decoupled from source texture pixel resolution)

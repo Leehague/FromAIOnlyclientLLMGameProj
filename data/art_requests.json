@@ -711,10 +711,10 @@
       "target_path": "assets/characters/player_meditate.png",
       "prompt": "조선 산중 검객(흑색 갓, 푸른 도포, 붉은 허리띠, 황금 노리개) 가부좌 앉은 명상 운기조식 8방향x4프레임 HD-2D 픽셀아트 스프라이트 시트 (384x768)",
       "notes": "운기조식 스킬 캐스팅(시전) 동안 재생되는 가부좌 명상 애니메이션",
-      "status": "pending",
-      "linked_art_id": null,
+      "status": "fulfilled",
+      "linked_art_id": 108,
       "created_at": "2026-12-08 21:52:04",
-      "updated_at": "2026-12-08 21:52:04"
+      "updated_at": "2026-12-08 22:20:14"
     }
   ]
 }

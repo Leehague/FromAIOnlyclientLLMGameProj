@@ -37,6 +37,9 @@
 105 assets/characters/player_attack_ki.png
 106 assets/characters/player_attack_draw.png
 107 assets/characters/player_dosul.png
+108 assets/characters/player_meditate.png
+109 assets/characters/player_meditate_breakthrough.png
+110 assets/characters/player_meditate_geukseong.png
 
 # --- Field Monsters (201..299) ---
 201 assets/monsters/squirrel.png

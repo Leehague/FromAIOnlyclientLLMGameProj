@@ -1365,7 +1365,22 @@ int GameManager::RunSmokeTestVerification() {
             return 90;
         }
 
-        // 2. Verify full 2.2s cast completes and restores MP (+45)
+        // 2. Verify mastery-tier meditate sprite switching (108 base -> 109 10할 breakthrough ready -> 110 극성)
+        auto prevMedMastery = m_skillManager->GetSkillMastery("inner_breath_meditation");
+        m_skillManager->SetSkillMastery("inner_breath_meditation", 1, 0.0f, 0);
+        int artBase = m_entityManager->ResolvePlayerMeditateArtId();
+        m_skillManager->SetSkillMastery("inner_breath_meditation", 1, 100.0f, 0);
+        int artBreak = m_entityManager->ResolvePlayerMeditateArtId();
+        m_skillManager->SetSkillMastery("inner_breath_meditation", 13, 0.0f, 1);
+        int artGeuk = m_entityManager->ResolvePlayerMeditateArtId();
+        m_skillManager->SetSkillMastery("inner_breath_meditation", prevMedMastery.tier, prevMedMastery.masteryPct, prevMedMastery.peakTrialStage);
+        if (artBase != 108 || artBreak != 109 || artGeuk != 110) {
+            std::cerr << "[SmokeTest] FAIL: Mastery-tier meditate sprite switching mismatch ("
+                      << artBase << "/" << artBreak << "/" << artGeuk << ")\n";
+            return 90;
+        }
+
+        // 3. Verify full 2.2s cast completes and restores MP (+45)
         pMut.status.stunTimer = 0.0f;
         pMut.mp = 10.0f;
         if (!m_skillManager->TryCastSkillById("inner_breath_meditation", true) || !m_skillManager->IsCasting()) {

@@ -198,3 +198,6 @@
 | `716` | `assets/props/prop_town_jangseung.png` | 64x96 | 운흥촌 어귀 천하대장군 나무 장승 (64x96 HD-2D) |
 | `717` | `assets/props/prop_cheollyeong_lantern_v1_B.png` | 64x88 | 철령 이항복 시비·팔괘 석등 - 소등 (64x88 HD-2D) (v1_B) |
 | `718` | `assets/props/prop_cheollyeong_lantern_lit_v1_B.png` | 64x88 | 철령 이항복 시비·팔괘 석등 - 금빛 점화 (64x88 HD-2D) (v1_B) |
+| `108` | `assets/characters/player_meditate.png` | 384x768 | 조선 산중 검객 운기조식 가부좌 명상 8방향 4프레임 HD-2D 스프라이트 시트 |
+| `109` | `assets/characters/player_meditate_breakthrough.png` | 384x768 | 조선 산중 검객 운기조식 가부좌 10할 돌파 대기 상태 (허공 부양 + 청금 기운 링, 8방향 4프레임 HD-2D) |
+| `110` | `assets/characters/player_meditate_geukseong.png` | 384x768 | 조선 산중 검객 운기조식 가부좌 극성 도달 상태 (심청 영기 파동 오라, 8방향 4프레임 HD-2D) |
