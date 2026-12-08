@@ -908,7 +908,72 @@ int GameManager::RunSmokeTestVerification() {
         m_saveManager->DeleteSave(kExitTestSlot);
         m_uiManager->CloseExitDialog();
         m_shouldQuit = false;
-        std::cout << "[SmokeTest] Unified ESC System Menu (Multi-Slot Save/Load + Keybindings + Exit) verified\n";
+        std::cout << "[SmokeTest] Unified ESC System Menu (Utility Links + Multi-Slot Save/Load + Keybindings + Exit) verified\n";
+    }
+
+    // Test Dedicated Consumable Quick-Item Bar (4 freely assignable slots, right-click cycle, 0.4s global cooldown, Save/Load)
+    {
+        constexpr int kQuickItemSlot = 92;
+        m_saveManager->DeleteSave(kQuickItemSlot);
+        StartNewGame("QuickItemTester");
+        auto& eco = *m_economyManager;
+        eco.AddItem("potion_hp", 3);
+        eco.AddItem("rice_cake", 2);
+
+        if (eco.GetQuickItemSlot(0).empty() || !eco.SetQuickItemSlot(0, "rice_cake", false) ||
+            eco.GetQuickItemSlot(0) != "rice_cake") {
+            std::cerr << "[SmokeTest] FAIL: Quick item slot assignment failed\n";
+            return 25;
+        }
+        std::string beforeCycle = eco.GetQuickItemSlot(0);
+        if (!eco.CycleQuickItemSlot(0) || eco.GetQuickItemSlot(0) == beforeCycle) {
+            std::cerr << "[SmokeTest] FAIL: Quick item right-click cycle failed\n";
+            return 26;
+        }
+        eco.SetQuickItemSlot(0, "potion_hp", false);
+        eco.SetQuickItemSlot(1, "rice_cake", false);
+
+        // Verify 0.4s global consumable cooldown blocks rapid double-use
+        auto& p = m_entityManager->GetPlayerMutable();
+        p.hp = std::max(1, p.maxHp - 80);
+        int hpCountBefore = eco.GetItemCount("potion_hp");
+        int rcCountBefore = eco.GetItemCount("rice_cake");
+        if (!eco.UseQuickItemSlot(0) || eco.GetItemCount("potion_hp") != hpCountBefore - 1 ||
+            eco.GetConsumableCooldown() <= 0.3f) {
+            std::cerr << "[SmokeTest] FAIL: Quick item slot 0 use or 0.4s cooldown start failed\n";
+            return 27;
+        }
+        if (eco.UseQuickItemSlot(1) || eco.GetItemCount("rice_cake") != rcCountBefore) {
+            std::cerr << "[SmokeTest] FAIL: 0.4s global consumable cooldown did not block rapid second use\n";
+            return 28;
+        }
+        eco.Update(0.45f);
+        if (eco.GetConsumableCooldown() > 0.0f) {
+            std::cerr << "[SmokeTest] FAIL: Consumable cooldown did not expire after 0.45s\n";
+            return 29;
+        }
+        p.hp = std::max(1, p.maxHp - 80);
+        if (!eco.UseQuickItemSlot(1) || eco.GetItemCount("rice_cake") != rcCountBefore - 1) {
+            std::cerr << "[SmokeTest] FAIL: Quick item slot 1 failed after cooldown expiry\n";
+            return 30;
+        }
+
+        // Verify Save/Load persistence of custom quick_item_slots
+        eco.SetQuickItemSlot(2, "talisman_disguise", false);
+        if (!m_saveManager->SaveGame(kQuickItemSlot, true)) {
+            std::cerr << "[SmokeTest] FAIL: SaveGame failed during quick item slot test\n";
+            return 31;
+        }
+        eco.SetQuickItemSlot(2, "potion_hp", false);
+        if (!m_saveManager->LoadGame(kQuickItemSlot, true) ||
+            eco.GetQuickItemSlot(2) != "talisman_disguise") {
+            m_saveManager->DeleteSave(kQuickItemSlot);
+            std::cerr << "[SmokeTest] FAIL: Quick item slot assignment did not persist across Save/Load\n";
+            return 32;
+        }
+        m_saveManager->DeleteSave(kQuickItemSlot);
+        RenderFrame();
+        std::cout << "[SmokeTest] Dedicated Consumable Quick-Item Bar (4 slots, cycle, 0.4s GCD, Save/Load) verified\n";
     }
 
     // Test UTF-8 Korean UI text wrapping & truncation overflow guards

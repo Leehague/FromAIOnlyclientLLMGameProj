@@ -67,6 +67,7 @@ private:
     void RenderQuestTracker() const;
     void RenderMinimap();
     void RenderActionBar();
+    void RenderItemQuickBar();
     void RenderRLDebugOverlay() const;
     void RenderDevBalancePanel();
     void RenderToasts() const;

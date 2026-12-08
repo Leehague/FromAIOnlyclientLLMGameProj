@@ -70,6 +70,8 @@ enum class InputAction : int {
     CharacterStats,
     Potion1,
     Potion2,
+    Potion3,
+    Potion4,
     Inventory,
     QuestLog,
     WorldMap,
@@ -80,6 +82,10 @@ enum class InputAction : int {
 
 inline InputAction SkillSlotToInputAction(int slotIndex) {
     return static_cast<InputAction>(static_cast<int>(InputAction::Skill1) + slotIndex);
+}
+
+inline InputAction QuickItemSlotToInputAction(int slotIndex) {
+    return static_cast<InputAction>(static_cast<int>(InputAction::Potion1) + slotIndex);
 }
 
 enum class SkillCostType {

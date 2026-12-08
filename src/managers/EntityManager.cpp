@@ -1025,10 +1025,14 @@ void EntityManager::UpdatePlayer(float dt) {
     bool stunned = m_player.status.IsStunned();
     const auto& input = GameManager::Get().Input();
 
-    // Quick potion hotkeys work anytime during gameplay
+    // Quick consumable hotkeys (freely assignable 4 slots with 0.4s global cooldown)
     if (!uiBlocking && !stunned) {
-        if (input.IsActionPressed(InputAction::Potion1)) GameManager::Get().Economy().UseOrEquipItem("potion_hp");
-        if (input.IsActionPressed(InputAction::Potion2)) GameManager::Get().Economy().UseOrEquipItem("potion_hi");
+        for (int qi = 0; qi < EconomyManager::kQuickItemSlotCount; ++qi) {
+            if (input.IsActionPressed(QuickItemSlotToInputAction(qi))) {
+                GameManager::Get().Economy().UseQuickItemSlot(qi);
+                break;
+            }
+        }
     }
 
     // Interact with NPC, map puzzle/clue/stealth/escort object, interact-only warp, or nearby herb tile

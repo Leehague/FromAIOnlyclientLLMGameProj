@@ -13,8 +13,25 @@ bool EconomyManager::Init() {
     return true;
 }
 
+void EconomyManager::Update(float dt) {
+    if (m_consumableCooldownTimer > 0.0f) {
+        m_consumableCooldownTimer = std::max(0.0f, m_consumableCooldownTimer - dt);
+    }
+}
+
 void EconomyManager::Shutdown() {
     m_inventory.clear();
+}
+
+void EconomyManager::PopulateDefaultQuickSlots() {
+    m_quickItemSlots.fill("");
+    const auto& data = GameManager::Get().Data();
+    int idx = 0;
+    for (const auto& item : data.GetAllItems()) {
+        if (item.type != ItemType::Consumable) continue;
+        if (idx >= kQuickItemSlotCount) break;
+        m_quickItemSlots[static_cast<size_t>(idx++)] = item.id;
+    }
 }
 
 void EconomyManager::Reset() {
@@ -25,6 +42,8 @@ void EconomyManager::Reset() {
     m_equippedArmorId.clear();
     m_weaponEnhanceLevel = 0;
     m_armorEnhanceLevel = 0;
+    m_consumableCooldownTimer = 0.0f;
+    PopulateDefaultQuickSlots();
 
     for (const auto& entry : pSpec.startItems) {
         AddItem(entry.itemId, entry.count);
@@ -125,11 +144,15 @@ bool EconomyManager::UseOrEquipItem(const std::string& itemId) {
     auto& player = entities.GetPlayerMutable();
 
     if (spec->type == ItemType::Consumable) {
+        if (m_consumableCooldownTimer > 0.0f) {
+            return false;
+        }
         if (!spec->useSkillId.empty()) {
             if (!GameManager::Get().Skills().CastSkillFromItem(spec->useSkillId)) {
                 return false;
             }
             RemoveItem(itemId, 1);
+            m_consumableCooldownTimer = kConsumableGlobalCooldownSec;
             GameManager::Get().AddToast(data.FormatText("toast.item_skill_used", {spec->name}), Color{130, 238, 205, 255}, 2.4f);
             GameManager::Get().Save().TriggerAutoSave();
             return true;
@@ -139,6 +162,7 @@ bool EconomyManager::UseOrEquipItem(const std::string& itemId) {
             return false;
         }
         RemoveItem(itemId, 1);
+        m_consumableCooldownTimer = kConsumableGlobalCooldownSec;
         int before = player.hp;
         player.hp = std::min(player.maxHp, player.hp + spec->healHp);
         int healed = player.hp - before;
@@ -158,6 +182,108 @@ bool EconomyManager::UseOrEquipItem(const std::string& itemId) {
         return true;
     }
     return false;
+}
+
+const std::string& EconomyManager::GetQuickItemSlot(int slotIdx) const {
+    static const std::string kEmpty;
+    if (slotIdx < 0 || slotIdx >= kQuickItemSlotCount) return kEmpty;
+    return m_quickItemSlots[static_cast<size_t>(slotIdx)];
+}
+
+bool EconomyManager::SetQuickItemSlot(int slotIdx, const std::string& itemId, bool showToast) {
+    if (slotIdx < 0 || slotIdx >= kQuickItemSlotCount) return false;
+    const auto& data = GameManager::Get().Data();
+    if (!itemId.empty()) {
+        const ItemSpec* spec = data.GetItemSpec(itemId);
+        if (!spec || spec->type != ItemType::Consumable) return false;
+    }
+    m_quickItemSlots[static_cast<size_t>(slotIdx)] = itemId;
+    if (showToast && !itemId.empty()) {
+        if (const ItemSpec* spec = data.GetItemSpec(itemId)) {
+            GameManager::Get().AddToast(
+                data.FormatText("toast.quick_item_assigned", {std::to_string(slotIdx + 1), spec->name}),
+                GOLD, 1.8f);
+        }
+    }
+    return true;
+}
+
+int EconomyManager::FindQuickItemSlot(const std::string& itemId) const {
+    if (itemId.empty()) return -1;
+    for (int i = 0; i < kQuickItemSlotCount; ++i) {
+        if (m_quickItemSlots[static_cast<size_t>(i)] == itemId) return i;
+    }
+    return -1;
+}
+
+bool EconomyManager::AssignConsumableToNextSlot(const std::string& itemId) {
+    const auto& data = GameManager::Get().Data();
+    const ItemSpec* spec = data.GetItemSpec(itemId);
+    if (!spec || spec->type != ItemType::Consumable) return false;
+
+    int cur = FindQuickItemSlot(itemId);
+    int nextSlot = 0;
+    if (cur >= 0) {
+        nextSlot = (cur + 1) % kQuickItemSlotCount;
+        // Swap with the target slot so both stay accessible
+        std::swap(m_quickItemSlots[static_cast<size_t>(cur)], m_quickItemSlots[static_cast<size_t>(nextSlot)]);
+    } else {
+        // Prefer an empty slot first; otherwise replace slot 0
+        nextSlot = -1;
+        for (int i = 0; i < kQuickItemSlotCount; ++i) {
+            if (m_quickItemSlots[static_cast<size_t>(i)].empty()) {
+                nextSlot = i;
+                break;
+            }
+        }
+        if (nextSlot < 0) nextSlot = 0;
+        m_quickItemSlots[static_cast<size_t>(nextSlot)] = itemId;
+    }
+
+    GameManager::Get().AddToast(
+        data.FormatText("toast.quick_item_assigned", {std::to_string(nextSlot + 1), spec->name}),
+        GOLD, 1.8f);
+    return true;
+}
+
+bool EconomyManager::CycleQuickItemSlot(int slotIdx) {
+    if (slotIdx < 0 || slotIdx >= kQuickItemSlotCount) return false;
+    const auto& data = GameManager::Get().Data();
+
+    std::vector<std::string> candidates;
+    // All defined consumables in canonical data order
+    for (const auto& item : data.GetAllItems()) {
+        if (item.type == ItemType::Consumable) {
+            candidates.push_back(item.id);
+        }
+    }
+    if (candidates.empty()) return false;
+
+    const std::string& cur = m_quickItemSlots[static_cast<size_t>(slotIdx)];
+    size_t nextIdx = 0;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        if (candidates[i] == cur) {
+            nextIdx = (i + 1) % candidates.size();
+            break;
+        }
+    }
+
+    return SetQuickItemSlot(slotIdx, candidates[nextIdx], true);
+}
+
+bool EconomyManager::UseQuickItemSlot(int slotIdx) {
+    if (slotIdx < 0 || slotIdx >= kQuickItemSlotCount) return false;
+    if (m_consumableCooldownTimer > 0.0f) return false;
+    const std::string& itemId = m_quickItemSlots[static_cast<size_t>(slotIdx)];
+    const auto& data = GameManager::Get().Data();
+    if (itemId.empty()) return false;
+    if (GetItemCount(itemId) <= 0) {
+        if (const ItemSpec* spec = data.GetItemSpec(itemId)) {
+            GameManager::Get().AddToast(data.FormatText("toast.quick_item_empty", {spec->name}), ORANGE, 1.5f);
+        }
+        return false;
+    }
+    return UseOrEquipItem(itemId);
 }
 
 bool EconomyManager::EnhanceWeapon() {
@@ -273,6 +399,11 @@ nlohmann::json EconomyManager::Serialize() const {
         inv.push_back({{"item_id", slot.itemId}, {"count", slot.count}});
     }
     j["inventory"] = std::move(inv);
+    nlohmann::json qSlots = nlohmann::json::array();
+    for (const auto& qid : m_quickItemSlots) {
+        qSlots.push_back(qid);
+    }
+    j["quick_item_slots"] = std::move(qSlots);
     return j;
 }
 
@@ -284,6 +415,8 @@ void EconomyManager::Deserialize(const nlohmann::json& j) {
     m_equippedArmorId.clear();
     m_weaponEnhanceLevel = std::clamp(j.value("weapon_enhance_level", 0), 0, kMaxEnhanceLevel);
     m_armorEnhanceLevel = std::clamp(j.value("armor_enhance_level", 0), 0, kMaxEnhanceLevel);
+    m_consumableCooldownTimer = 0.0f;
+    PopulateDefaultQuickSlots();
 
     auto migrateItemId = [](std::string id) -> std::string {
         if (id == "armor_ashen") return "armor_dragonscale";
@@ -297,6 +430,18 @@ void EconomyManager::Deserialize(const nlohmann::json& j) {
             int cnt = entry.value("count", 0);
             if (!id.empty() && cnt > 0 && data.GetItemSpec(id) != nullptr) {
                 AddItem(id, cnt);
+            }
+        }
+    }
+
+    if (j.contains("quick_item_slots") && j["quick_item_slots"].is_array()) {
+        const auto& arr = j["quick_item_slots"];
+        for (int i = 0; i < kQuickItemSlotCount && i < static_cast<int>(arr.size()); ++i) {
+            std::string qid = migrateItemId(arr[static_cast<size_t>(i)].get<std::string>());
+            if (qid.empty()) {
+                m_quickItemSlots[static_cast<size_t>(i)].clear();
+            } else if (const ItemSpec* sp = data.GetItemSpec(qid); sp && sp->type == ItemType::Consumable) {
+                m_quickItemSlots[static_cast<size_t>(i)] = qid;
             }
         }
     }

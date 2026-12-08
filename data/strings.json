@@ -328,8 +328,10 @@
     "key.action.skill_10": "무공 초식 10",
     "key.action.skill_book": "비급서 열기/닫기",
     "key.action.character_stats": "능력치 창",
-    "key.action.potion_1": "생명력 영약 (1)",
-    "key.action.potion_2": "상급 영약 (2)",
+    "key.action.potion_1": "소비 슬롯 1",
+    "key.action.potion_2": "소비 슬롯 2",
+    "key.action.potion_3": "소비 슬롯 3",
+    "key.action.potion_4": "소비 슬롯 4",
     "key.action.inventory": "행낭 / 무구창",
     "key.action.quest_log": "의뢰서 일지",
     "key.action.quick_save": "빠른 기록",
@@ -519,6 +521,11 @@
     "sysmenu.btn_delete": "삭제",
     "sysmenu.btn_resume": "계속하기 (ESC)",
     "sysmenu.hint": "ESC 키로 시스템 메뉴를 열고 닫을 수 있으며, O 키로 조작키 설정 탭을 바로 열 수 있습니다.",
-    "toast.save_deleted": "슬롯 {0} 저장 기록을 삭제했습니다."
+    "toast.save_deleted": "슬롯 {0} 저장 기록을 삭제했습니다.",
+    "itembar.hint_short": "좌:사용 우:교체",
+    "ui.inv_quickslot": "슬롯 등록",
+    "sysmenu.util_btn_fmt": "{0} [{1}]",
+    "toast.quick_item_assigned": "소비 슬롯 {0}에 [{1}]을(를) 등록했습니다.",
+    "toast.quick_item_empty": "[{0}] 보유 수량이 없습니다."
   }
 }

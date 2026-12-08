@@ -33,7 +33,9 @@ bool InputManager::ParseActionId(const std::string& id, InputAction& outAction) 
     if (id == "skill_book")      { outAction = InputAction::SkillBook;      return true; }
     if (id == "character_stats") { outAction = InputAction::CharacterStats; return true; }
     if (id == "potion_1")        { outAction = InputAction::Potion1;        return true; }
-    if (id == "potion_2")   { outAction = InputAction::Potion2;   return true; }
+    if (id == "potion_2")        { outAction = InputAction::Potion2;        return true; }
+    if (id == "potion_3")        { outAction = InputAction::Potion3;        return true; }
+    if (id == "potion_4")        { outAction = InputAction::Potion4;        return true; }
     if (id == "inventory")  { outAction = InputAction::Inventory; return true; }
     if (id == "quest_log")  { outAction = InputAction::QuestLog;  return true; }
     if (id == "world_map")  { outAction = InputAction::WorldMap;  return true; }

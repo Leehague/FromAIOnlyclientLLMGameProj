@@ -402,12 +402,12 @@
       },
       {
         "id": "action_bar",
-        "label": "하단 스킬·아이템 퀵슬롯",
+        "label": "하단 스킬 퀵슬롯",
         "group": "hud",
         "visible": true,
-        "x": 80,
+        "x": 20,
         "y": 632,
-        "width": 1120,
+        "width": 796,
         "height": 76,
         "bg_color": [
           240,
@@ -425,6 +425,34 @@
           174,
           48,
           40,
+          255
+        ]
+      },
+      {
+        "id": "item_quick_bar",
+        "label": "하단 우측 소비 아이템 퀵슬롯",
+        "group": "hud",
+        "visible": true,
+        "x": 828,
+        "y": 632,
+        "width": 432,
+        "height": 76,
+        "bg_color": [
+          236,
+          232,
+          212,
+          240
+        ],
+        "border_color": [
+          43,
+          108,
+          92,
+          245
+        ],
+        "accent_color": [
+          43,
+          108,
+          92,
           255
         ]
       },
@@ -654,13 +682,13 @@
       },
       {
         "id": "exit_panel",
-        "label": "통합 시스템 메뉴 (저장·불러오기·설정·종료)",
+        "label": "통합 시스템 메뉴 (유틸·저장·불러오기·설정·종료)",
         "group": "popup",
         "visible": true,
         "x": 176,
-        "y": 50,
+        "y": 42,
         "width": 928,
-        "height": 620,
+        "height": 636,
         "bg_color": [
           244,
           235,

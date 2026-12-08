@@ -171,9 +171,9 @@ python tools/designer_tool.py lobby add --json-data '{"id":"version_tag","type":
 ## 6. 인플레이 UI (HUD & 팝업창) 편집 (`ui-hud`)
 
 저장 파일: `data/ui_layout.json` (`hud.widgets` 섹션, 기준 해상도 `1280×720`)  
-편집 가능 위젯 ID (`15종`):
-* **상시 HUD (`group: hud`)**: `player_status`, `map_banner`, `boss_bar`, `quest_tracker`, `minimap`, `action_bar`, `toast_area`
-* **팝업창 (`group: popup`)**: `dialogue_panel`, `shop_panel`, `inventory_panel`, `quest_log_panel`, `skill_panel`, `stats_panel`, `settings_panel`, `exit_panel`
+편집 가능 위젯 ID (`17종`):
+* **상시 HUD (`group: hud`)**: `player_status`, `map_banner`, `boss_bar`, `quest_tracker`, `minimap`, `action_bar`, `item_quick_bar`, `toast_area`
+* **팝업창 (`group: popup`)**: `dialogue_panel`, `shop_panel`, `inventory_panel`, `quest_log_panel`, `skill_panel`, `stats_panel`, `world_map_panel`, `settings_panel`, `exit_panel`
 
 ### 구현된 기능 목록 (UI 탭 6 + CLI)
 | 기능 | UI 동작 | CLI 명령어 |

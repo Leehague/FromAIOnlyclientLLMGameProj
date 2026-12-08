@@ -22,6 +22,8 @@
     { "action": "character_stats", "label_key": "key.action.character_stats", "primary": 67, "secondary": 0 },
     { "action": "potion_1",   "label_key": "key.action.potion_1",   "primary": 82,  "secondary": 0   },
     { "action": "potion_2",   "label_key": "key.action.potion_2",   "primary": 84,  "secondary": 0   },
+    { "action": "potion_3",   "label_key": "key.action.potion_3",   "primary": 71,  "secondary": 0   },
+    { "action": "potion_4",   "label_key": "key.action.potion_4",   "primary": 86,  "secondary": 0   },
     { "action": "inventory",  "label_key": "key.action.inventory",  "primary": 73,  "secondary": 0   },
     { "action": "quest_log",  "label_key": "key.action.quest_log",  "primary": 81,  "secondary": 0   },
     { "action": "world_map",  "label_key": "key.action.world_map",  "primary": 77,  "secondary": 0   },
