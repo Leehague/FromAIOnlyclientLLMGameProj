@@ -53,16 +53,12 @@ bool InputManager::LoadDefaultBindings() {
     m_defaultBindings.clear();
     m_defaultBindings.resize(static_cast<size_t>(InputAction::Count));
 
-    std::string fullPath = GameManager::Get().ResolvePath("data/keybindings.json");
-    std::ifstream in(fullPath, std::ios::binary);
-    if (!in.is_open()) {
-        std::cerr << "[InputManager] Cannot open default keybindings: " << fullPath << "\n";
-        return false;
-    }
-
     try {
         json root;
-        in >> root;
+        if (!GameManager::Get().Vfs().ReadJson("data/keybindings.json", root)) {
+            std::cerr << "[InputManager] Cannot read default keybindings: data/keybindings.json\n";
+            return false;
+        }
         for (const auto& b : root.at("bindings")) {
             std::string actId = b.at("action").get<std::string>();
             InputAction act{};

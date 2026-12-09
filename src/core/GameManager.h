@@ -2,6 +2,7 @@
 
 #include "core/IManager.h"
 #include "core/Types.h"
+#include "core/AssetPack.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -76,6 +77,8 @@ public:
     const Camera2D& GetCamera() const { return m_camera; }
     const std::string& GetBasePath() const { return m_basePath; }
     std::string ResolvePath(const std::string& relativePath) const;
+    AssetPackVfs& Vfs() { return m_vfs; }
+    const AssetPackVfs& Vfs() const { return m_vfs; }
 
     int GetScreenWidthPx() const { return m_screenWidth; }
     int GetScreenHeightPx() const { return m_screenHeight; }
@@ -107,6 +110,7 @@ private:
     bool m_devModeEnabled = false;
     bool m_devGodMode = false;
     std::string m_basePath;
+    AssetPackVfs m_vfs;
     Camera2D m_camera{};
     float m_screenShakeTimer = 0.0f;
     float m_screenShakeIntensity = 0.0f;

@@ -44,6 +44,8 @@ public:
 
     void SetAutoSaveEnabled(bool enabled) { m_autoSaveEnabled = enabled; }
     bool IsAutoSaveEnabled() const { return m_autoSaveEnabled; }
+    void SetSaveEncryptionEnabled(bool enabled) { m_encryptSaves = enabled; }
+    bool IsSaveEncryptionEnabled() const { return m_encryptSaves; }
     void TriggerAutoSave();
 
     float GetPlayTimeSec() const { return m_playTimeSec; }
@@ -57,6 +59,7 @@ private:
 
     int m_activeSlot = 1;
     bool m_autoSaveEnabled = true;
+    bool m_encryptSaves = false;
     float m_playTimeSec = 0.0f;
     float m_manualSaveCooldown = 0.0f;
 };

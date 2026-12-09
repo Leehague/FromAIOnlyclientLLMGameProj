@@ -3,8 +3,11 @@
 #include "core/IManager.h"
 #include "core/Types.h"
 #include <raylib.h>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 // Data-driven Audio & Dynamic Zero-Delay BGM Routing Manager (data/audio.json)
 // Preloads all BGM streams at startup so state transitions (curfew, guard chase,
@@ -45,6 +48,7 @@ private:
     struct LoadedMusicEntry {
         Music music{};
         std::string resolvedPath;
+        std::shared_ptr<std::vector<uint8_t>> rawBuffer; // Keeps memory alive for LoadMusicStreamFromMemory
         float baseVolume = 0.8f;
         bool loop = true;
         bool valid = false;

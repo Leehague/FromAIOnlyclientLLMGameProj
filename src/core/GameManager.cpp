@@ -1,4 +1,5 @@
 #include "core/GameManager.h"
+#include "core/CryptoAEAD.h"
 
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
@@ -72,32 +73,71 @@ SaveManager& GameManager::Save() { return *m_saveManager; }
 UIManager& GameManager::UI() { return *m_uiManager; }
 
 void GameManager::ResolveProjectBasePath() {
+    m_vfs.UnmountAll();
     std::vector<fs::path> candidates = {
+        fs::path(GetApplicationDirectory()),
         fs::current_path(),
         fs::current_path().parent_path(),
         fs::current_path().parent_path().parent_path(),
-        fs::path(GetApplicationDirectory()),
         fs::path(GetApplicationDirectory()).parent_path(),
         fs::path(GetApplicationDirectory()).parent_path().parent_path()
     };
 
+#ifdef JANGBAEK_SHIPPING_BUILD
+    // Shipping mode: exclusively locate and mount encrypted data.pak + packed assets.pak
+    m_vfs.SetShippingPackOnly(true);
+    for (const auto& dir : candidates) {
+        if (fs::exists(dir / "data.pak") && fs::exists(dir / "assets.pak")) {
+            m_basePath = dir.string();
+            m_vfs.SetBasePath(m_basePath);
+            uint8_t dataKey[CryptoAEAD::kKeySize];
+            CryptoAEAD::DeriveDataPackKey(dataKey);
+            bool okData = m_vfs.MountPack((dir / "data.pak").string(), dataKey);
+            std::memset(dataKey, 0, sizeof(dataKey));
+            bool okAssets = m_vfs.MountPack((dir / "assets.pak").string(), nullptr);
+            std::cout << "[AssetPackVfs] Shipping packs mounted (data.pak=" << (okData ? "OK" : "FAIL")
+                      << ", assets.pak=" << (okAssets ? "OK" : "FAIL")
+                      << ", entries=" << m_vfs.GetMountedEntryCount() << ")\n";
+            return;
+        }
+    }
+    m_basePath = fs::path(GetApplicationDirectory()).string();
+    m_vfs.SetBasePath(m_basePath);
+    std::cerr << "[AssetPackVfs] WARNING: Shipping build could not find data.pak/assets.pak!\n";
+#else
+    m_vfs.SetShippingPackOnly(false);
     // Prefer the live source workspace root if running from build/<Config> inside the repo,
     // so art/data edits made without re-copying build/Release are always reflected immediately.
     for (const auto& dir : candidates) {
         if (fs::exists(dir / "CMakeLists.txt") && fs::exists(dir / "data" / "art_mapping.txt")) {
             m_basePath = dir.string();
+            m_vfs.SetBasePath(m_basePath);
             return;
         }
     }
 
-    // Standalone distribution fallback: use data/ and assets/ alongside the executable.
+    // Standalone distribution fallback: use loose data/ and assets/ alongside the executable,
+    // or mount data.pak/assets.pak if present.
     for (const auto& dir : candidates) {
         if (fs::exists(dir / "data" / "art_mapping.txt")) {
             m_basePath = dir.string();
+            m_vfs.SetBasePath(m_basePath);
+            return;
+        }
+        if (fs::exists(dir / "data.pak") && fs::exists(dir / "assets.pak")) {
+            m_basePath = dir.string();
+            m_vfs.SetBasePath(m_basePath);
+            uint8_t dataKey[CryptoAEAD::kKeySize];
+            CryptoAEAD::DeriveDataPackKey(dataKey);
+            m_vfs.MountPack((dir / "data.pak").string(), dataKey);
+            std::memset(dataKey, 0, sizeof(dataKey));
+            m_vfs.MountPack((dir / "assets.pak").string(), nullptr);
             return;
         }
     }
     m_basePath = fs::current_path().string();
+    m_vfs.SetBasePath(m_basePath);
+#endif
 }
 
 std::string GameManager::ResolvePath(const std::string& relativePath) const {
@@ -123,6 +163,7 @@ void GameManager::ShutdownAllManagers() {
     for (auto it = m_managers.rbegin(); it != m_managers.rend(); ++it) {
         (*it)->Shutdown();
     }
+    m_vfs.UnmountAll();
 }
 
 void GameManager::StartNewGame(const std::string& customPlayerName) {

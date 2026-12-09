@@ -21,21 +21,24 @@ if (-not $cmake) {
 Write-Host "[Build] Using CMake: $cmake" -ForegroundColor Cyan
 
 $wantDevFlag = if ($Shipping) { "OFF" } else { "ON" }
+$wantShipFlag = if ($Shipping) { "ON" } else { "OFF" }
 $needConfigure = -not (Test-Path "build\CMakeCache.txt")
 if (-not $needConfigure) {
     $cacheText = Get-Content "build\CMakeCache.txt" -Raw
     if ($cacheText -notmatch "JANGBAEK_ENABLE_SMOKE_TEST:BOOL=$wantDevFlag" -or
-        $cacheText -notmatch "JANGBAEK_ENABLE_RL_ENV:BOOL=$wantDevFlag") {
+        $cacheText -notmatch "JANGBAEK_ENABLE_RL_ENV:BOOL=$wantDevFlag" -or
+        $cacheText -notmatch "JANGBAEK_SHIPPING_BUILD:BOOL=$wantShipFlag") {
         $needConfigure = $true
     }
 }
 
 if ($needConfigure) {
-    $modeLabel = if ($Shipping) { "SHIPPING (SmokeTest=OFF, RLEnv=OFF)" } else { "DEV/QA (SmokeTest=ON, RLEnv=ON)" }
+    $modeLabel = if ($Shipping) { "SHIPPING (SmokeTest=OFF, RLEnv=OFF, EncryptedPacks=ON, EncryptedSaves=ON)" } else { "DEV/QA (SmokeTest=ON, RLEnv=ON, LooseFiles=ON)" }
     Write-Host "[Build] Configuring CMake profile: $modeLabel" -ForegroundColor Yellow
     & $cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
         "-DJANGBAEK_ENABLE_SMOKE_TEST=$wantDevFlag" `
-        "-DJANGBAEK_ENABLE_RL_ENV=$wantDevFlag"
+        "-DJANGBAEK_ENABLE_RL_ENV=$wantDevFlag" `
+        "-DJANGBAEK_SHIPPING_BUILD=$wantShipFlag"
     if ($LASTEXITCODE -ne 0) {
         throw "CMake configure failed with exit code $LASTEXITCODE"
     }
@@ -49,12 +52,22 @@ if ($LASTEXITCODE -ne 0) {
 $exe = Join-Path (Get-Location) "build\$Config\JangbaekRPG.exe"
 Write-Host "[Build] Executable ready: $exe" -ForegroundColor Green
 
-if ($SmokeTest) {
-    if ($Shipping) {
-        Write-Warning "[Build] Skipping --smoke-test because -Shipping strips SmokeTestRunner."
-    } else {
-        & $exe --smoke-test
+if ($Shipping) {
+    Write-Host "[Build] Packing shipping release bundle (dist\JangbaekRPG: JangbaekRPG.exe + data.pak + assets.pak)..." -ForegroundColor Cyan
+    python tools\pack_release.py --out-dir dist\JangbaekRPG --exe $exe
+    if ($LASTEXITCODE -ne 0) {
+        throw "Shipping asset/data packing failed with exit code $LASTEXITCODE"
     }
+    $shipExe = Join-Path (Get-Location) "dist\JangbaekRPG\JangbaekRPG.exe"
+    Write-Host "[Build] Shipping bundle ready: $shipExe" -ForegroundColor Green
+    if ($Run) {
+        & $shipExe
+    }
+    exit 0
+}
+
+if ($SmokeTest) {
+    & $exe --smoke-test
 } elseif ($Run) {
     & $exe
 }

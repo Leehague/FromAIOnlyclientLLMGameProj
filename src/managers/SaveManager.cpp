@@ -9,6 +9,7 @@
 #include "managers/InputManager.h"
 #include "managers/UIManager.h"
 #include "core/GameManager.h"
+#include "core/AssetPack.h"
 
 #include <nlohmann/json.hpp>
 #include <ctime>
@@ -23,6 +24,11 @@ bool SaveManager::Init() {
     m_activeSlot = 1;
     m_playTimeSec = 0.0f;
     m_manualSaveCooldown = 0.0f;
+#ifdef JANGBAEK_SHIPPING_BUILD
+    m_encryptSaves = true;
+#else
+    m_encryptSaves = false;
+#endif
     return true;
 }
 
@@ -129,13 +135,29 @@ SaveSlotSummary SaveManager::GetSlotSummary(int slot) const {
     SaveSlotSummary info;
     info.slot = slot;
 
-    auto tryReadJson = [](const fs::path& p, json& outJson) -> bool {
+    auto tryReadJson = [&](const fs::path& p, json& outJson) -> bool {
         std::error_code ec;
         if (!fs::exists(p, ec)) return false;
-        std::ifstream in(p, std::ios::binary);
+        std::ifstream in(p, std::ios::binary | std::ios::ate);
         if (!in.is_open()) return false;
+        std::streamoff sz = in.tellg();
+        if (sz <= 0) return false;
+        in.seekg(0, std::ios::beg);
+        std::vector<uint8_t> raw(static_cast<size_t>(sz));
+        in.read(reinterpret_cast<char*>(raw.data()), sz);
+        if (!in.good()) return false;
         try {
-            in >> outJson;
+            if (AssetPackVfs::IsEncryptedSaveBlob(raw)) {
+                std::string plain;
+                if (!AssetPackVfs::OpenSaveJson(raw, slot, plain)) return false;
+                outJson = json::parse(plain);
+                return outJson.is_object();
+            }
+#ifdef JANGBAEK_SHIPPING_BUILD
+            // In shipping builds with save encryption enforced, reject forged plaintext JSON saves
+            if (m_encryptSaves) return false;
+#endif
+            outJson = json::parse(raw.begin(), raw.end());
             return outJson.is_object();
         } catch (...) {
             return false;
@@ -207,15 +229,26 @@ bool SaveManager::SaveGame(int slot, bool silent) {
         fs::path tmpPath = target.string() + ".tmp";
         fs::path bakPath = GetBackupPath(slot);
 
-        // 1. Write full JSON to temporary file first
+        // 1. Write full JSON (plain in Dev, ChaCha20-Poly1305 AEAD in Shipping) to temporary file first
         {
+            std::string jsonPayload = root.dump(2) + "\n";
             std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
             if (!out.is_open()) {
                 std::cerr << "[SaveManager] Failed to open temp save file: " << tmpPath << "\n";
                 if (!silent) gm.AddToast(gm.Data().GetText("toast.save_failed"), RED, 2.5f);
                 return false;
             }
-            out << root.dump(2) << "\n";
+            if (m_encryptSaves) {
+                std::vector<uint8_t> sealed;
+                if (!AssetPackVfs::SealSaveJson(jsonPayload, slot, sealed)) {
+                    std::cerr << "[SaveManager] Failed to seal encrypted save file: " << tmpPath << "\n";
+                    if (!silent) gm.AddToast(gm.Data().GetText("toast.save_failed"), RED, 2.5f);
+                    return false;
+                }
+                out.write(reinterpret_cast<const char*>(sealed.data()), static_cast<std::streamsize>(sealed.size()));
+            } else {
+                out.write(jsonPayload.data(), static_cast<std::streamsize>(jsonPayload.size()));
+            }
             out.flush();
             if (!out.good()) {
                 std::cerr << "[SaveManager] Failed to write temp save file: " << tmpPath << "\n";
@@ -263,13 +296,29 @@ bool SaveManager::LoadGame(int slot, bool silent) {
     fs::path primary = GetSlotPath(slot);
     fs::path backup = GetBackupPath(slot);
 
-    auto tryReadJson = [](const fs::path& p, json& outJson) -> bool {
+    auto tryReadJson = [&](const fs::path& p, json& outJson) -> bool {
         std::error_code ec;
         if (!fs::exists(p, ec)) return false;
-        std::ifstream in(p, std::ios::binary);
+        std::ifstream in(p, std::ios::binary | std::ios::ate);
         if (!in.is_open()) return false;
+        std::streamoff sz = in.tellg();
+        if (sz <= 0) return false;
+        in.seekg(0, std::ios::beg);
+        std::vector<uint8_t> raw(static_cast<size_t>(sz));
+        in.read(reinterpret_cast<char*>(raw.data()), sz);
+        if (!in.good()) return false;
         try {
-            in >> outJson;
+            if (AssetPackVfs::IsEncryptedSaveBlob(raw)) {
+                std::string plain;
+                if (!AssetPackVfs::OpenSaveJson(raw, slot, plain)) return false;
+                outJson = json::parse(plain);
+                return outJson.is_object();
+            }
+#ifdef JANGBAEK_SHIPPING_BUILD
+            // In shipping builds with save encryption enforced, reject forged plaintext JSON saves
+            if (m_encryptSaves) return false;
+#endif
+            outJson = json::parse(raw.begin(), raw.end());
             return outJson.is_object();
         } catch (...) {
             return false;

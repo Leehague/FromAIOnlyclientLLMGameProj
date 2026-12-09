@@ -54,12 +54,16 @@ void EntityManager::LoadBuiltInRLModels() {
     m_mirrorStageModels.clear();
     m_bossPolicyModels.clear();
 
-    namespace fs = std::filesystem;
-    const fs::path base(GameManager::Get().GetBasePath());
+    const auto& vfs = GameManager::Get().Vfs();
     const bool headless = GameManager::Get().IsHeadless();
 
-    fs::path mirrorDefault = base / "data" / "rl_models" / "mirror_policy.json";
-    if (fs::exists(mirrorDefault) && m_mirrorPolicyModel.LoadFromFile(mirrorDefault.string())) {
+    auto loadModelViaVfs = [&](const std::string& relPath, RLPolicyModel& outModel) -> bool {
+        nlohmann::json j;
+        if (!vfs.ReadJson(relPath, j)) return false;
+        return outModel.LoadFromJson(j);
+    };
+
+    if (loadModelViaVfs("data/rl_models/mirror_policy.json", m_mirrorPolicyModel)) {
         if (!headless) {
             std::cout << "[EntityManager] Loaded RL Mirror Policy: " << m_mirrorPolicyModel.Metadata().modelId
                       << " (obs=" << m_mirrorPolicyModel.ObsDim() << ", elo=" << m_mirrorPolicyModel.Metadata().eloRating << ")\n";
@@ -67,29 +71,25 @@ void EntityManager::LoadBuiltInRLModels() {
     }
 
     for (int s = 1; s <= 5; ++s) {
-        fs::path stagePath = base / "data" / "rl_models" / ("mirror_stage" + std::to_string(s) + ".json");
-        if (fs::exists(stagePath)) {
-            RLPolicyModel m;
-            if (m.LoadFromFile(stagePath.string())) {
-                m_mirrorStageModels[s] = std::move(m);
-            }
+        std::string stageRel = "data/rl_models/mirror_stage" + std::to_string(s) + ".json";
+        RLPolicyModel m;
+        if (loadModelViaVfs(stageRel, m)) {
+            m_mirrorStageModels[s] = std::move(m);
         }
     }
 
     for (const auto& kv : GameManager::Get().Data().GetAllBosses()) {
         const BossSpec& bSpec = kv.second;
-        fs::path bossModelPath = !bSpec.rlModelPath.empty()
-            ? (base / bSpec.rlModelPath)
-            : (base / "data" / "rl_models" / ("boss_" + bSpec.id + ".json"));
-        if (fs::exists(bossModelPath)) {
-            RLPolicyModel bm;
-            if (bm.LoadFromFile(bossModelPath.string())) {
-                if (!headless) {
-                    std::cout << "[EntityManager] Loaded RL Boss Policy (" << bSpec.id << "): "
-                              << bm.Metadata().modelId << " (obs=" << bm.ObsDim() << ")\n";
-                }
-                m_bossPolicyModels[bSpec.id] = std::move(bm);
+        std::string bossRel = !bSpec.rlModelPath.empty()
+            ? bSpec.rlModelPath
+            : ("data/rl_models/boss_" + bSpec.id + ".json");
+        RLPolicyModel bm;
+        if (loadModelViaVfs(bossRel, bm)) {
+            if (!headless) {
+                std::cout << "[EntityManager] Loaded RL Boss Policy (" << bSpec.id << "): "
+                          << bm.Metadata().modelId << " (obs=" << bm.ObsDim() << ")\n";
             }
+            m_bossPolicyModels[bSpec.id] = std::move(bm);
         }
     }
 }

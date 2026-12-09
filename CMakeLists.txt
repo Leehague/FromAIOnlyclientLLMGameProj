@@ -28,13 +28,16 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(raylib nlohmann_json)
 
-# Dev/QA runners (disable both for clean shipping builds via -DJANGBAEK_ENABLE_SMOKE_TEST=OFF -DJANGBAEK_ENABLE_RL_ENV=OFF)
+# Dev/QA runners & Shipping packaging mode
 option(JANGBAEK_ENABLE_SMOKE_TEST "Compile built-in --smoke-test automated verification runner" ON)
 option(JANGBAEK_ENABLE_RL_ENV "Compile built-in --rl-env headless RL training bridge" ON)
+option(JANGBAEK_SHIPPING_BUILD "Enable shipping mode (packed encrypted data.pak/assets.pak & encrypted saves)" OFF)
 
 set(JANGBAEK_SOURCES
     src/main.cpp
     src/core/GameManager.cpp
+    src/core/CryptoAEAD.cpp
+    src/core/AssetPack.cpp
     src/core/RLPolicyModel.cpp
     src/core/Win32Ime.cpp
     src/managers/ResourceManager.cpp
@@ -65,6 +68,9 @@ if(JANGBAEK_ENABLE_SMOKE_TEST)
 endif()
 if(JANGBAEK_ENABLE_RL_ENV)
     target_compile_definitions(${PROJECT_NAME} PRIVATE JANGBAEK_ENABLE_RL_ENV=1)
+endif()
+if(JANGBAEK_SHIPPING_BUILD)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE JANGBAEK_SHIPPING_BUILD=1)
 endif()
 
 target_include_directories(${PROJECT_NAME} PRIVATE

@@ -117,9 +117,12 @@ Shutdown (12 → 1):
    * 조건 발동 심법(예: `OnCrit` → `damage_aoe`)이 다시 적에게 피해를 주어 무한 재귀를 일으키지 않도록 `SkillManager::TriggerPassiveEvent()`는 `m_inPassiveTrigger` 플래그로 재진입을 차단한다.
 3. **세이브/로드 원자성 & 하위 호환성**:
    * `SaveManager`는 `.tmp → .bak → rename` 원자적 저장을 사용한다. 새 필드를 추가할 때는 `j.value("key", defaultVal)`로 구버전 세이브 파일과 하위 호환을 유지한다.
-4. **Windows 빌드 & 리소스 경로 분기**:
-   * 개발 워크스페이스 내부에서 실행할 때는 `GameManager::ResolveProjectBasePath()`가 프로젝트 루트의 `data/`·`assets/`를 우선 참조해 편집 즉시 반영한다.
-   * 배포용 실행 디렉토리(`build/Release/`)는 CMake `SyncRuntimeAssets ALL` 타겟이 매 빌드마다 `data/`·`assets/`를 클린 미러링한다.
+4. **Windows 빌드 & 리소스 경로 분기 (`AssetPackVfs` · `CryptoAEAD` · `-Shipping` 패키징)**:
+   * 개발/QA 빌드에서는 `GameManager::ResolveProjectBasePath()`가 프로젝트 루트의 평문 `data/`·`assets/`를 우선 참조해 기획자 툴 편집·`F11` 핫리로드를 즉시 반영하며, `SaveManager`도 디버깅 편의를 위해 평문 JSON으로 저장한다.
+   * **배포 빌드 (`build.ps1 -Shipping` · `JANGBAEK_SHIPPING_BUILD=1`)**:
+     * [tools/pack_release.py](../../tools/pack_release.py)가 `data/**`를 **MessagePack(JSON) + raw DEFLATE(`wbits=-15`) + RFC 8439 ChaCha20-Poly1305 AEAD**로 `data.pak`에 암호화·압축하고, `assets/**`는 **비트 단위 무손실 PNG 최적화 + 단일 패킹**으로 `assets.pak`에 묶어 `dist/JangbaekRPG/`(실행 파일 + `.pak` 2개, 평문 폴더 미포함)로 산출한다.
+     * 런타임의 [AssetPack.h/.cpp](../../src/core/AssetPack.h)와 [CryptoAEAD.h/.cpp](../../src/core/CryptoAEAD.h)가 분산 마스킹 키를 복원해 `DataManager`·`ResourceManager`(`LoadImageFromMemory`)·`AudioManager`(`LoadMusicStreamFromMemory`)·`MapManager`·`InputManager`·`EntityManager`(RL 모델) 전체를 메모리에서 직접 로드한다.
+     * `SaveManager`는 `-Shipping` 빌드에서 자동으로 **세이브 암호화 + Poly1305 무결성 검증(`JBSV` v1)**을 활성화해 1바이트 변조나 평문 위조 세이브를 즉시 차단한다.
 5. **오픈월드 렌더링·AOI·A\* 불변 규칙**:
    * `MapManager::PrepareVisibleChunks()`는 반드시 `BeginDrawing()` **직전**에 호출해 `BeginMode2D` 카메라 행렬이 FBO 전환으로 초기화되지 않도록 유지하며, 청크는 무색(`WHITE`)으로 베이크하고 `m_currentAmbientTint`는 드로우 시 적용한다.
    * `EntityManager`는 `SpatialGrid`(`src/core/SpatialGrid.h`, `512px = 16×16` 타일 섹터)로 몬스터·NPC를 색인해 활성 버블(`kActiveBubbleRadiusPx = 768px`) 외곽 AI를 Sleep시키고, `CombatManager`·`SkillManager`·`UIManager::RenderMinimap()`은 전역 배열 대신 공간 쿼리를 사용한다.

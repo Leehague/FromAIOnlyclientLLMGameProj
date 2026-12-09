@@ -24,15 +24,10 @@ static SkillCostType ParseSkillCostType(const std::string& s) {
 }
 
 bool DataManager::ReadFileText(const std::string& relPath, std::string& outText) {
-    std::string fullPath = GameManager::Get().ResolvePath(relPath);
-    std::ifstream file(fullPath, std::ios::binary);
-    if (!file.is_open()) {
-        std::cerr << "[DataManager] Cannot open file: " << fullPath << "\n";
+    if (!GameManager::Get().Vfs().ReadText(relPath, outText)) {
+        std::cerr << "[DataManager] Cannot read resource: " << relPath << "\n";
         return false;
     }
-    std::ostringstream ss;
-    ss << file.rdbuf();
-    outText = ss.str();
     m_combinedJsonText += outText;
     m_combinedJsonText.push_back('\n');
     return true;

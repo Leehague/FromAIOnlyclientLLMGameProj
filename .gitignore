@@ -27,3 +27,7 @@ experiments/
 # Raw uncompressed audio source files (WAV masters kept local; OGG assets go in assets/music/)
 musicsrc/
 
+# Packaged shipping release bundles (JangbaekRPG.exe + data.pak + assets.pak)
+dist/
+
+

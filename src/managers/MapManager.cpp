@@ -90,9 +90,9 @@ bool MapManager::BuildTerrainPreviewTexture(const std::string& txtRelPath, Textu
     outH = 0;
     if (!IsWindowReady()) return false;
 
-    std::string fullPath = GameManager::Get().ResolvePath(txtRelPath);
-    std::ifstream file(fullPath);
-    if (!file.is_open()) return false;
+    std::string mapText;
+    if (!GameManager::Get().Vfs().ReadText(txtRelPath, mapText)) return false;
+    std::istringstream file(mapText);
 
     std::vector<std::vector<int>> grid;
     std::string line;
@@ -155,12 +155,12 @@ bool MapManager::LoadMap(const std::string& mapId) {
         return false;
     }
 
-    std::string fullPath = GameManager::Get().ResolvePath(spec->txtPath);
-    std::ifstream file(fullPath);
-    if (!file.is_open()) {
-        std::cerr << "[MapManager] Cannot open map txt file: " << fullPath << "\n";
+    std::string mapText;
+    if (!GameManager::Get().Vfs().ReadText(spec->txtPath, mapText)) {
+        std::cerr << "[MapManager] Cannot read map txt file: " << spec->txtPath << "\n";
         return false;
     }
+    std::istringstream file(mapText);
 
     std::vector<std::vector<int>> parsedGrid;
     std::string line;
@@ -180,7 +180,7 @@ bool MapManager::LoadMap(const std::string& mapId) {
     }
 
     if (parsedGrid.empty()) {
-        std::cerr << "[MapManager] Empty tilemap in: " << fullPath << "\n";
+        std::cerr << "[MapManager] Empty tilemap in: " << spec->txtPath << "\n";
         return false;
     }
 

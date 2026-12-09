@@ -76,21 +76,22 @@ bool AudioManager::Init() {
 void AudioManager::PreloadStreamsFromConfig() {
     auto& gm = GameManager::Get();
     const auto& cfg = gm.Data().GetAudioConfig();
+    const auto& vfs = gm.Vfs();
     m_missingFileCount = 0;
 
     for (const auto& track : cfg.tracks) {
         if (track.category != "bgm" && track.category != "ambient") continue;
-        std::string fullPath = gm.ResolvePath(track.path);
-        if (!fs::exists(fullPath)) {
+        std::string normPath = AssetPackVfs::NormalizeRelPath(track.path);
+        if (!vfs.Exists(normPath)) {
             ++m_missingFileCount;
-            std::cerr << "[AudioManager] Missing audio file for track '" << track.id << "': " << fullPath << "\n";
+            std::cerr << "[AudioManager] Missing audio file for track '" << track.id << "': " << normPath << "\n";
             continue;
         }
         if (!m_audioDeviceReady) {
             continue;
         }
         auto it = m_musicPool.find(track.id);
-        if (it != m_musicPool.end() && it->second.valid && it->second.resolvedPath == fullPath) {
+        if (it != m_musicPool.end() && it->second.valid && it->second.resolvedPath == normPath) {
             it->second.baseVolume = track.volume;
             it->second.loop = track.loop;
             it->second.music.looping = track.loop;
@@ -102,19 +103,28 @@ void AudioManager::PreloadStreamsFromConfig() {
             m_musicPool.erase(it);
         }
 
-        Music mus = LoadMusicStream(fullPath.c_str());
+        auto rawBuf = std::make_shared<std::vector<uint8_t>>();
+        if (!vfs.ReadBytes(normPath, *rawBuf) || rawBuf->empty()) {
+            ++m_missingFileCount;
+            std::cerr << "[AudioManager] Failed to read audio bytes '" << track.id << "': " << normPath << "\n";
+            continue;
+        }
+        std::string ext = fs::path(normPath).extension().string();
+        if (ext.empty()) ext = ".ogg";
+        Music mus = LoadMusicStreamFromMemory(ext.c_str(), rawBuf->data(), static_cast<int>(rawBuf->size()));
         if (mus.stream.buffer != nullptr) {
             mus.looping = track.loop;
             LoadedMusicEntry entry;
             entry.music = mus;
-            entry.resolvedPath = fullPath;
+            entry.resolvedPath = normPath;
+            entry.rawBuffer = std::move(rawBuf);
             entry.baseVolume = track.volume;
             entry.loop = track.loop;
             entry.valid = true;
-            m_musicPool[track.id] = entry;
+            m_musicPool[track.id] = std::move(entry);
         } else {
             ++m_missingFileCount;
-            std::cerr << "[AudioManager] Failed to preload music stream '" << track.id << "': " << fullPath << "\n";
+            std::cerr << "[AudioManager] Failed to preload music stream '" << track.id << "': " << normPath << "\n";
         }
     }
 }
@@ -153,7 +163,7 @@ bool AudioManager::ReloadFromData() {
     if (m_audioDeviceReady) {
         for (auto it = m_musicPool.begin(); it != m_musicPool.end();) {
             const AudioTrackSpec* spec = gm.Data().GetAudioTrack(it->first);
-            if (!spec || gm.ResolvePath(spec->path) != it->second.resolvedPath) {
+            if (!spec || AssetPackVfs::NormalizeRelPath(spec->path) != it->second.resolvedPath) {
                 if (it->first == m_activeTrackId) m_activeTrackId.clear();
                 if (it->first == m_outgoingTrackId) m_outgoingTrackId.clear();
                 if (it->second.valid) {

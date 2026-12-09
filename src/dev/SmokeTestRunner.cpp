@@ -1,5 +1,7 @@
 #include "dev/SmokeTestRunner.h"
 #include "core/GameManager.h"
+#include "core/CryptoAEAD.h"
+#include "core/AssetPack.h"
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
 #include "managers/AudioManager.h"
@@ -2137,6 +2139,103 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
         }
         gm.Input().SetAutoLootEnabled(prevAutoLoot, false);
         std::cout << "[SmokeTest] New-Journey Slot Allocation & Ground Loot System (Auto/Manual Looting) verified\n";
+    }
+
+    // Test RFC 8439 ChaCha20-Poly1305 AEAD, Encrypted Save Tamper Rejection & Shipping JBPK Pack Round-Trip
+    {
+        if (!CryptoAEAD::SelfTestRFC8439()) {
+            std::cerr << "[SmokeTest] FAIL: RFC 8439 ChaCha20-Poly1305 self-test failed\n";
+            return 197;
+        }
+
+        // 1. Encrypted Save (JBSV v1) round-trip + 1-byte tamper rejection on isolated slot 94
+        constexpr int kEncSlot = 94;
+        const bool prevEnc = gm.Save().IsSaveEncryptionEnabled();
+        gm.Save().DeleteSave(kEncSlot);
+        gm.StartNewGame("EncryptedHero");
+        gm.Economy().AddGold(321);
+        int expectedGold = gm.Economy().GetGold();
+        gm.Save().SetSaveEncryptionEnabled(true);
+        if (!gm.Save().SaveGame(kEncSlot, true)) {
+            std::cerr << "[SmokeTest] FAIL: Encrypted save write failed\n";
+            gm.Save().SetSaveEncryptionEnabled(prevEnc);
+            return 198;
+        }
+        // Verify on-disk file is sealed JBSV (not plaintext JSON)
+        fs::path encPath = fs::path(gm.GetBasePath()) / "saves" / "slot94.json";
+        std::vector<uint8_t> rawSaved;
+        {
+            std::ifstream in(encPath, std::ios::binary | std::ios::ate);
+            auto sz = in.tellg();
+            in.seekg(0, std::ios::beg);
+            rawSaved.resize(static_cast<size_t>(sz));
+            in.read(reinterpret_cast<char*>(rawSaved.data()), sz);
+        }
+        if (!AssetPackVfs::IsEncryptedSaveBlob(rawSaved)) {
+            std::cerr << "[SmokeTest] FAIL: Encrypted save missing JBSV magic header\n";
+            gm.Save().DeleteSave(kEncSlot);
+            gm.Save().SetSaveEncryptionEnabled(prevEnc);
+            return 199;
+        }
+        SaveSlotSummary encSummary = gm.Save().GetSlotSummary(kEncSlot);
+        if (!encSummary.exists || encSummary.playerName != "EncryptedHero") {
+            std::cerr << "[SmokeTest] FAIL: Encrypted save GetSlotSummary failed\n";
+            gm.Save().DeleteSave(kEncSlot);
+            gm.Save().SetSaveEncryptionEnabled(prevEnc);
+            return 200;
+        }
+        gm.StartNewGame("OtherHero");
+        if (!gm.Save().LoadGame(kEncSlot, true) ||
+            gm.Entities().GetPlayer().name != "EncryptedHero" ||
+            gm.Economy().GetGold() != expectedGold) {
+            std::cerr << "[SmokeTest] FAIL: Encrypted save LoadGame mismatch\n";
+            gm.Save().DeleteSave(kEncSlot);
+            gm.Save().SetSaveEncryptionEnabled(prevEnc);
+            return 201;
+        }
+        // Tamper 1 bit in ciphertext & remove backup -> LoadGame MUST reject!
+        fs::remove(fs::path(gm.GetBasePath()) / "saves" / "slot94.json.bak");
+        rawSaved[rawSaved.size() - 1] ^= 0x01;
+        {
+            std::ofstream out(encPath, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(rawSaved.data()), static_cast<std::streamsize>(rawSaved.size()));
+        }
+        if (gm.Save().LoadGame(kEncSlot, true)) {
+            std::cerr << "[SmokeTest] FAIL: Tampered encrypted save was NOT rejected!\n";
+            gm.Save().DeleteSave(kEncSlot);
+            gm.Save().SetSaveEncryptionEnabled(prevEnc);
+            return 202;
+        }
+        gm.Save().DeleteSave(kEncSlot);
+        gm.Save().SetSaveEncryptionEnabled(prevEnc);
+
+        // 2. If dist/JangbaekRPG/data.pak & assets.pak exist, verify full Python->C++ VFS mount + MessagePack + PNG decode!
+        fs::path distDir = fs::path(gm.GetBasePath()) / "dist" / "JangbaekRPG";
+        if (fs::exists(distDir / "data.pak") && fs::exists(distDir / "assets.pak")) {
+            AssetPackVfs testVfs;
+            testVfs.SetShippingPackOnly(true);
+            uint8_t dKey[CryptoAEAD::kKeySize];
+            CryptoAEAD::DeriveDataPackKey(dKey);
+            bool okD = testVfs.MountPack((distDir / "data.pak").string(), dKey);
+            std::memset(dKey, 0, sizeof(dKey));
+            bool okA = testVfs.MountPack((distDir / "assets.pak").string(), nullptr);
+            nlohmann::json qj;
+            std::vector<uint8_t> pngBytes;
+            if (!okD || !okA || !testVfs.ReadJson("data/quests.json", qj) ||
+                !qj.contains("quests") || qj["quests"].empty() ||
+                !testVfs.ReadBytes("assets/tiles/tile_00_grass.png", pngBytes) || pngBytes.size() < 32) {
+                std::cerr << "[SmokeTest] FAIL: Shipping data.pak/assets.pak cross-check failed\n";
+                return 203;
+            }
+            Image testImg = LoadImageFromMemory(".png", pngBytes.data(), static_cast<int>(pngBytes.size()));
+            bool imgOk = (testImg.data != nullptr && testImg.width == 32 && testImg.height == 32);
+            if (testImg.data) UnloadImage(testImg);
+            if (!imgOk) {
+                std::cerr << "[SmokeTest] FAIL: Lossless optimized PNG from assets.pak failed to decode\n";
+                return 204;
+            }
+        }
+        std::cout << "[SmokeTest] RFC 8439 ChaCha20-Poly1305 AEAD, Encrypted Save Tamper Rejection & JBPK AssetPack VFS verified\n";
     }
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << gm.Data().GetStringCount() << " strings, "

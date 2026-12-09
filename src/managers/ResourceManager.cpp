@@ -36,12 +36,13 @@ void ResourceManager::CreateFallbackTexture() {
 }
 
 bool ResourceManager::LoadArtMapping(const std::string& mappingRelPath) {
-    std::string fullPath = GameManager::Get().ResolvePath(mappingRelPath);
-    std::ifstream file(fullPath);
-    if (!file.is_open()) {
-        std::cerr << "[ResourceManager] Cannot open art mapping file: " << fullPath << "\n";
+    const auto& vfs = GameManager::Get().Vfs();
+    std::string mappingText;
+    if (!vfs.ReadText(mappingRelPath, mappingText)) {
+        std::cerr << "[ResourceManager] Cannot read art mapping file: " << mappingRelPath << "\n";
         return false;
     }
+    std::istringstream file(mappingText);
 
     m_missingCount = 0;
     std::string line;
@@ -56,19 +57,26 @@ bool ResourceManager::LoadArtMapping(const std::string& mappingRelPath) {
         if (!(iss >> artId >> relPath)) continue;
 
         m_artPaths[artId] = relPath;
-        std::string texPath = GameManager::Get().ResolvePath(relPath);
-        if (fs::exists(texPath)) {
-            Texture2D tex = LoadTexture(texPath.c_str());
+        std::vector<uint8_t> bytes;
+        if (vfs.ReadBytes(relPath, bytes) && !bytes.empty()) {
+            std::string ext = fs::path(relPath).extension().string();
+            if (ext.empty()) ext = ".png";
+            Image img = LoadImageFromMemory(ext.c_str(), bytes.data(), static_cast<int>(bytes.size()));
+            Texture2D tex{};
+            if (img.data != nullptr) {
+                tex = LoadTextureFromImage(img);
+                UnloadImage(img);
+            }
             if (tex.id != 0) {
                 SetTextureFilter(tex, TEXTURE_FILTER_POINT);
                 m_textures[artId] = tex;
             } else {
                 ++m_missingCount;
-                std::cerr << "[ResourceManager] Failed to load texture ID " << artId << ": " << texPath << "\n";
+                std::cerr << "[ResourceManager] Failed to decode texture ID " << artId << ": " << relPath << "\n";
             }
         } else {
             ++m_missingCount;
-            std::cerr << "[ResourceManager] Missing texture file for ID " << artId << ": " << texPath << "\n";
+            std::cerr << "[ResourceManager] Missing texture file for ID " << artId << ": " << relPath << "\n";
         }
     }
 
