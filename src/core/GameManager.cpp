@@ -1,5 +1,6 @@
 #include "core/GameManager.h"
 #include "core/CryptoAEAD.h"
+#include "core/Version.h"
 
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
@@ -84,7 +85,8 @@ void GameManager::ResolveProjectBasePath() {
     };
 
 #ifdef JANGBAEK_SHIPPING_BUILD
-    // Shipping mode: exclusively locate and mount encrypted data.pak + packed assets.pak
+    // Shipping mode: exclusively locate and mount encrypted data.pak + packed assets.pak,
+    // then check remote manifest.json (if configured) and overlay-mount verified patches/*.pak.
     m_vfs.SetShippingPackOnly(true);
     for (const auto& dir : candidates) {
         if (fs::exists(dir / "data.pak") && fs::exists(dir / "assets.pak")) {
@@ -93,19 +95,55 @@ void GameManager::ResolveProjectBasePath() {
             uint8_t dataKey[CryptoAEAD::kKeySize];
             CryptoAEAD::DeriveDataPackKey(dataKey);
             bool okData = m_vfs.MountPack((dir / "data.pak").string(), dataKey);
-            std::memset(dataKey, 0, sizeof(dataKey));
             bool okAssets = m_vfs.MountPack((dir / "assets.pak").string(), nullptr);
+
+            // Read-Only hot-patch sync (offline-first, 1.5~2s manifest timeout, zero base mutation)
+            if (!m_headless && !m_smokeTest) {
+                m_patchResult = PatchClient::CheckAndDownloadPatches(m_basePath, m_manifestUrlOverride);
+            } else {
+                m_patchResult = PatchCheckResult{};
+                m_patchResult.clientVersion = JangbaekVersion::kClientVersion;
+            }
+
+            // Overlay mount compatible patches on top of base packs (fallback cleanly to base if corrupt/incompatible)
+            if (!m_patchResult.clientUpdateRequired && !m_patchResult.patchSkippedBySchema) {
+                const fs::path patchData   = dir / "patches" / "data_patch.pak";
+                const fs::path patchAssets = dir / "patches" / "assets_patch.pak";
+                if (fs::exists(patchData)) {
+                    m_patchResult.dataPatchMounted = m_vfs.MountPack(patchData.string(), dataKey);
+                    if (!m_patchResult.dataPatchMounted) {
+                        std::cerr << "[PatchClient] WARNING: Failed to mount data_patch.pak; falling back to base.\n";
+                    }
+                }
+                if (fs::exists(patchAssets)) {
+                    m_patchResult.assetsPatchMounted = m_vfs.MountPack(patchAssets.string(), nullptr);
+                    if (!m_patchResult.assetsPatchMounted) {
+                        std::cerr << "[PatchClient] WARNING: Failed to mount assets_patch.pak; falling back to base.\n";
+                    }
+                }
+            }
+            std::memset(dataKey, 0, sizeof(dataKey));
+
             std::cout << "[AssetPackVfs] Shipping packs mounted (data.pak=" << (okData ? "OK" : "FAIL")
                       << ", assets.pak=" << (okAssets ? "OK" : "FAIL")
-                      << ", entries=" << m_vfs.GetMountedEntryCount() << ")\n";
+                      << ", data_patch=" << (m_patchResult.dataPatchMounted ? "ON" : "OFF")
+                      << ", assets_patch=" << (m_patchResult.assetsPatchMounted ? "ON" : "OFF")
+                      << ", client_update=" << (m_patchResult.clientUpdateAvailable
+                                                    ? (m_patchResult.clientUpdateRequired ? "REQUIRED" : "OPTIONAL")
+                                                    : "NONE")
+                      << ", entries=" << m_vfs.GetMountedEntryCount() << ")" << std::endl;
             return;
         }
     }
     m_basePath = fs::path(GetApplicationDirectory()).string();
     m_vfs.SetBasePath(m_basePath);
+    m_patchResult = PatchCheckResult{};
+    m_patchResult.clientVersion = JangbaekVersion::kClientVersion;
     std::cerr << "[AssetPackVfs] WARNING: Shipping build could not find data.pak/assets.pak!\n";
 #else
     m_vfs.SetShippingPackOnly(false);
+    m_patchResult = PatchCheckResult{};
+    m_patchResult.clientVersion = JangbaekVersion::kClientVersion;
     // Prefer the live source workspace root if running from build/<Config> inside the repo,
     // so art/data edits made without re-copying build/Release are always reflected immediately.
     for (const auto& dir : candidates) {
@@ -153,7 +191,7 @@ bool GameManager::InitializeAllManagers() {
         if (m_headless) {
             std::cerr << "[GameManager] Initialized (headless): " << mgr->GetName() << "\n";
         } else {
-            std::cout << "[GameManager] Initialized: " << mgr->GetName() << "\n";
+            std::cout << "[GameManager] Initialized: " << mgr->GetName() << std::endl;
         }
     }
     return true;
@@ -328,7 +366,7 @@ void GameManager::UpdateFrame(float dt) {
 
     if (m_screen == GameScreen::Title) {
         m_uiManager->Update(dt);
-        if (!m_uiManager->IsSettingsOpen()) {
+        if (!m_uiManager->IsSettingsOpen() && !m_uiManager->IsUpdateNoticeModalOpen()) {
             if (IsKeyPressed(KEY_ENTER)) {
                 StartNewGame();
             } else if (!m_uiManager->IsNameInputFocused()) {
@@ -439,6 +477,11 @@ int GameManager::Run() {
     SetTargetFPS(60);
     SetExitKey(KEY_NULL); // ESC closes UI panels instead of terminating immediately
 
+    // Present a dark initial frame immediately so Windows never shows a white unresponsive window during patch sync
+    BeginDrawing();
+    ClearBackground(Color{18, 16, 14, 255});
+    EndDrawing();
+
     ResolveProjectBasePath();
     std::cout << "[GameManager] Base Path: " << m_basePath << "\n";
 
@@ -448,6 +491,13 @@ int GameManager::Run() {
         return 1;
     }
     SetWindowTitle(m_dataManager->GetText("window.title").c_str());
+
+    if (m_patchResult.dataPatchDownloaded || m_patchResult.assetsPatchDownloaded) {
+        std::string verTag = !m_patchResult.activeDataPatchVersion.empty()
+                                 ? m_patchResult.activeDataPatchVersion
+                                 : m_patchResult.activeAssetsPatchVersion;
+        AddToast(m_dataManager->FormatText("patch.toast_applied_fmt", {verTag}), LIME, 4.0f);
+    }
 
     m_shouldQuit = false;
     while (!m_shouldQuit) {

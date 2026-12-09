@@ -11,8 +11,12 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest
 # Release 빌드 및 게임 실행
 powershell -ExecutionPolicy Bypass -File build.ps1 -Run
 
-# 배포용(Shipping) 빌드 + 에셋 무손실 압축(assets.pak) · 데이터 암호화(data.pak) · 세이브 암호화 활성화
-powershell -ExecutionPolicy Bypass -File build.ps1 -Shipping
+# 배포용(Shipping) 빌드 + 에셋 무손실 압축(assets.pak) · 데이터 암호화(data.pak) · 세이브 암호화 + 원격 패치 URL 주입
+powershell -ExecutionPolicy Bypass -File build.ps1 -Shipping -ClientVersion "0.1.0" -ManifestUrl "https://.../manifest.json"
+
+# Read-Only 무설치 핫패치 & 차분 에셋 팩 + manifest.json 생성 및 로컬 HTTP E2E 검증
+python tools/pack_release.py --patch-out dist/patch_upload --base-snapshot dist/base_snapshot.json --base-url "https://..." --client-version 0.1.0 --data-patch-version 0.1.0-d2 --assets-patch-version 0.1.0-a1
+python tools/test_patch_e2e.py
 
 # 이미 빌드된 실행 파일 직접 실행
 .\build\Release\JangbaekRPG.exe
@@ -101,10 +105,10 @@ flowchart TD
 ├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(6종)
 ├── assets/                   # 정식 PNG 아트 리소스 56종 (tiles, characters, monsters, boss, npcs, items, effects)
 ├── art_staging/              # [아트 모드] 시안 비교·피드백 전용 로컬 스테이징 폴더 (.gitignore, README.md만 추적)
-├── tools/                    # generate_art.py + pack_release.py(배포 패커) + 기획자용 툴 (designer_core/ui/tool.py)
+├── tools/                    # generate_art.py + pack_release.py(배포·차분 패치 패커) + test_patch_e2e.py + 기획자용 툴 (designer_core/ui/tool.py)
 └── src/
-    ├── main.cpp              # 단일 진입점 (GameManager::Get().Run / 조건부 dev 러너 분기)
-    ├── core/                 # Types.h, IManager.h, CryptoAEAD, AssetPack(VFS), SpatialGrid, RLPolicyModel, GameManager
+    ├── main.cpp              # 단일 진입점 (GameManager::Get().Run / --manifest-url / 조건부 dev 러너 분기)
+    ├── core/                 # Types.h, IManager.h, Version.h, PatchClient, CryptoAEAD, AssetPack(VFS), SpatialGrid, RLPolicyModel, GameManager
     ├── dev/                  # 개발/QA 전용 격리 러너 (SmokeTestRunner, HeadlessRLEnvRunner — -Shipping 빌드 시 제외)
     └── managers/             # 12개 IManager 구현체 (Data, Resource, Audio, Input, Map, Economy, Quest, Entity, Combat, Skill, Save, UI)
 ```

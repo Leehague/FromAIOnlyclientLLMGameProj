@@ -16,6 +16,7 @@ Zero extra pip dependencies beyond Pillow (already required by tools/designer_to
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -432,8 +433,38 @@ def build_data_pack(root: Path, out_pak: Path, key: bytes) -> Dict[str, Any]:
     }
 
 
-def build_assets_pack(root: Path, out_pak: Path) -> Dict[str, Any]:
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def collect_base_snapshot(root: Path, client_version: str, data_schema_version: int) -> Dict[str, Any]:
+    assets_hashes: Dict[str, str] = {}
+    data_hashes: Dict[str, str] = {}
+    for p in sorted((root / "assets").rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(root).as_posix()
+            assets_hashes[rel] = sha256_file(p)
+    for p in sorted((root / "data").rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(root).as_posix()
+            if rel == "data/art_requests.json":
+                continue
+            data_hashes[rel] = sha256_file(p)
+    return {
+        "client_version": client_version,
+        "data_schema_version": data_schema_version,
+        "assets": assets_hashes,
+        "data": data_hashes,
+    }
+
+
+def build_assets_pack(root: Path, out_pak: Path, only_rel_paths: Optional[List[str]] = None) -> Dict[str, Any]:
     assets_dir = root / "assets"
+    only_set = set(only_rel_paths) if only_rel_paths is not None else None
     entries: List[Dict[str, Any]] = []
     total_orig = 0
     total_png_orig = 0
@@ -444,6 +475,8 @@ def build_assets_pack(root: Path, out_pak: Path) -> Dict[str, Any]:
         if not p.is_file():
             continue
         rel = p.relative_to(root).as_posix()
+        if only_set is not None and rel not in only_set:
+            continue
         orig_bytes = p.read_bytes()
         total_orig += len(orig_bytes)
 
@@ -471,10 +504,116 @@ def build_assets_pack(root: Path, out_pak: Path) -> Dict[str, Any]:
         "png_count": png_count,
         "png_raw_bytes": total_png_orig,
         "png_opt_bytes": total_png_opt,
-        "png_reduction_pct": round((1.0 - total_png_opt / max(1, total_png_orig)) * 100.0, 1),
+        "png_reduction_pct": round((1.0 - total_png_opt / max(1, total_png_orig)) * 100.0, 1) if png_count else 0.0,
         "raw_bytes": total_orig,
         "pack_bytes": out_pak.stat().st_size,
-        "reduction_pct": round((1.0 - out_pak.stat().st_size / max(1, total_orig)) * 100.0, 1),
+        "sha256": sha256_file(out_pak),
+        "reduction_pct": round((1.0 - out_pak.stat().st_size / max(1, total_orig)) * 100.0, 1) if total_orig else 0.0,
+    }
+
+
+def build_patch_release(root: Path, args: argparse.Namespace, key: bytes) -> Dict[str, Any]:
+    patch_out = Path(args.patch_out)
+    if not patch_out.is_absolute():
+        patch_out = (root / patch_out).resolve()
+    patch_out.mkdir(parents=True, exist_ok=True)
+
+    base_url = (args.base_url or "").rstrip("/")
+    min_ver = args.min_client_version or args.client_version
+    latest_ver = args.latest_client_version or args.client_version
+
+    manifest: Dict[str, Any] = {
+        "manifest_version": 1,
+        "min_client_version": min_ver,
+        "latest_client_version": latest_ver,
+        "force_client_update": bool(args.force_client_update),
+        "client_download_url": args.download_url or "",
+        "update_notice": {
+            "title": args.notice_title or "",
+            "message": args.notice_message or "",
+        },
+        "data_schema_version": int(args.data_schema_version),
+    }
+
+    data_patch_info: Optional[Dict[str, Any]] = None
+    assets_patch_info: Optional[Dict[str, Any]] = None
+
+    if args.data_patch_version:
+        dver = args.data_patch_version.strip()
+        rel_url_path = f"patches/{dver}/data_patch.pak"
+        pak_dst = patch_out / rel_url_path
+        data_res = build_data_pack(root, pak_dst, key)
+        data_sha = sha256_file(pak_dst)
+        data_res["sha256"] = data_sha
+        manifest["data_patch"] = {
+            "version": dver,
+            "url": f"{base_url}/{rel_url_path}" if base_url else rel_url_path,
+            "sha256": data_sha,
+            "size": data_res["pack_bytes"],
+            "notes": args.data_notes or "",
+        }
+        data_patch_info = data_res
+
+    if args.assets_patch_version:
+        aver = args.assets_patch_version.strip()
+        changed_assets: List[str] = []
+        if args.include_assets:
+            for item in args.include_assets:
+                norm = item.replace("\\", "/").lstrip("/")
+                if (root / norm).is_file():
+                    changed_assets.append(norm)
+        elif args.base_snapshot:
+            snap_path = Path(args.base_snapshot)
+            if not snap_path.is_absolute():
+                snap_path = (root / snap_path).resolve()
+            snap = json.loads(snap_path.read_text(encoding="utf-8"))
+            base_map: Dict[str, str] = snap.get("assets", {})
+            for p in sorted((root / "assets").rglob("*")):
+                if not p.is_file():
+                    continue
+                rel = p.relative_to(root).as_posix()
+                if base_map.get(rel) != sha256_file(p):
+                    changed_assets.append(rel)
+        else:
+            # No snapshot provided -> pack all assets
+            changed_assets = [
+                p.relative_to(root).as_posix()
+                for p in sorted((root / "assets").rglob("*"))
+                if p.is_file()
+            ]
+
+        if changed_assets:
+            rel_url_path = f"patches/{aver}/assets_patch.pak"
+            pak_dst = patch_out / rel_url_path
+            assets_res = build_assets_pack(root, pak_dst, only_rel_paths=changed_assets)
+            manifest["assets_patch"] = {
+                "version": aver,
+                "url": f"{base_url}/{rel_url_path}" if base_url else rel_url_path,
+                "sha256": assets_res["sha256"],
+                "size": assets_res["pack_bytes"],
+                "notes": args.assets_notes or "",
+            }
+            assets_patch_info = assets_res
+            assets_patch_info["changed_files"] = changed_assets
+        else:
+            manifest["assets_patch"] = {
+                "version": "",
+                "url": "",
+                "sha256": "",
+                "size": 0,
+                "notes": "No asset changes detected against base snapshot",
+            }
+
+    manifest_path = patch_out / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {
+        "ok": True,
+        "mode": "patch",
+        "patch_out": str(patch_out),
+        "manifest_path": str(manifest_path),
+        "manifest": manifest,
+        "data_patch": data_patch_info,
+        "assets_patch": assets_patch_info,
     }
 
 
@@ -487,22 +626,65 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     self_test_rfc8439()
 
-    ap = argparse.ArgumentParser(description="Package shipping assets.pak (lossless PNG) & data.pak (MessagePack+DEFLATE+ChaCha20-Poly1305)")
+    ap = argparse.ArgumentParser(description="Package shipping assets.pak/data.pak and Read-Only hot-patch manifests (JBPK v1)")
     ap.add_argument("--root", default=None, help="Project root directory")
     ap.add_argument("--out-dir", default="dist/JangbaekRPG", dest="out_dir", help="Shipping bundle output directory")
     ap.add_argument("--exe", default=None, help="Optional compiled JangbaekRPG.exe path to copy into shipping bundle")
+    ap.add_argument("--client-version", default="0.1.0", dest="client_version", help="Base client semantic version")
+    ap.add_argument("--data-schema-version", type=int, default=1, dest="data_schema_version", help="Data schema compatibility version")
+    ap.add_argument("--write-snapshot", default=None, dest="write_snapshot", help="Output path for base_snapshot.json (default: <out-dir>/../base_snapshot.json)")
+
+    # Hot-patch & manifest generator options
+    ap.add_argument("--patch-out", default=None, dest="patch_out", help="Generate static hot-patch directory + manifest.json instead of full bundle")
+    ap.add_argument("--base-snapshot", default=None, dest="base_snapshot", help="Base release base_snapshot.json for delta assets_patch.pak diffing")
+    ap.add_argument("--include-assets", nargs="*", default=None, dest="include_assets", help="Explicit relative asset paths for delta assets_patch.pak")
+    ap.add_argument("--base-url", default="", dest="base_url", help="Public base URL where --patch-out contents will be hosted")
+    ap.add_argument("--min-client-version", default=None, dest="min_client_version", help="Minimum compatible client version in manifest.json")
+    ap.add_argument("--latest-client-version", default=None, dest="latest_client_version", help="Latest downloadable client version in manifest.json")
+    ap.add_argument("--force-client-update", action="store_true", dest="force_client_update", help="Mark client update as required/blocking")
+    ap.add_argument("--download-url", default="", dest="download_url", help="Client download/releases page URL")
+    ap.add_argument("--notice-title", default="", dest="notice_title", help="Custom client update notice modal title")
+    ap.add_argument("--notice-message", default="", dest="notice_message", help="Custom client update notice modal message")
+    ap.add_argument("--data-patch-version", default="", dest="data_patch_version", help="Version tag for data_patch.pak (e.g. 0.1.0-d2)")
+    ap.add_argument("--assets-patch-version", default="", dest="assets_patch_version", help="Version tag for delta assets_patch.pak (e.g. 0.1.0-a1)")
+    ap.add_argument("--data-notes", default="", dest="data_notes", help="Short changelog notes for data_patch")
+    ap.add_argument("--assets-notes", default="", dest="assets_notes", help="Short changelog notes for assets_patch")
     ap.add_argument("--json", action="store_true", dest="as_json")
     args = ap.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
+    key = derive_data_pack_key()
+
+    if args.patch_out:
+        summary = build_patch_release(root, args, key)
+        if args.as_json:
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+        else:
+            print(f"[PackPatch] Output: {summary['patch_out']}")
+            print(f"  manifest.json : {summary['manifest_path']}")
+            if summary["data_patch"]:
+                dp = summary["data_patch"]
+                print(f"  data_patch    : {dp['entries']} files | {dp['pack_bytes']/1024:.1f} KB | sha256={dp['sha256'][:16]}...")
+            if summary["assets_patch"]:
+                ap_info = summary["assets_patch"]
+                print(f"  assets_patch  : {ap_info['entries']} delta files | {ap_info['pack_bytes']/1024:.1f} KB | sha256={ap_info['sha256'][:16]}...")
+        return 0
+
     out_dir = Path(args.out_dir)
     if not out_dir.is_absolute():
         out_dir = (root / out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    key = derive_data_pack_key()
     data_res = build_data_pack(root, out_dir / "data.pak", key)
+    data_res["sha256"] = sha256_file(out_dir / "data.pak")
     assets_res = build_assets_pack(root, out_dir / "assets.pak")
+
+    snapshot_path = Path(args.write_snapshot) if args.write_snapshot else (out_dir.parent / "base_snapshot.json")
+    if not snapshot_path.is_absolute():
+        snapshot_path = (root / snapshot_path).resolve()
+    snapshot = collect_base_snapshot(root, args.client_version, args.data_schema_version)
+    snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     copied_exe = ""
     if args.exe:
@@ -519,6 +701,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "ok": True,
         "out_dir": str(out_dir),
         "exe": copied_exe,
+        "base_snapshot": str(snapshot_path),
         "data_pak": data_res,
         "assets_pak": assets_res,
     }
@@ -527,16 +710,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         print(f"[PackRelease] Output: {out_dir}")
         print(
-            f"  data.pak   : {data_res['entries']} files ({data_res['msgpack_json_count']} MessagePack JSON) | "
+            f"  data.pak      : {data_res['entries']} files ({data_res['msgpack_json_count']} MessagePack JSON) | "
             f"{data_res['raw_bytes']/1024:.1f} KB -> {data_res['pack_bytes']/1024:.1f} KB (-{data_res['reduction_pct']}%, ChaCha20-Poly1305 AEAD)"
         )
         print(
-            f"  assets.pak : {assets_res['entries']} files ({assets_res['png_count']} PNG lossless opt: "
+            f"  assets.pak    : {assets_res['entries']} files ({assets_res['png_count']} PNG lossless opt: "
             f"{assets_res['png_raw_bytes']/1024:.1f} KB -> {assets_res['png_opt_bytes']/1024:.1f} KB, -{assets_res['png_reduction_pct']}%) | "
             f"Total {assets_res['raw_bytes']/(1024*1024):.2f} MB -> {assets_res['pack_bytes']/(1024*1024):.2f} MB (-{assets_res['reduction_pct']}%)"
         )
+        print(f"  base_snapshot : {snapshot_path}")
         if copied_exe:
-            print(f"  executable : {copied_exe}")
+            print(f"  executable    : {copied_exe}")
     return 0
 
 

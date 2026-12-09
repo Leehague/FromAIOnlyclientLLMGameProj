@@ -114,6 +114,8 @@ void ResourceManager::LoadUIFont() {
     // (including data/strings.json, items, monsters, bosses, npcs, quests, maps, tiles, player, ui_layout)
     CollectUtf8Codepoints(data.GetAllLoadedJsonText(), m_loadedCodepoints);
     CollectUtf8Codepoints(data.GetFontExtraGlyphs(), m_loadedCodepoints);
+    // Also collect any remote UTF-8 Korean glyphs from manifest.json update notices / patch notes
+    CollectUtf8Codepoints(GameManager::Get().GetPatchResult().GetDisplayGlyphText(), m_loadedCodepoints);
 
     std::vector<int> codepoints(m_loadedCodepoints.begin(), m_loadedCodepoints.end());
     m_loadedFontSize = data.GetFontSize();

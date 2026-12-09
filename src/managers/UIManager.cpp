@@ -9,6 +9,8 @@
 #include "managers/InputManager.h"
 #include "managers/SaveManager.h"
 #include "core/GameManager.h"
+#include "core/PatchClient.h"
+#include "core/Version.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,11 +41,13 @@ static Rectangle WidgetRect(const HudWidgetSpec* w, Rectangle fallback) {
 }
 
 bool UIManager::Init() {
-    m_lobbyPlayerName = GameManager::Get().Data().GetPlayerSpec().name;
+    auto& gm = GameManager::Get();
+    m_lobbyPlayerName = gm.Data().GetPlayerSpec().name;
     m_nameInputFocused = false;
     m_settingsOpen = false;
     m_waitingRebind = false;
     m_exitDialogOpen = false;
+    m_updateNoticeModalOpen = gm.GetPatchResult().clientUpdateAvailable;
     return true;
 }
 
@@ -1200,7 +1204,7 @@ void UIManager::RenderTitleScreen() {
     };
 
     bool clickedInsideNameBox = false;
-    bool modalOpen = m_settingsOpen || m_exitDialogOpen;
+    bool modalOpen = m_settingsOpen || m_exitDialogOpen || m_updateNoticeModalOpen;
     bool mousePressed = !modalOpen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     Vector2 mp = GetMousePosition();
 
@@ -1311,6 +1315,8 @@ void UIManager::RenderTitleScreen() {
         m_nameInputFocused = false;
     }
 
+    RenderLobbyPatchOverlays();
+
     RenderSettingsPanel();
     if (m_exitDialogOpen) {
         EnsureOpenPanelsInZOrder();
@@ -1322,6 +1328,135 @@ void UIManager::RenderTitleScreen() {
         m_activeRenderPanelId.clear();
     }
     RenderToasts();
+}
+
+void UIManager::RenderLobbyPatchOverlays() {
+    auto& gm = GameManager::Get();
+    const auto& data = gm.Data();
+    const auto& res = gm.Resources();
+    const PatchCheckResult& pr = gm.GetPatchResult();
+    const int sw = gm.GetScreenWidthPx();
+    const int sh = gm.GetScreenHeightPx();
+
+    // 1. Subtle bottom-right client & active hot-patch version stamp
+    std::string clientVer = pr.clientVersion.empty() ? std::string(JangbaekVersion::kClientVersion) : pr.clientVersion;
+    std::string patchTag;
+    if (pr.dataPatchMounted && !pr.activeDataPatchVersion.empty()) {
+        patchTag = pr.activeDataPatchVersion;
+    } else if (pr.assetsPatchMounted && !pr.activeAssetsPatchVersion.empty()) {
+        patchTag = pr.activeAssetsPatchVersion;
+    }
+    std::string verLabel = patchTag.empty()
+        ? data.FormatText("patch.version_badge_fmt", {clientVer})
+        : data.FormatText("patch.version_patched_fmt", {clientVer, patchTag});
+    const float verW = std::min(300.0f, std::max(84.0f, res.MeasureTextKR(verLabel, 13.0f) + 22.0f));
+    Rectangle verRect{static_cast<float>(sw) - verW - 24.0f, static_cast<float>(sh) - 44.0f, verW, 24.0f};
+    DrawRectangleRounded(verRect, 0.25f, 6, Color{238, 228, 204, 210});
+    DrawRectangleRoundedLinesEx(verRect, 0.25f, 6, 1.0f, Color{148, 124, 92, 180});
+    res.DrawTextKRFit(verLabel, verRect.x + 8.0f, verRect.y + 5.0f, verRect.width - 16.0f, 13.0f,
+                      HanjiTheme::kInkSub, 10.0f, 1);
+
+    if (!pr.clientUpdateAvailable) {
+        return;
+    }
+
+    const std::string latestVer = pr.latestClientVersion.empty() ? clientVer : pr.latestClientVersion;
+
+    // 2. Compact top banner when modal is dismissed (optional update)
+    if (!m_updateNoticeModalOpen) {
+        const float bw = 540.0f;
+        const float bh = 42.0f;
+        Rectangle banner{(sw - bw) * 0.5f, 24.0f, bw, bh};
+        DrawHanjiPanel(banner, Color{248, 234, 212, 244}, HanjiTheme::kSealRed, false);
+        std::string msg = data.FormatText(
+            pr.clientUpdateRequired ? "patch.banner_update_req_fmt" : "patch.banner_update_avail_fmt",
+            {latestVer});
+        res.DrawTextKRFit(msg, banner.x + 14.0f, banner.y + 12.0f, banner.width - 138.0f, 15.0f,
+                          HanjiTheme::kSealRed, 11.0f, 0);
+        Rectangle detailBtn{banner.x + banner.width - 114.0f, banner.y + 6.0f, 102.0f, 30.0f};
+        if (DrawButton(detailBtn, data.GetText("patch.banner_btn_detail"),
+                       HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
+            m_updateNoticeModalOpen = true;
+        }
+        return;
+    }
+
+    // 3. Client Update / Reinstall Notification Modal (Hanji Scroll Dialog)
+    DrawRectangle(0, 0, sw, sh, Color{24, 18, 12, 165});
+    const float mw = 560.0f;
+    const float mh = 290.0f;
+    Rectangle modal{(sw - mw) * 0.5f, (sh - mh) * 0.5f, mw, mh};
+    DrawHanjiPanel(modal, HanjiTheme::kPaperBg, HanjiTheme::kSealRed, true);
+
+    // Top red seal version badge + modal title
+    std::string badgeTxt = data.FormatText("patch.modal_badge_fmt", {clientVer, latestVer});
+    DrawSealBadge(Rectangle{modal.x + 22.0f, modal.y + 20.0f, 134.0f, 26.0f}, badgeTxt, HanjiTheme::kSealRed, 13.0f);
+    std::string titleTxt = !pr.updateNoticeTitle.empty()
+        ? pr.updateNoticeTitle
+        : data.GetText("patch.modal_title_default");
+    res.DrawTextKRFit(titleTxt, modal.x + 168.0f, modal.y + 22.0f, modal.width - 190.0f, 21.0f,
+                      HanjiTheme::kInkDark, 14.0f, 0);
+
+    DrawLineEx(Vector2{modal.x + 20.0f, modal.y + 58.0f},
+               Vector2{modal.x + modal.width - 20.0f, modal.y + 58.0f}, 1.5f, HanjiTheme::kCardBorder);
+
+    // Notice body text card
+    Rectangle bodyCard{modal.x + 22.0f, modal.y + 70.0f, modal.width - 44.0f, 106.0f};
+    DrawHanjiCard(bodyCard, false, HanjiTheme::kCardBorder);
+    std::string bodyTxt = !pr.updateNoticeMessage.empty()
+        ? pr.updateNoticeMessage
+        : data.FormatText("patch.modal_msg_default_fmt", {clientVer, latestVer});
+    res.DrawTextKRWrapped(bodyTxt,
+                          Rectangle{bodyCard.x + 14.0f, bodyCard.y + 12.0f, bodyCard.width - 28.0f, bodyCard.height - 24.0f},
+                          16.0f, HanjiTheme::kInkDark, 1.3f);
+
+    // Required vs Optional hint line
+    std::string hintTxt = data.GetText(pr.clientUpdateRequired ? "patch.modal_required_hint" : "patch.modal_optional_hint");
+    res.DrawTextKRFit(hintTxt, modal.x + 24.0f, modal.y + 188.0f, modal.width - 48.0f, 13.5f,
+                      pr.clientUpdateRequired ? HanjiTheme::kSealRed : HanjiTheme::kInkSub, 10.5f, 1);
+
+    // Action buttons
+    const float btnY = modal.y + modal.height - 62.0f;
+    const float btnH = 40.0f;
+    const bool hasDownloadUrl = !pr.downloadUrl.empty();
+
+    if (hasDownloadUrl) {
+        Rectangle dlBtn{modal.x + 34.0f, btnY, 240.0f, btnH};
+        if (DrawButton(dlBtn, data.GetText("patch.modal_btn_download"),
+                       HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
+            if (PatchClient::OpenDownloadUrlInBrowser(pr.downloadUrl)) {
+                PushToast(data.GetText("patch.toast_browser_opened"), LIME, 3.0f);
+            } else {
+                PushToast(data.GetText("patch.toast_browser_failed"), ORANGE, 3.5f);
+            }
+        }
+
+        Rectangle rightBtn{modal.x + modal.width - 274.0f, btnY, 240.0f, btnH};
+        if (pr.clientUpdateRequired) {
+            if (DrawButton(rightBtn, data.GetText("patch.modal_btn_quit"),
+                           HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
+                gm.SetShouldQuit(true);
+            }
+        } else {
+            if (DrawButton(rightBtn, data.GetText("patch.modal_btn_continue"),
+                           HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
+                m_updateNoticeModalOpen = false;
+            }
+        }
+    } else {
+        Rectangle centerBtn{modal.x + (modal.width - 240.0f) * 0.5f, btnY, 240.0f, btnH};
+        if (pr.clientUpdateRequired) {
+            if (DrawButton(centerBtn, data.GetText("patch.modal_btn_quit"),
+                           HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
+                gm.SetShouldQuit(true);
+            }
+        } else {
+            if (DrawButton(centerBtn, data.GetText("patch.modal_btn_continue"),
+                           HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
+                m_updateNoticeModalOpen = false;
+            }
+        }
+    }
 }
 
 void UIManager::RenderHUD() const {

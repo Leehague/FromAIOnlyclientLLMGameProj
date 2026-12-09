@@ -12,6 +12,7 @@ int main(int argc, char* argv[]) {
     bool smokeTest = false;
     bool rlEnv = false;
     bool devMode = false;
+    std::string manifestUrlOverride;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
             smokeTest = true;
@@ -19,7 +20,12 @@ int main(int argc, char* argv[]) {
             rlEnv = true;
         } else if (std::strcmp(argv[i], "--dev-mode") == 0) {
             devMode = true;
+        } else if (std::strcmp(argv[i], "--manifest-url") == 0 && (i + 1) < argc) {
+            manifestUrlOverride = argv[++i];
         }
+    }
+    if (!manifestUrlOverride.empty()) {
+        GameManager::Get().SetManifestUrlOverride(manifestUrlOverride);
     }
 
     // Single entry point through the Singleton unified GameManager

@@ -119,8 +119,11 @@ Shutdown (12 → 1):
    * `SaveManager`는 `.tmp → .bak → rename` 원자적 저장을 사용한다. 새 필드를 추가할 때는 `j.value("key", defaultVal)`로 구버전 세이브 파일과 하위 호환을 유지한다.
 4. **Windows 빌드 & 리소스 경로 분기 (`AssetPackVfs` · `CryptoAEAD` · `-Shipping` 패키징)**:
    * 개발/QA 빌드에서는 `GameManager::ResolveProjectBasePath()`가 프로젝트 루트의 평문 `data/`·`assets/`를 우선 참조해 기획자 툴 편집·`F11` 핫리로드를 즉시 반영하며, `SaveManager`도 디버깅 편의를 위해 평문 JSON으로 저장한다.
-   * **배포 빌드 (`build.ps1 -Shipping` · `JANGBAEK_SHIPPING_BUILD=1`)**:
-     * [tools/pack_release.py](../../tools/pack_release.py)가 `data/**`를 **MessagePack(JSON) + raw DEFLATE(`wbits=-15`) + RFC 8439 ChaCha20-Poly1305 AEAD**로 `data.pak`에 암호화·압축하고, `assets/**`는 **비트 단위 무손실 PNG 최적화 + 단일 패킹**으로 `assets.pak`에 묶어 `dist/JangbaekRPG/`(실행 파일 + `.pak` 2개, 평문 폴더 미포함)로 산출한다.
+   * **배포 빌드 (`build.ps1 -Shipping` · `JANGBAEK_SHIPPING_BUILD=1`) & Read-Only 무설치 패치 (`PatchClient`)**:
+     * [tools/pack_release.py](../../tools/pack_release.py)가 `data/**`를 **MessagePack(JSON) + raw DEFLATE(`wbits=-15`) + RFC 8439 ChaCha20-Poly1305 AEAD**로 `data.pak`에 암호화·압축하고, `assets/**`는 **비트 단위 무손실 PNG 최적화 + 단일 패킹**으로 `assets.pak`에 묶어 `dist/JangbaekRPG/`(실행 파일 + `.pak` 2개, 평문 폴더 미포함)와 `dist/base_snapshot.json`을 산출한다.
+     * `--patch-out` 모드로 `base_snapshot.json` 대비 변경된 에셋만 모은 차분 `assets_patch.pak`, 최신 `data_patch.pak`, 그리고 `manifest.json`을 생성해 정적 호스팅(GitHub Pages/Releases · Cloudflare R2 등)에 업로드할 수 있으며, [tools/test_patch_e2e.py](../../tools/test_patch_e2e.py)로 로컬 HTTP 3종 시나리오 E2E 검증을 수행한다.
+     * [Version.h](../../src/core/Version.h) + [PatchClient.h/.cpp](../../src/core/PatchClient.h)는 외부 의존성 없이 Windows 네이티브 `WinHTTP`(타임아웃 1.5~2s, 오프라인 퍼스트) + `BCrypt SHA-256` + `MoveFileExW` 원자적 교체로 `patches/data_patch.pak`·`patches/assets_patch.pak`을 내려받고 `AssetPackVfs`에 오버레이 마운트한다(원본 베이스 `.pak` 무변경, 클라이언트 버전 상승 시 구 패치 자동 무효화, `data_schema_version`/`min_client_version` 불일치 시 비호환 핫패치 차단 + 로비 업데이트 통보 모달/배너·`ShellExecuteW` 다운로드 링크 연동).
+     * `ResourceManager::LoadUIFont()`는 `GameManager::GetPatchResult().GetDisplayGlyphText()`도 함께 수집해 원격 `manifest.json`의 한글 공지·패치노트 글리프를 누락 없이 래스터화한다.
      * 런타임의 [AssetPack.h/.cpp](../../src/core/AssetPack.h)와 [CryptoAEAD.h/.cpp](../../src/core/CryptoAEAD.h)가 분산 마스킹 키를 복원해 `DataManager`·`ResourceManager`(`LoadImageFromMemory`)·`AudioManager`(`LoadMusicStreamFromMemory`)·`MapManager`·`InputManager`·`EntityManager`(RL 모델) 전체를 메모리에서 직접 로드한다.
      * `SaveManager`는 `-Shipping` 빌드에서 자동으로 **세이브 암호화 + Poly1305 무결성 검증(`JBSV` v1)**을 활성화해 1바이트 변조나 평문 위조 세이브를 즉시 차단한다.
 5. **오픈월드 렌더링·AOI·A\* 불변 규칙**:

@@ -2,6 +2,7 @@
 #include "core/GameManager.h"
 #include "core/CryptoAEAD.h"
 #include "core/AssetPack.h"
+#include "core/PatchClient.h"
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
 #include "managers/AudioManager.h"
@@ -2236,6 +2237,46 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
             }
         }
         std::cout << "[SmokeTest] RFC 8439 ChaCha20-Poly1305 AEAD, Encrypted Save Tamper Rejection & JBPK AssetPack VFS verified\n";
+    }
+
+    // Test Read-Only Hot-Patch Client primitives (SemVer, BCrypt SHA-256, Lobby Update Notice Modal/Banner)
+    {
+        if (PatchClient::CompareSemVer("0.1.0", "0.2.0") >= 0 ||
+            PatchClient::CompareSemVer("0.2.0", "0.1.9") <= 0 ||
+            PatchClient::CompareSemVer("0.1.0-d2", "0.1.0") != 0 ||
+            PatchClient::CompareSemVer("v1.0.0", "1.0.0") != 0) {
+            std::cerr << "[SmokeTest] FAIL: PatchClient::CompareSemVer failed\n";
+            return 205;
+        }
+        const char* kAbc = "abc";
+        std::string abcSha = PatchClient::ComputeSha256Hex(reinterpret_cast<const uint8_t*>(kAbc), 3);
+        if (abcSha != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") {
+            std::cerr << "[SmokeTest] FAIL: PatchClient::ComputeSha256Hex NIST vector mismatch (" << abcSha << ")\n";
+            return 206;
+        }
+        // Render Title screen with optional & required client update notice overlays
+        PatchCheckResult prevPatch = gm.GetPatchResult();
+        PatchCheckResult simPatch;
+        simPatch.clientVersion = "0.1.0";
+        simPatch.latestClientVersion = "0.2.0";
+        simPatch.clientUpdateAvailable = true;
+        simPatch.clientUpdateRequired = false;
+        simPatch.activeDataPatchVersion = "0.1.0-d1";
+        simPatch.dataPatchMounted = true;
+        simPatch.downloadUrl = "https://example.com/releases/latest";
+        gm.SetPatchResultForTest(simPatch);
+        gm.SetScreen(GameScreen::Title);
+        gm.UI().SetUpdateNoticeModalOpen(true);
+        gm.RenderFrame();
+        gm.UI().SetUpdateNoticeModalOpen(false);
+        gm.RenderFrame();
+        simPatch.clientUpdateRequired = true;
+        gm.SetPatchResultForTest(simPatch);
+        gm.UI().SetUpdateNoticeModalOpen(true);
+        gm.RenderFrame();
+        gm.UI().SetUpdateNoticeModalOpen(false);
+        gm.SetPatchResultForTest(prevPatch);
+        std::cout << "[SmokeTest] PatchClient SemVer, BCrypt SHA-256 & Lobby Update Notice Modal/Banner verified\n";
     }
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << gm.Data().GetStringCount() << " strings, "

@@ -56,6 +56,8 @@ public:
     const std::string& GetLobbyPlayerName() const { return m_lobbyPlayerName; }
     bool IsNameInputFocused() const { return m_nameInputFocused; }
     bool IsSettingsOpen() const { return m_settingsOpen || (m_exitDialogOpen && m_systemMenuTab == 1); }
+    bool IsUpdateNoticeModalOpen() const { return m_updateNoticeModalOpen; }
+    void SetUpdateNoticeModalOpen(bool open) { m_updateNoticeModalOpen = open; }
     void OpenExitDialog();
     void OpenSystemMenu(int initialTab = 0);
     void OpenUtilityPanelFromSystemMenu(const std::string& panelId);
@@ -74,6 +76,7 @@ public:
 private:
     void UpdateLobbyNameInput(float dt);
     void RenderTitleScreen();
+    void RenderLobbyPatchOverlays();
     void RenderHUD() const;
     void RenderBossBar() const;
     void RenderQuestTracker() const;
@@ -150,6 +153,7 @@ private:
     bool m_worldMapOpen = false;
     bool m_settingsOpen = false;
     bool m_exitDialogOpen = false;
+    bool m_updateNoticeModalOpen = false;
     int m_systemMenuTab = 0; // 0=Save/Load Slots, 1=Keybinding Settings
     std::vector<SaveSlotSummary> m_saveSlotCache;
     int m_saveSlotScrollOffset = 0;

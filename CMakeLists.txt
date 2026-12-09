@@ -32,12 +32,16 @@ FetchContent_MakeAvailable(raylib nlohmann_json)
 option(JANGBAEK_ENABLE_SMOKE_TEST "Compile built-in --smoke-test automated verification runner" ON)
 option(JANGBAEK_ENABLE_RL_ENV "Compile built-in --rl-env headless RL training bridge" ON)
 option(JANGBAEK_SHIPPING_BUILD "Enable shipping mode (packed encrypted data.pak/assets.pak & encrypted saves)" OFF)
+set(JANGBAEK_CLIENT_VERSION "0.1.0" CACHE STRING "Compiled client semantic version")
+set(JANGBAEK_DATA_SCHEMA_VERSION "1" CACHE STRING "Compiled data schema compatibility version")
+set(JANGBAEK_PATCH_MANIFEST_URL "" CACHE STRING "Default remote patch manifest.json URL for shipping builds")
 
 set(JANGBAEK_SOURCES
     src/main.cpp
     src/core/GameManager.cpp
     src/core/CryptoAEAD.cpp
     src/core/AssetPack.cpp
+    src/core/PatchClient.cpp
     src/core/RLPolicyModel.cpp
     src/core/Win32Ime.cpp
     src/managers/ResourceManager.cpp
@@ -72,6 +76,11 @@ endif()
 if(JANGBAEK_SHIPPING_BUILD)
     target_compile_definitions(${PROJECT_NAME} PRIVATE JANGBAEK_SHIPPING_BUILD=1)
 endif()
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    JANGBAEK_CLIENT_VERSION="${JANGBAEK_CLIENT_VERSION}"
+    JANGBAEK_DATA_SCHEMA_VERSION=${JANGBAEK_DATA_SCHEMA_VERSION}
+    JANGBAEK_PATCH_MANIFEST_URL="${JANGBAEK_PATCH_MANIFEST_URL}"
+)
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -83,7 +92,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE imm32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE imm32 winhttp bcrypt shell32)
 endif()
 
 if(MSVC)
