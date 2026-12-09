@@ -57,6 +57,7 @@ enum class InputAction : int {
     Dash,
     Gyeonggong,
     Interact,
+    LootPickup,
     Skill1,
     Skill2,
     Skill3,
@@ -474,6 +475,24 @@ struct PlayerSpec {
     PlayerAnimSpec anim;
 };
 
+struct LootDropEntry {
+    std::string itemId;
+    float chance = 0.25f; // 0.0 .. 1.0
+    int minCount = 1;
+    int maxCount = 1;
+};
+
+struct WorldLootDrop {
+    int instanceId = 0;
+    std::string itemId;
+    int count = 1;
+    Vector2 pos{0.0f, 0.0f};
+    Vector2 vel{0.0f, 0.0f};
+    float bobTimer = 0.0f;
+    float lifetime = 90.0f;
+    float pickupDelay = 0.28f;
+};
+
 struct MonsterSpec {
     std::string id;
     std::string name;
@@ -516,6 +535,7 @@ struct MonsterSpec {
     int statLuk = 5;
     float critChancePct = 5.0f;
     float evasionPct = 0.0f;
+    std::vector<LootDropEntry> dropTable;
 };
 
 // Discrete RL MDP Action Space & Atomic Boss Behavior Tree definitions
@@ -583,6 +603,7 @@ struct BossSpec {
     int expReward = 500;
     int goldReward = 500;
     std::string dropItemId;
+    std::vector<LootDropEntry> dropTable;
     int artId = 301;
     int frameSize = 80;
     float renderSize = 80.0f;

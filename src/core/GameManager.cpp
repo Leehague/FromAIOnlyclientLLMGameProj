@@ -133,12 +133,17 @@ void GameManager::StartNewGame(const std::string& customPlayerName) {
     m_skillManager->Reset();
     m_entityManager->ResetPlayerFromSpec(chosenName);
     m_saveManager->ResetPlayTime();
+    int newSlot = m_saveManager->SelectNewJourneySlot();
     m_uiManager->CloseAllPanels();
 
     const PlayerSpec& pSpec = m_dataManager->GetPlayerSpec();
     m_screen = GameScreen::Playing;
     ChangeMap(pSpec.startMap, pSpec.startTileX, pSpec.startTileY, false);
     m_audioManager->SyncBgmImmediate();
+    // Claim the newly allocated empty save slot immediately in interactive gameplay (never overwrites existing Slot 1)
+    if (!m_headless && !m_smokeTest && m_saveManager->IsAutoSaveEnabled()) {
+        m_saveManager->SaveGame(newSlot, true);
+    }
     AddToast(m_dataManager->GetText("toast.welcome"), GOLD, 4.0f);
 }
 
@@ -224,7 +229,8 @@ void GameManager::RequestExitDialog() {
 
 void GameManager::ConfirmQuit(bool saveBeforeQuit, int slot) {
     if (saveBeforeQuit && m_screen != GameScreen::Title) {
-        if (!m_saveManager->SaveGame(slot, false)) {
+        int targetSlot = (slot > 0) ? slot : m_saveManager->GetActiveSlot();
+        if (!m_saveManager->SaveGame(targetSlot, false)) {
             return;
         }
     }
@@ -287,8 +293,9 @@ void GameManager::UpdateFrame(float dt) {
             } else if (!m_uiManager->IsNameInputFocused()) {
                 if (IsKeyPressed(KEY_SPACE)) {
                     StartNewGame();
-                } else if (IsKeyPressed(KEY_C) && m_saveManager->HasSaveFile(1)) {
-                    ContinueSavedGame(1);
+                } else if (IsKeyPressed(KEY_C) && m_saveManager->HasAnySaveFile()) {
+                    int recent = m_saveManager->GetMostRecentSlot();
+                    if (recent > 0) ContinueSavedGame(recent);
                 }
             }
         }
@@ -420,13 +427,18 @@ int GameManager::RunSmokeTestVerification() {
         return 5;
     }
 
-    // Test Quest Accept & Progress
+    // Test Quest Accept & Progress (data-driven required_count from quests.json)
     m_questManager->AcceptQuest("q1_slime_hunt");
     if (m_questManager->GetQuestStatus("q1_slime_hunt") != QuestStatus::Active) {
         std::cerr << "[SmokeTest] FAIL: Quest accept failed\n";
         return 6;
     }
-    for (int i = 0; i < 4; ++i) m_questManager->NotifyTargetKilled("slime");
+    int q1Req = 4;
+    if (const QuestSpec* q1Spec = m_dataManager->GetQuestSpec("q1_slime_hunt");
+        q1Spec && !q1Spec->objectives.empty()) {
+        q1Req = std::max(1, q1Spec->objectives[0].requiredCount);
+    }
+    for (int i = 0; i < q1Req; ++i) m_questManager->NotifyTargetKilled("slime");
     if (m_questManager->GetQuestStatus("q1_slime_hunt") != QuestStatus::ReadyToTurnIn) {
         std::cerr << "[SmokeTest] FAIL: Quest progression failed\n";
         return 7;
@@ -488,7 +500,7 @@ int GameManager::RunSmokeTestVerification() {
         m_economyManager->BuyItem("sword_iron");
         m_entityManager->GainExp(120);
         m_questManager->AcceptQuest("q1_slime_hunt");
-        for (int i = 0; i < 4; ++i) m_questManager->NotifyTargetKilled("slime");
+        for (int i = 0; i < q1Req; ++i) m_questManager->NotifyTargetKilled("slime");
 
         // Verify completing first boss quest q3_dokkaebi_king does NOT trigger GameScreen::Victory
         m_questManager->CompleteQuest("q1_slime_hunt");
@@ -764,7 +776,7 @@ int GameManager::RunSmokeTestVerification() {
         // Quest completion grants permanent additional stats (q1 -> evasion +3%, gold_bonus +5%, stat_points +2)
         float evBefore = p.evasionPct;
         m_questManager->AcceptQuest("q1_slime_hunt");
-        for (int i = 0; i < 4; ++i) m_questManager->NotifyTargetKilled("slime");
+        for (int i = 0; i < q1Req; ++i) m_questManager->NotifyTargetKilled("slime");
         m_questManager->CompleteQuest("q1_slime_hunt");
         if (p.evasionPct <= evBefore || p.permanentBonusStats.find("evasion") == p.permanentBonusStats.end()) {
             std::cerr << "[SmokeTest] FAIL: Quest permanent bonus stats were not granted\n";
@@ -2394,6 +2406,62 @@ int GameManager::RunSmokeTestVerification() {
             }
         }
         std::cout << "[SmokeTest] Dynamic Zero-Delay BGM Routing (peaceful -> curfew -> guard chase -> captain alert -> village) verified\n";
+    }
+
+    // Test New-Journey Automatic Save Slot Allocation (never clobbers occupied slots) + Ground Loot Auto/Manual Modes
+    {
+        // 1. Isolated slot allocation test using slots 91..93
+        m_saveManager->DeleteSave(91);
+        m_saveManager->DeleteSave(92);
+        if (!m_saveManager->SaveGame(91, true)) {
+            std::cerr << "[SmokeTest] FAIL: Could not create isolated test save slot 91\n";
+            return 192;
+        }
+        int nextEmpty = m_saveManager->FindNextEmptySlot(91, 95);
+        if (nextEmpty != 92) {
+            std::cerr << "[SmokeTest] FAIL: Expected FindNextEmptySlot(91,95)==92, got " << nextEmpty << "\n";
+            m_saveManager->DeleteSave(91);
+            return 193;
+        }
+        m_saveManager->DeleteSave(91);
+        m_saveManager->DeleteSave(92);
+
+        // 2. Ground loot drop + Auto-Loot vs Manual-Loot verification
+        const bool prevAutoLoot = m_inputManager->IsAutoLootEnabled();
+        m_entityManager->ClearLootDrops();
+        int beforePotions = m_economyManager->GetItemCount("potion_hp");
+        Vector2 pPos = m_entityManager->GetPlayer().pos;
+
+        // Manual-Loot mode: item stays on ground until explicit pickup
+        m_inputManager->SetAutoLootEnabled(false, false);
+        m_entityManager->SpawnLootDrop("potion_hp", 2, pPos, 0.0f);
+        m_entityManager->Update(0.05f);
+        if (m_entityManager->GetLootDrops().size() != 1 ||
+            m_economyManager->GetItemCount("potion_hp") != beforePotions) {
+            std::cerr << "[SmokeTest] FAIL: Manual-loot mode should keep ground loot until pickup key\n";
+            m_inputManager->SetAutoLootEnabled(prevAutoLoot, false);
+            return 194;
+        }
+        if (!m_entityManager->TryPickupNearestLoot(80.0f) ||
+            !m_entityManager->GetLootDrops().empty() ||
+            m_economyManager->GetItemCount("potion_hp") != beforePotions + 2) {
+            std::cerr << "[SmokeTest] FAIL: Manual-loot TryPickupNearestLoot failed\n";
+            m_inputManager->SetAutoLootEnabled(prevAutoLoot, false);
+            return 195;
+        }
+
+        // Auto-Loot mode: item automatically collected on proximity update
+        m_inputManager->SetAutoLootEnabled(true, false);
+        m_entityManager->SpawnLootDrop("potion_hp", 1, pPos, 0.0f);
+        m_entityManager->Update(0.05f);
+        if (!m_entityManager->GetLootDrops().empty() ||
+            m_economyManager->GetItemCount("potion_hp") != beforePotions + 3) {
+            std::cerr << "[SmokeTest] FAIL: Auto-loot mode did not automatically collect nearby ground drop\n";
+            m_inputManager->SetAutoLootEnabled(prevAutoLoot, false);
+            return 196;
+        }
+        m_inputManager->SetAutoLootEnabled(prevAutoLoot, false);
+        std::cout << "[SmokeTest] New-Journey Slot Allocation & Ground Loot System (Auto/Manual Looting) verified\n";
     }
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "

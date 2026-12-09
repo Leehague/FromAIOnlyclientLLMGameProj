@@ -617,6 +617,7 @@ void EntityManager::OnMapChanged(const std::string& mapId, int spawnTileX, int s
     m_player.dosulHaloTimer = 0.0f;
     GameManager::Get().Skills().CancelActiveCast(false, false);
     m_gatherCooldowns.clear();
+    m_lootDrops.clear();
     m_relayPulses.clear();
     m_captainAlerted = false;
     m_activatedObjects.clear();
@@ -981,6 +982,7 @@ void EntityManager::Update(float dt) {
     UpdateBoss(dt);
     UpdateMirrorSelf(dt);
     UpdateEscortMission(dt);
+    UpdateLootDrops(dt);
     RebuildSpatialGrids();
 }
 
@@ -4082,10 +4084,11 @@ void EntityManager::RenderEscortAlly() const {
 }
 
 void EntityManager::Render() {
-    // Ground-level overlays: Guard Vision Cones / Alert Relay pulses & Map Puzzle/Clue/Stealth Interactables
+    // Ground-level overlays: Guard Vision Cones / Alert Relay pulses, Interactables, Escort Ally, Ground Loot
     RenderGuardVisionAndRelays();
     RenderMapInteractables();
     RenderEscortAlly();
+    RenderLootDrops();
 
     // Camera Frustum Culling via SpatialGrid + Y-sorted draw list
     Rectangle vis = GameManager::Get().Map().GetVisibleWorldRect(64.0f);
@@ -4155,6 +4158,222 @@ void EntityManager::Render() {
             case 5: RenderMirrorSelf(); break;
         }
     }
+    RenderLootPickupPrompt();
+}
+
+void EntityManager::SpawnLootDrop(const std::string& itemId, int count, Vector2 originPos, float pickupDelay) {
+    if (itemId.empty() || count <= 0) return;
+    const auto& data = GameManager::Get().Data();
+    if (!data.GetItemSpec(itemId)) return;
+
+    WorldLootDrop drop;
+    drop.instanceId = m_nextLootInstanceId++;
+    drop.itemId = itemId;
+    drop.count = count;
+    drop.pos = originPos;
+    float angle = static_cast<float>(GetRandomValue(0, 359)) * (PI / 180.0f);
+    float speed = static_cast<float>(GetRandomValue(52, 95));
+    drop.vel = {std::cos(angle) * speed, std::sin(angle) * speed};
+    drop.bobTimer = static_cast<float>(GetRandomValue(0, 100)) * 0.05f;
+    drop.lifetime = 90.0f;
+    drop.pickupDelay = std::max(0.0f, pickupDelay);
+    m_lootDrops.push_back(std::move(drop));
+}
+
+void EntityManager::SpawnMonsterLootDrops(const MonsterSpec& spec, Vector2 originPos) {
+    for (const auto& entry : spec.dropTable) {
+        if (entry.itemId.empty() || entry.chance <= 0.0f) continue;
+        float roll = static_cast<float>(GetRandomValue(0, 10000)) / 10000.0f;
+        if (roll <= entry.chance) {
+            int qty = (entry.maxCount > entry.minCount)
+                ? GetRandomValue(entry.minCount, entry.maxCount)
+                : entry.minCount;
+            SpawnLootDrop(entry.itemId, std::max(1, qty), originPos);
+        }
+    }
+}
+
+void EntityManager::SpawnBossLootDrops(const BossSpec& spec, Vector2 originPos) {
+    for (const auto& entry : spec.dropTable) {
+        if (entry.itemId.empty() || entry.chance <= 0.0f) continue;
+        float roll = static_cast<float>(GetRandomValue(0, 10000)) / 10000.0f;
+        if (roll <= entry.chance) {
+            int qty = (entry.maxCount > entry.minCount)
+                ? GetRandomValue(entry.minCount, entry.maxCount)
+                : entry.minCount;
+            SpawnLootDrop(entry.itemId, std::max(1, qty), originPos);
+        }
+    }
+}
+
+bool EntityManager::CollectLootDropAt(size_t idx) {
+    if (idx >= m_lootDrops.size()) return false;
+    WorldLootDrop drop = m_lootDrops[idx];
+    const auto& data = GameManager::Get().Data();
+    const ItemSpec* item = data.GetItemSpec(drop.itemId);
+    GameManager::Get().Economy().AddItem(drop.itemId, drop.count);
+
+    std::string itemName = item ? item->name : drop.itemId;
+    GameManager::Get().Combat().SpawnFloatingText(
+        Vector2{drop.pos.x, drop.pos.y - 18.0f},
+        data.FormatText("world.loot_float", {itemName, std::to_string(drop.count)}),
+        GOLD, 12.0f);
+    GameManager::Get().AddToast(
+        data.FormatText("toast.loot_collected", {itemName, std::to_string(drop.count)}),
+        GOLD, 2.0f);
+
+    m_lootDrops.erase(m_lootDrops.begin() + static_cast<ptrdiff_t>(idx));
+    return true;
+}
+
+bool EntityManager::TryPickupNearestLoot(float maxRadius) {
+    if (m_lootDrops.empty()) return false;
+    size_t bestIdx = m_lootDrops.size();
+    float bestDist = maxRadius;
+    for (size_t i = 0; i < m_lootDrops.size(); ++i) {
+        float d = VecLen(Vector2{m_lootDrops[i].pos.x - m_player.pos.x,
+                                 m_lootDrops[i].pos.y - m_player.pos.y});
+        if (d <= bestDist) {
+            bestDist = d;
+            bestIdx = i;
+        }
+    }
+    if (bestIdx < m_lootDrops.size()) {
+        return CollectLootDropAt(bestIdx);
+    }
+    return false;
+}
+
+void EntityManager::UpdateLootDrops(float dt) {
+    if (m_lootDrops.empty()) return;
+    auto& input = GameManager::Get().Input();
+    auto& ui = GameManager::Get().UI();
+    const bool autoLoot = input.IsAutoLootEnabled();
+    const bool uiBlocked = m_headlessPlayerControlled || ui.IsBlockingGameplayInput();
+
+    constexpr float kMagnetRadius = 74.0f;
+    constexpr float kAutoCollectRadius = 34.0f;
+    constexpr float kManualCollectRadius = 66.0f;
+
+    for (size_t i = 0; i < m_lootDrops.size();) {
+        auto& d = m_lootDrops[i];
+        d.bobTimer += dt;
+        d.lifetime -= dt;
+        if (d.pickupDelay > 0.0f) d.pickupDelay = std::max(0.0f, d.pickupDelay - dt);
+
+        if (d.lifetime <= 0.0f) {
+            m_lootDrops.erase(m_lootDrops.begin() + static_cast<ptrdiff_t>(i));
+            continue;
+        }
+
+        // Initial pop-out slide with wall collision
+        if (VecLen(d.vel) > 3.0f) {
+            MoveEntityWithCollision(d.pos, 7.0f, Vector2{d.vel.x * dt, d.vel.y * dt});
+            float damp = std::exp(-7.5f * dt);
+            d.vel.x *= damp;
+            d.vel.y *= damp;
+        }
+
+        // Auto-loot mode: gently magnet-pull nearby ground items and collect automatically on contact
+        if (autoLoot && d.pickupDelay <= 0.0f && m_player.hp > 0) {
+            Vector2 toP{m_player.pos.x - d.pos.x, m_player.pos.y - d.pos.y};
+            float dist = VecLen(toP);
+            if (dist <= kAutoCollectRadius) {
+                CollectLootDropAt(i);
+                continue;
+            }
+            if (dist <= kMagnetRadius && dist > 1.0f) {
+                float pullSpeed = 165.0f + (1.0f - dist / kMagnetRadius) * 140.0f;
+                d.pos.x += (toP.x / dist) * pullSpeed * dt;
+                d.pos.y += (toP.y / dist) * pullSpeed * dt;
+            }
+        }
+        ++i;
+    }
+
+    // Manual-loot mode: collect nearest ground item when pressing the configured LootPickup key
+    if (!autoLoot && !uiBlocked && m_player.hp > 0 && input.IsActionPressed(InputAction::LootPickup)) {
+        TryPickupNearestLoot(kManualCollectRadius);
+    }
+}
+
+void EntityManager::RenderLootDrops() const {
+    if (m_lootDrops.empty()) return;
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+    Rectangle vis = GameManager::Get().Map().GetVisibleWorldRect(48.0f);
+
+    for (const auto& d : m_lootDrops) {
+        if (d.pos.x < vis.x || d.pos.x > vis.x + vis.width ||
+            d.pos.y < vis.y || d.pos.y > vis.y + vis.height) {
+            continue;
+        }
+        const ItemSpec* item = data.GetItemSpec(d.itemId);
+        float bobY = std::sin(d.bobTimer * 4.5f) * 2.8f;
+        float pulse = 0.5f + 0.5f * std::sin(d.bobTimer * 5.2f);
+
+        Color auraCol = Color{245, 208, 92, static_cast<unsigned char>(55 + pulse * 55)};
+        if (item && (item->type == ItemType::Weapon || item->type == ItemType::Armor)) {
+            auraCol = Color{115, 210, 255, static_cast<unsigned char>(65 + pulse * 60)};
+        } else if (item && item->type == ItemType::Quest) {
+            auraCol = Color{255, 130, 235, static_cast<unsigned char>(70 + pulse * 60)};
+        }
+
+        // Ground shadow & glowing aura ring
+        DrawEllipse(static_cast<int>(d.pos.x), static_cast<int>(d.pos.y + 8.0f), 10.0f, 4.5f, Color{0, 0, 0, 110});
+        DrawCircleV(Vector2{d.pos.x, d.pos.y + bobY}, 12.5f + pulse * 2.0f, auraCol);
+
+        const float sz = 22.0f;
+        if (item && res.HasTexture(item->artId)) {
+            const Texture2D& tex = res.GetTexture(item->artId);
+            Rectangle src{0.0f, 0.0f, static_cast<float>(tex.width), static_cast<float>(tex.height)};
+            Rectangle dst{d.pos.x - sz * 0.5f, d.pos.y - sz * 0.5f + bobY, sz, sz};
+            DrawTexturePro(tex, src, dst, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+        } else {
+            DrawCircleV(Vector2{d.pos.x, d.pos.y + bobY}, 7.0f, GOLD);
+            DrawCircleLines(static_cast<int>(d.pos.x), static_cast<int>(d.pos.y + bobY), 7.5f, WHITE);
+        }
+
+        if (d.count > 1) {
+            std::string qtyStr = "x" + std::to_string(d.count);
+            res.DrawTextKR(qtyStr, d.pos.x + 5.0f, d.pos.y + 2.0f + bobY, 9.5f, WHITE);
+        }
+    }
+}
+
+void EntityManager::RenderLootPickupPrompt() const {
+    if (m_lootDrops.empty()) return;
+    const auto& input = GameManager::Get().Input();
+    if (input.IsAutoLootEnabled()) return; // Auto-loot collects automatically without needing a key prompt
+
+    const auto& data = GameManager::Get().Data();
+    const auto& res = GameManager::Get().Resources();
+
+    size_t bestIdx = m_lootDrops.size();
+    float bestDist = 70.0f;
+    for (size_t i = 0; i < m_lootDrops.size(); ++i) {
+        float dist = VecLen(Vector2{m_lootDrops[i].pos.x - m_player.pos.x,
+                                    m_lootDrops[i].pos.y - m_player.pos.y});
+        if (dist <= bestDist) {
+            bestDist = dist;
+            bestIdx = i;
+        }
+    }
+    if (bestIdx >= m_lootDrops.size()) return;
+
+    const auto& d = m_lootDrops[bestIdx];
+    const ItemSpec* item = data.GetItemSpec(d.itemId);
+    std::string keyName = InputManager::GetKeyDisplayName(input.GetPrimaryKey(InputAction::LootPickup));
+    std::string itemName = item ? item->name : d.itemId;
+    std::string prompt = (d.count > 1)
+        ? data.FormatText("world.loot_pickup_prompt_qty", {keyName, itemName, std::to_string(d.count)})
+        : data.FormatText("world.loot_pickup_prompt", {keyName, itemName});
+
+    float tw = res.MeasureTextKR(prompt, 11.0f);
+    Rectangle pill{d.pos.x - tw * 0.5f - 6.0f, d.pos.y - 29.0f, tw + 12.0f, 17.0f};
+    DrawRectangleRounded(pill, 0.25f, 4, Color{18, 20, 30, 215});
+    DrawRectangleRoundedLinesEx(pill, 0.25f, 4, 1.0f, GOLD);
+    res.DrawTextKR(prompt, pill.x + 6.0f, pill.y + 3.0f, 11.0f, GOLD);
 }
 
 nlohmann::json EntityManager::SerializePlayer() const {

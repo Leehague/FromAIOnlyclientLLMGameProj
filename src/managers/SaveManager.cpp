@@ -20,6 +20,7 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 bool SaveManager::Init() {
+    m_activeSlot = 1;
     m_playTimeSec = 0.0f;
     m_manualSaveCooldown = 0.0f;
     return true;
@@ -34,10 +35,10 @@ void SaveManager::Update(float dt) {
         m_manualSaveCooldown -= dt;
     }
 
-    // Manual quick-save hotkey (customizable via InputManager)
+    // Manual quick-save hotkey (customizable via InputManager) — saves to active journey slot
     if (gm.Input().IsActionPressed(InputAction::QuickSave) && m_manualSaveCooldown <= 0.0f && !gm.UI().IsBlockingGameplayInput()) {
         m_manualSaveCooldown = 1.0f;
-        SaveGame(1, false);
+        SaveGame(m_activeSlot, false);
     }
 }
 
@@ -76,6 +77,52 @@ bool SaveManager::HasAnySaveFile(int maxSlots) const {
         if (HasSaveFile(s)) return true;
     }
     return false;
+}
+
+int SaveManager::FindNextEmptySlot(int minSlot, int maxSlot) const {
+    int lo = std::max(1, minSlot);
+    int hi = std::max(lo, maxSlot);
+    for (int s = lo; s <= hi; ++s) {
+        if (!HasSaveFile(s)) return s;
+    }
+    // If every slot up to maxSlot is occupied, allocate maxSlot + 1 rather than overwriting Slot 1
+    return hi + 1;
+}
+
+int SaveManager::SelectNewJourneySlot() {
+    m_activeSlot = FindNextEmptySlot(1, kMaxDynamicSlots);
+    return m_activeSlot;
+}
+
+void SaveManager::SetActiveSlot(int slot) {
+    if (slot >= 1) {
+        m_activeSlot = slot;
+    }
+}
+
+int SaveManager::GetVisibleSlotCount() const {
+    int highest = std::max(kMaxManualSlots, (m_activeSlot <= kMaxDynamicSlots) ? m_activeSlot : kMaxManualSlots);
+    for (int s = 1; s <= kMaxDynamicSlots; ++s) {
+        if (HasSaveFile(s) && s > highest) {
+            highest = s;
+        }
+    }
+    return highest;
+}
+
+int SaveManager::GetMostRecentSlot() const {
+    int bestSlot = 0;
+    std::string bestTime;
+    for (int s = 1; s <= kMaxDynamicSlots; ++s) {
+        if (!HasSaveFile(s)) continue;
+        SaveSlotSummary info = GetSlotSummary(s);
+        if (!info.exists) continue;
+        if (bestSlot == 0 || info.savedAt >= bestTime) {
+            bestSlot = s;
+            bestTime = info.savedAt;
+        }
+    }
+    return bestSlot;
 }
 
 SaveSlotSummary SaveManager::GetSlotSummary(int slot) const {
@@ -127,10 +174,13 @@ void SaveManager::TriggerAutoSave() {
     if (!m_autoSaveEnabled) return;
     if (GameManager::Get().GetScreen() != GameScreen::Playing) return;
     if (GameManager::Get().Entities().GetPlayer().hp <= 0) return;
-    SaveGame(1, true);
+    SaveGame(m_activeSlot, true);
 }
 
 bool SaveManager::SaveGame(int slot, bool silent) {
+    if (slot <= 0) {
+        slot = m_activeSlot;
+    }
     auto& gm = GameManager::Get();
     if (gm.Entities().GetPlayer().hp <= 0) {
         return false;
@@ -194,6 +244,9 @@ bool SaveManager::SaveGame(int slot, bool silent) {
             }
         }
 
+        if (slot >= 1 && slot <= kMaxDynamicSlots) {
+            m_activeSlot = slot;
+        }
         if (!silent) {
             gm.AddToast(gm.Data().FormatText("toast.game_saved", {std::to_string(slot)}), LIME, 2.4f);
         }
@@ -285,6 +338,9 @@ bool SaveManager::LoadGame(int slot, bool silent) {
         }
 
         m_playTimeSec = root.value("play_time_sec", 0.0f);
+        if (slot >= 1 && slot <= kMaxDynamicSlots) {
+            m_activeSlot = slot;
+        }
         gm.SnapCameraToPlayer();
         gm.SetScreen(GameScreen::Playing);
         m_autoSaveEnabled = prevAuto;

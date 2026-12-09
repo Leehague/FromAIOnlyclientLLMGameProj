@@ -460,6 +460,18 @@ bool DataManager::LoadMonsters() {
             spec.statLuk = m.value("stat_luk", 5);
             spec.critChancePct = std::clamp(m.value("crit_chance", 5.0f), 0.0f, 65.0f);
             spec.evasionPct = std::clamp(m.value("evasion", 0.0f), 0.0f, 55.0f);
+            if (m.contains("drop_table") && m.at("drop_table").is_array()) {
+                for (const auto& d : m.at("drop_table")) {
+                    if (!d.is_object()) continue;
+                    LootDropEntry le;
+                    le.itemId = d.value("item_id", "");
+                    if (le.itemId.empty()) continue;
+                    le.chance = std::clamp(d.value("chance", 0.25f), 0.0f, 1.0f);
+                    le.minCount = std::max(1, d.value("min_count", 1));
+                    le.maxCount = std::max(le.minCount, d.value("max_count", le.minCount));
+                    spec.dropTable.push_back(std::move(le));
+                }
+            }
             m_monsterMap[spec.id] = spec;
         }
         return true;
@@ -533,6 +545,18 @@ bool DataManager::LoadBosses() {
             spec.expReward = b.value("exp_reward", 500);
             spec.goldReward = b.value("gold_reward", 500);
             spec.dropItemId = b.value("drop_item_id", "");
+            if (b.contains("drop_table") && b.at("drop_table").is_array()) {
+                for (const auto& d : b.at("drop_table")) {
+                    if (!d.is_object()) continue;
+                    LootDropEntry le;
+                    le.itemId = d.value("item_id", "");
+                    if (le.itemId.empty()) continue;
+                    le.chance = std::clamp(d.value("chance", 0.5f), 0.0f, 1.0f);
+                    le.minCount = std::max(1, d.value("min_count", 1));
+                    le.maxCount = std::max(le.minCount, d.value("max_count", le.minCount));
+                    spec.dropTable.push_back(std::move(le));
+                }
+            }
             spec.artId = b.value("art_id", 301);
             spec.frameSize = b.value("frame_size", 80);
             spec.renderSize = b.value("render_size", static_cast<float>(spec.frameSize));

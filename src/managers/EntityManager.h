@@ -150,6 +150,14 @@ public:
     BossEntity& GetBoss() { return m_boss; }
     const BossEntity& GetBoss() const { return m_boss; }
 
+    // World Ground Loot Drop & Auto/Manual Looting API
+    void SpawnLootDrop(const std::string& itemId, int count, Vector2 originPos, float pickupDelay = 0.28f);
+    void SpawnMonsterLootDrops(const MonsterSpec& spec, Vector2 originPos);
+    void SpawnBossLootDrops(const BossSpec& spec, Vector2 originPos);
+    bool TryPickupNearestLoot(float maxRadius = 64.0f);
+    void ClearLootDrops() { m_lootDrops.clear(); }
+    const std::vector<WorldLootDrop>& GetLootDrops() const { return m_lootDrops; }
+
     const NpcSpec* FindNearestInteractableNpc(float maxRange = 54.0f) const;
     void QueryMonstersInRadius(Vector2 center, float radius, std::vector<size_t>& outIndices) const;
     void QueryMonstersInRect(Rectangle rect, std::vector<size_t>& outIndices) const;
@@ -211,11 +219,17 @@ private:
     void RenderMapInteractables() const;
     void RenderMapObject(const MapInteractableSpec& obj) const;
     void RenderEscortAlly() const;
+    void UpdateLootDrops(float dt);
+    void RenderLootDrops() const;
+    void RenderLootPickupPrompt() const;
+    bool CollectLootDropAt(size_t idx);
 
     PlayerEntity m_player;
     std::vector<NpcEntity> m_npcs;
     std::vector<MonsterEntity> m_monsters;
     BossEntity m_boss;
+    std::vector<WorldLootDrop> m_lootDrops;
+    int m_nextLootInstanceId = 1;
     int m_nextMonsterInstanceId = 1;
     std::unordered_map<int, float> m_gatherCooldowns;
     float m_warpBlockToastCooldown = 0.0f;

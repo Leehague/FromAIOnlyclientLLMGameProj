@@ -60,7 +60,7 @@ public:
     void OnBossDefeated();
     void AddToast(const std::string& message, Color color = GOLD, float duration = 2.8f);
     void RequestExitDialog();
-    void ConfirmQuit(bool saveBeforeQuit, int slot = 1);
+    void ConfirmQuit(bool saveBeforeQuit, int slot = 0);
     bool ShouldQuit() const { return m_shouldQuit; }
 
     GameScreen GetScreen() const { return m_screen; }

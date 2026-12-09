@@ -4859,31 +4859,44 @@ class ArtStageReviewTab(ttk.Frame):
 
 
 class MonsterBalanceTab(ttk.Frame):
-    """Tab 10: Region Expected-Level & Monster Archetype Balance Tuner."""
+    """Tab 10: Region Expected-Level, Monster EXP/Drops, Quest Rewards & Cumulative EXP Curve Simulator."""
 
     def __init__(self, parent: tk.Widget, app: "DesignerApp") -> None:
         super().__init__(parent)
         self.app = app
         self.core = app.core
+        self._mon_by_id: Dict[str, Dict[str, Any]] = {}
+        self._item_choices: List[Tuple[str, str]] = []
+        self._kills_overrides: Dict[str, int] = {}
+        self._sim_stages_by_map: Dict[str, Dict[str, Any]] = {}
         self._build_ui()
         self.reload_all()
 
     def _build_ui(self) -> None:
         top = ttk.Frame(self)
         top.pack(fill="x", padx=12, pady=(10, 6))
-        ttk.Label(top, text="지역별 평균 기대 레벨 & 몬스터 특색(아키타입) 밸런스 조절기", style="Header.TLabel").pack(side="left")
+        ttk.Label(top, text="몬스터 EXP·드랍 / 퀘스트 보상 / 누적 경험치 기댓값 밸런스 통합기", style="Header.TLabel").pack(side="left")
         ttk.Button(top, text="전체 지역 일괄 자동 밸런싱", style="Accent.TButton", command=self._auto_sync_all).pack(side="right", padx=(6, 0))
         ttk.Button(top, text="새로고침", command=self.reload_all).pack(side="right")
 
-        body = ttk.PanedWindow(self, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=12, pady=6)
+        self.sub_nb = ttk.Notebook(self)
+        self.sub_nb.pack(fill="both", expand=True, padx=12, pady=(0, 10))
+
+        # ==============================================================
+        # SUB-TAB 1: REGIONS + MONSTER EXP / GOLD / DROP TABLE
+        # ==============================================================
+        t1 = ttk.Frame(self.sub_nb)
+        self.sub_nb.add(t1, text="  1. 지역·몬스터 EXP & 드랍  ")
+
+        body = ttk.PanedWindow(t1, orient="horizontal")
+        body.pack(fill="both", expand=True, padx=4, pady=6)
 
         # Left pane: Regions expected level
         left = ttk.Frame(body)
         body.add(left, weight=2)
-        ttk.Label(left, text="1. 지역별 평균 레벨 기대값 (data/maps.json)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        ttk.Label(left, text="지역별 평균 레벨 기대값 (data/maps.json)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
         self.reg_tree = ttk.Treeview(left, columns=("map_id", "name", "exp_lv", "avg_lv"), show="headings", height=16)
-        for col, title, w in [("map_id", "맵 ID", 130), ("name", "지역명", 160), ("exp_lv", "기대 Lv", 65), ("avg_lv", "몬스터 평균", 80)]:
+        for col, title, w in [("map_id", "맵 ID", 125), ("name", "지역명", 145), ("exp_lv", "기대 Lv", 60), ("avg_lv", "몹 평균", 64)]:
             self.reg_tree.heading(col, text=title)
             self.reg_tree.column(col, width=w, anchor="center" if col in ("exp_lv", "avg_lv") else "w")
         self.reg_tree.pack(fill="both", expand=True)
@@ -4891,57 +4904,205 @@ class MonsterBalanceTab(ttk.Frame):
 
         reg_ctl = ttk.Frame(left)
         reg_ctl.pack(fill="x", pady=(8, 0))
-        ttk.Label(reg_ctl, text="선택 지역 기대 레벨:").pack(side="left")
+        ttk.Label(reg_ctl, text="기대 Lv:").pack(side="left")
         self.reg_lv_var = tk.IntVar(value=5)
-        ttk.Spinbox(reg_ctl, from_=1, to=30, textvariable=self.reg_lv_var, width=5).pack(side="left", padx=6)
+        ttk.Spinbox(reg_ctl, from_=1, to=30, textvariable=self.reg_lv_var, width=4).pack(side="left", padx=4)
         self.reg_scale_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(reg_ctl, text="해당 지역 몬스터 자동 보정", variable=self.reg_scale_var).pack(side="left", padx=6)
+        ttk.Checkbutton(reg_ctl, text="소속 몹 자동보정", variable=self.reg_scale_var).pack(side="left", padx=4)
         ttk.Button(reg_ctl, text="적용", style="Accent.TButton", command=self._apply_region_level).pack(side="right")
 
-        # Right pane: Monster level & archetype
+        # Right pane: Monster stats + EXP/Gold + Drop table editor
         right = ttk.Frame(body)
-        body.add(right, weight=3)
-        ttk.Label(right, text="2. 몬스터 레벨 & 특색 아키타입 (data/monsters.json)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
-        cols = ("id", "name", "lv", "arch", "hp", "atk", "def", "spd", "crit", "eva")
-        self.mon_tree = ttk.Treeview(right, columns=cols, show="headings", height=16)
+        body.add(right, weight=4)
+        ttk.Label(right, text="몬스터 스펙 · 사냥 EXP/골드 · 드랍 아이템 (data/monsters.json)", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        cols = ("id", "name", "lv", "arch", "hp", "atk", "exp", "gold", "drops")
+        self.mon_tree = ttk.Treeview(right, columns=cols, show="headings", height=11)
         specs = [
-            ("id", "ID", 130), ("name", "이름", 110), ("lv", "Lv", 36), ("arch", "특색", 72),
-            ("hp", "HP", 52), ("atk", "ATK", 46), ("def", "DEF", 44), ("spd", "이속", 50),
-            ("crit", "치명%", 52), ("eva", "회피%", 52),
+            ("id", "ID", 125), ("name", "이름", 105), ("lv", "Lv", 34), ("arch", "특색", 66),
+            ("hp", "HP", 48), ("atk", "ATK", 42), ("exp", "EXP", 52), ("gold", "골드", 48),
+            ("drops", "사냥 드랍 아이템", 185),
         ]
         for col, title, w in specs:
             self.mon_tree.heading(col, text=title)
-            self.mon_tree.column(col, width=w, anchor="w" if col in ("id", "name") else "center")
+            self.mon_tree.column(col, width=w, anchor="w" if col in ("id", "name", "drops") else "center")
         self.mon_tree.pack(fill="both", expand=True)
         self.mon_tree.bind("<<TreeviewSelect>>", self._on_monster_select)
 
         mon_ctl = ttk.Frame(right)
-        mon_ctl.pack(fill="x", pady=(8, 0))
-        ttk.Label(mon_ctl, text="레벨:").pack(side="left")
+        mon_ctl.pack(fill="x", pady=(6, 4))
+        ttk.Label(mon_ctl, text="Lv:").pack(side="left")
         self.mon_lv_var = tk.IntVar(value=5)
-        ttk.Spinbox(mon_ctl, from_=1, to=30, textvariable=self.mon_lv_var, width=5).pack(side="left", padx=6)
+        ttk.Spinbox(mon_ctl, from_=1, to=30, textvariable=self.mon_lv_var, width=4).pack(side="left", padx=(2, 6))
         ttk.Label(mon_ctl, text="특색:").pack(side="left")
         self.mon_arch_var = tk.StringVar(value="balanced")
         ttk.Combobox(
             mon_ctl, textvariable=self.mon_arch_var,
-            values=list(self.core.MONSTER_ARCHETYPES.keys()), state="readonly", width=11
-        ).pack(side="left", padx=6)
-        ttk.Button(mon_ctl, text="몬스터 스펙 적용", style="Accent.TButton", command=self._apply_monster_balance).pack(side="right")
+            values=list(self.core.MONSTER_ARCHETYPES.keys()), state="readonly", width=9
+        ).pack(side="left", padx=(2, 6))
+        ttk.Label(mon_ctl, text="EXP:").pack(side="left")
+        self.mon_exp_var = tk.StringVar(value="30")
+        ttk.Entry(mon_ctl, textvariable=self.mon_exp_var, width=6).pack(side="left", padx=(2, 6))
+        ttk.Label(mon_ctl, text="골드:").pack(side="left")
+        self.mon_gold_var = tk.StringVar(value="20")
+        ttk.Entry(mon_ctl, textvariable=self.mon_gold_var, width=6).pack(side="left", padx=(2, 6))
+        self.mon_recompute_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(mon_ctl, text="레벨/특색 스펙 재계산", variable=self.mon_recompute_var).pack(side="left", padx=4)
+        ttk.Button(mon_ctl, text="몬스터 적용", style="Accent.TButton", command=self._apply_monster_balance).pack(side="right")
+
+        # Monster drop-table editor frame
+        dbox = ttk.LabelFrame(right, text="선택 몬스터 드랍 아이템 설정 (drop_table)", padding=6)
+        dbox.pack(fill="x", pady=(2, 0))
+        self.drop_listbox = tk.Listbox(
+            dbox, height=3, bg=BG_INPUT, fg=FG_TEXT, selectbackground=ACCENT,
+            selectforeground="#111111", bd=0, highlightthickness=1, highlightbackground=BG_PANEL,
+            exportselection=False,
+        )
+        self.drop_listbox.pack(fill="x", pady=(0, 4))
+        dctl = ttk.Frame(dbox)
+        dctl.pack(fill="x")
+        ttk.Label(dctl, text="아이템:").pack(side="left")
+        self.v_drop_item = tk.StringVar()
+        self.cb_drop_item = ttk.Combobox(dctl, textvariable=self.v_drop_item, state="readonly", width=22)
+        self.cb_drop_item.pack(side="left", padx=4)
+        ttk.Label(dctl, text="확률(0~1):").pack(side="left")
+        self.v_drop_chance = tk.StringVar(value="0.25")
+        ttk.Entry(dctl, textvariable=self.v_drop_chance, width=5).pack(side="left", padx=3)
+        ttk.Label(dctl, text="수량:").pack(side="left")
+        self.v_drop_min = tk.StringVar(value="1")
+        self.v_drop_max = tk.StringVar(value="1")
+        ttk.Entry(dctl, textvariable=self.v_drop_min, width=3).pack(side="left", padx=2)
+        ttk.Label(dctl, text="~").pack(side="left")
+        ttk.Entry(dctl, textvariable=self.v_drop_max, width=3).pack(side="left", padx=2)
+        ttk.Button(dctl, text="+ 드랍 추가/수정", command=self._add_monster_drop).pack(side="left", padx=4)
+        ttk.Button(dctl, text="- 선택 삭제", command=self._remove_monster_drop).pack(side="right")
+
+        # ==============================================================
+        # SUB-TAB 2: UNIFORM QUEST REWARD CONTROLLER
+        # ==============================================================
+        t2 = ttk.Frame(self.sub_nb)
+        self.sub_nb.add(t2, text="  2. 퀘스트 보상 일괄 관리  ")
+
+        qtop = ttk.Frame(t2, padding=(4, 6))
+        qtop.pack(fill="x")
+        ttk.Label(qtop, text="맵 필터:").pack(side="left")
+        self.v_q_map = tk.StringVar(value="all")
+        self.cb_q_map = ttk.Combobox(qtop, textvariable=self.v_q_map, state="readonly", width=16)
+        self.cb_q_map.pack(side="left", padx=(4, 10))
+        self.cb_q_map.bind("<<ComboboxSelected>>", lambda _e: self._reload_quests())
+
+        ttk.Label(qtop, text="구분:").pack(side="left")
+        self.v_q_kind = tk.StringVar(value="all")
+        cb_qk = ttk.Combobox(qtop, textvariable=self.v_q_kind, values=["all", "main", "sub"], state="readonly", width=7)
+        cb_qk.pack(side="left", padx=(4, 14))
+        cb_qk.bind("<<ComboboxSelected>>", lambda _e: self._reload_quests())
+
+        ttk.Label(qtop, text="일괄 배율 — EXP x").pack(side="left")
+        self.v_q_exp_mult = tk.StringVar(value="1.0")
+        ttk.Entry(qtop, textvariable=self.v_q_exp_mult, width=5).pack(side="left", padx=3)
+        ttk.Label(qtop, text="골드 x").pack(side="left")
+        self.v_q_gold_mult = tk.StringVar(value="1.0")
+        ttk.Entry(qtop, textvariable=self.v_q_gold_mult, width=5).pack(side="left", padx=3)
+        ttk.Button(qtop, text="현재 필터 퀘스트 일괄 배율 적용", style="Accent.TButton", command=self._batch_scale_quests).pack(side="right")
+
+        qcols = ("id", "kind", "map", "title", "exp", "gold", "item")
+        self.quest_tree = ttk.Treeview(t2, columns=qcols, show="headings", height=15)
+        for col, title, w in [
+            ("id", "퀘스트 ID", 170), ("kind", "구분", 56), ("map", "소속 맵", 125),
+            ("title", "제목", 220), ("exp", "EXP 보상", 74), ("gold", "골드 보상", 74), ("item", "보상 아이템", 145),
+        ]:
+            self.quest_tree.heading(col, text=title)
+            self.quest_tree.column(col, width=w, anchor="w" if col in ("id", "map", "title", "item") else "center")
+        self.quest_tree.pack(fill="both", expand=True, padx=4, pady=4)
+        self.quest_tree.bind("<<TreeviewSelect>>", self._on_quest_select)
+
+        qctl = ttk.Frame(t2, padding=(4, 6))
+        qctl.pack(fill="x")
+        ttk.Label(qctl, text="선택 퀘스트 EXP:").pack(side="left")
+        self.v_qe_exp = tk.StringVar(value="0")
+        ttk.Entry(qctl, textvariable=self.v_qe_exp, width=7).pack(side="left", padx=(4, 10))
+        ttk.Label(qctl, text="골드:").pack(side="left")
+        self.v_qe_gold = tk.StringVar(value="0")
+        ttk.Entry(qctl, textvariable=self.v_qe_gold, width=7).pack(side="left", padx=(4, 10))
+        ttk.Label(qctl, text="보상 아이템:").pack(side="left")
+        self.v_qe_item = tk.StringVar()
+        self.cb_qe_item = ttk.Combobox(qctl, textvariable=self.v_qe_item, state="readonly", width=24)
+        self.cb_qe_item.pack(side="left", padx=(4, 10))
+        ttk.Button(qctl, text="선택 퀘스트 보상 저장", style="Accent.TButton", command=self._save_selected_quest).pack(side="right")
+
+        # ==============================================================
+        # SUB-TAB 3: CUMULATIVE EXPECTED EXP & LEVEL PROGRESSION SIMULATOR
+        # ==============================================================
+        t3 = ttk.Frame(self.sub_nb)
+        self.sub_nb.add(t3, text="  3. 누적 경험치 기댓값 시뮬레이터  ")
+
+        stop = ttk.Frame(t3, padding=(4, 6))
+        stop.pack(fill="x")
+        ttk.Label(stop, text="기본 맵당 사냥 수 (n_i):").pack(side="left")
+        self.v_sim_default_n = tk.IntVar(value=8)
+        ttk.Spinbox(stop, from_=0, to=200, textvariable=self.v_sim_default_n, width=5, command=self._reload_exp_simulator).pack(side="left", padx=(4, 12))
+        self.v_sim_include_boss = tk.BooleanVar(value=True)
+        ttk.Checkbutton(stop, text="보스 처치 EXP 포함", variable=self.v_sim_include_boss, command=self._reload_exp_simulator).pack(side="left", padx=(0, 14))
+
+        ttk.Label(stop, text="선택 맵 개별 n_i:").pack(side="left")
+        self.v_sim_map_n = tk.IntVar(value=8)
+        ttk.Spinbox(stop, from_=0, to=500, textvariable=self.v_sim_map_n, width=5).pack(side="left", padx=4)
+        ttk.Button(stop, text="이 맵 n_i 적용", command=self._apply_map_kills_override).pack(side="left", padx=4)
+        ttk.Button(stop, text="n_i 초기화", command=self._reset_kills_overrides).pack(side="left", padx=4)
+        ttk.Button(stop, text="기댓값 재계산", style="Accent.TButton", command=self._reload_exp_simulator).pack(side="right")
+
+        scols = ("idx", "map", "name", "exp_lv", "ni", "avg_m", "main_q", "sub_q", "mon_e", "lv_main", "lv_all", "delta", "status")
+        self.sim_tree = ttk.Treeview(t3, columns=scols, show="headings", height=13)
+        for col, title, w in [
+            ("idx", "#", 30), ("map", "맵 ID", 118), ("name", "지역명", 130), ("exp_lv", "기대Lv", 52),
+            ("ni", "n_i", 40), ("avg_m", "평균몹EXP", 68), ("main_q", "메인Q EXP", 72), ("sub_q", "서브Q EXP", 72),
+            ("mon_e", "사냥 EXP", 68), ("lv_main", "메인만 Lv", 72), ("lv_all", "전체 Lv", 68),
+            ("delta", "편차", 48), ("status", "판정", 56),
+        ]:
+            self.sim_tree.heading(col, text=title)
+            self.sim_tree.column(col, width=w, anchor="w" if col in ("map", "name") else "center")
+        self.sim_tree.pack(fill="both", expand=True, padx=4, pady=4)
+        self.sim_tree.bind("<<TreeviewSelect>>", self._on_sim_select)
+
+        self.lbl_sim_detail = ttk.Label(
+            t3,
+            text="공식: 누적 EXP(k) = Σ(메인 퀘스트 EXP + 서브 퀘스트 EXP + n_i × 맵 평균 몬스터 EXP) | 레벨업 필요 EXP = Lv × 100",
+            style="Muted.TLabel",
+        )
+        self.lbl_sim_detail.pack(anchor="w", padx=6, pady=(2, 4))
 
     def reload_all(self) -> None:
+        items_raw = self.core._read_json("data/items.json").get("items", [])
+        self._item_choices = [("", "(없음)")] + [(it["id"], f"{it['id']} — {it.get('name', it['id'])}") for it in items_raw]
+        self.cb_drop_item.configure(values=[lbl for _, lbl in self._item_choices[1:]])
+        if self._item_choices[1:] and not self.v_drop_item.get():
+            self.v_drop_item.set(self._item_choices[1][1])
+        self.cb_qe_item.configure(values=[lbl for _, lbl in self._item_choices])
+
         summary = self.core.get_balance_summary()
+        map_ids = ["all"] + [r["map_id"] for r in summary["regions"]]
+        self.cb_q_map.configure(values=map_ids)
+
         for item in self.reg_tree.get_children():
             self.reg_tree.delete(item)
         for r in summary["regions"]:
             self.reg_tree.insert("", "end", iid=r["map_id"], values=(r["map_id"], r["name"], r["expected_level"], r["avg_monster_level"]))
+
+        self._mon_by_id = {m["id"]: m for m in summary["monsters"]}
+        prev_m = self.mon_tree.selection()[0] if self.mon_tree.selection() else None
         for item in self.mon_tree.get_children():
             self.mon_tree.delete(item)
         for m in summary["monsters"]:
             self.mon_tree.insert(
                 "", "end", iid=m["id"],
-                values=(m["id"], m["name"], m["level"], m["archetype"], m["max_hp"], m["atk"], m["def"],
-                        f"{m['move_speed']:.0f}", f"{m['crit_chance']:.1f}", f"{m['evasion']:.1f}")
+                values=(m["id"], m["name"], m["level"], m["archetype"], m["max_hp"], m["atk"],
+                        m["exp_reward"], m["gold_reward"], m["drop_summary"]),
             )
+        if prev_m and self.mon_tree.exists(prev_m):
+            self.mon_tree.selection_set(prev_m)
+            self._on_monster_select()
+
+        self._reload_quests()
+        self._reload_exp_simulator()
 
     def _on_region_select(self, _evt=None) -> None:
         sel = self.reg_tree.selection()
@@ -4954,9 +5115,19 @@ class MonsterBalanceTab(ttk.Frame):
         sel = self.mon_tree.selection()
         if not sel:
             return
-        vals = self.mon_tree.item(sel[0], "values")
-        self.mon_lv_var.set(int(vals[2]))
-        self.mon_arch_var.set(str(vals[3]))
+        m = self._mon_by_id.get(sel[0])
+        if not m:
+            return
+        self.mon_lv_var.set(int(m["level"]))
+        self.mon_arch_var.set(str(m["archetype"]))
+        self.mon_exp_var.set(str(m["exp_reward"]))
+        self.mon_gold_var.set(str(m["gold_reward"]))
+        self.drop_listbox.delete(0, "end")
+        for d in m.get("drop_table", []):
+            pct = int(round(float(d.get("chance", 0.0)) * 100))
+            self.drop_listbox.insert(
+                "end", f"{d['item_id']} | 확률 {pct}% | 수량 {d.get('min_count', 1)}~{d.get('max_count', 1)}"
+            )
 
     def _apply_region_level(self) -> None:
         sel = self.reg_tree.selection()
@@ -4976,12 +5147,173 @@ class MonsterBalanceTab(ttk.Frame):
             return
         mon_id = sel[0]
         try:
-            res = self.core.set_monster_balance(mon_id, level=self.mon_lv_var.get(), archetype=self.mon_arch_var.get())
+            recomp = self.mon_recompute_var.get()
+            res = self.core.set_monster_balance(
+                mon_id,
+                level=self.mon_lv_var.get() if recomp else None,
+                archetype=self.mon_arch_var.get() if recomp else None,
+                exp_reward=int(self.mon_exp_var.get()),
+                gold_reward=int(self.mon_gold_var.get()),
+                recompute_stats=recomp,
+            )
             self.reload_all()
             st = res["stats"]
-            self.app.set_status(f"[{mon_id}] Lv.{st['level']} {st['archetype']} 적용 (HP {st['max_hp']}, ATK {st['atk']}, EVA {st['evasion']}%)")
+            self.app.set_status(f"[{mon_id}] Lv.{st['level']} {st['archetype']} EXP={st['exp_reward']} GOLD={st['gold_reward']} 저장 완료")
         except Exception as ex:
             messagebox.showerror("몬스터 밸런스 오류", str(ex))
+
+    def _parse_choice_id(self, label: str) -> str:
+        for cid, lbl in self._item_choices:
+            if lbl == label:
+                return cid
+        return ""
+
+    def _add_monster_drop(self) -> None:
+        sel = self.mon_tree.selection()
+        if not sel:
+            messagebox.showwarning("선택 필요", "먼저 몬스터를 선택하세요.")
+            return
+        mon_id = sel[0]
+        iid = self._parse_choice_id(self.v_drop_item.get())
+        if not iid:
+            messagebox.showwarning("아이템 필요", "드랍할 아이템을 선택하세요.")
+            return
+        try:
+            self.core.add_monster_drop(
+                mon_id, iid, float(self.v_drop_chance.get()),
+                int(self.v_drop_min.get()), int(self.v_drop_max.get()),
+            )
+            self.reload_all()
+            self.app.set_status(f"[{mon_id}] 드랍 아이템 '{iid}' 저장 완료")
+        except Exception as ex:
+            messagebox.showerror("드랍 저장 오류", str(ex))
+
+    def _remove_monster_drop(self) -> None:
+        sel = self.mon_tree.selection()
+        dsel = self.drop_listbox.curselection()
+        if not sel or not dsel:
+            return
+        mon_id = sel[0]
+        line = self.drop_listbox.get(dsel[0])
+        iid = line.split("|")[0].strip()
+        try:
+            self.core.remove_monster_drop(mon_id, iid)
+            self.reload_all()
+            self.app.set_status(f"[{mon_id}] 드랍 아이템 '{iid}' 제거 완료")
+        except Exception as ex:
+            messagebox.showerror("드랍 삭제 오류", str(ex))
+
+    def _reload_quests(self) -> None:
+        rows = self.core.list_quest_rewards(map_id=self.v_q_map.get(), kind=self.v_q_kind.get())
+        prev_q = self.quest_tree.selection()[0] if self.quest_tree.selection() else None
+        for item in self.quest_tree.get_children():
+            self.quest_tree.delete(item)
+        for q in rows:
+            item_lbl = f"{q['reward_item_name']} ({q['reward_item_id']})" if q["reward_item_id"] else "-"
+            self.quest_tree.insert(
+                "", "end", iid=q["id"],
+                values=(q["id"], "메인" if q["kind"] == "main" else "서브", q["map_id"],
+                        q["title"], q["exp_reward"], q["gold_reward"], item_lbl),
+            )
+        if prev_q and self.quest_tree.exists(prev_q):
+            self.quest_tree.selection_set(prev_q)
+            self._on_quest_select()
+
+    def _on_quest_select(self, _evt=None) -> None:
+        sel = self.quest_tree.selection()
+        if not sel:
+            return
+        qid = sel[0]
+        q = next((x for x in self.core.list_quest_rewards() if x["id"] == qid), None)
+        if not q:
+            return
+        self.v_qe_exp.set(str(q["exp_reward"]))
+        self.v_qe_gold.set(str(q["gold_reward"]))
+        rid = q.get("reward_item_id", "")
+        lbl = next((l for cid, l in self._item_choices if cid == rid), "(없음)")
+        self.v_qe_item.set(lbl)
+
+    def _save_selected_quest(self) -> None:
+        sel = self.quest_tree.selection()
+        if not sel:
+            return
+        qid = sel[0]
+        try:
+            res = self.core.set_quest_reward(
+                qid,
+                exp_reward=int(self.v_qe_exp.get()),
+                gold_reward=int(self.v_qe_gold.get()),
+                reward_item_id=self._parse_choice_id(self.v_qe_item.get()),
+            )
+            self._reload_quests()
+            self._reload_exp_simulator()
+            self.app.set_status(f"[퀘스트 보상 저장] {qid} -> EXP {res['exp_reward']}, 골드 {res['gold_reward']}")
+        except Exception as ex:
+            messagebox.showerror("퀘스트 보상 오류", str(ex))
+
+    def _batch_scale_quests(self) -> None:
+        try:
+            em = float(self.v_q_exp_mult.get())
+            gm = float(self.v_q_gold_mult.get())
+            res = self.core.batch_scale_quest_rewards(
+                exp_mult=em, gold_mult=gm, map_id=self.v_q_map.get(), kind=self.v_q_kind.get(), round_to=5
+            )
+            self._reload_quests()
+            self._reload_exp_simulator()
+            self.app.set_status(f"[퀘스트 일괄 배율] {res['updated_count']}개 퀘스트 조정 완료 (EXP x{em}, 골드 x{gm})")
+        except Exception as ex:
+            messagebox.showerror("퀘스트 일괄 조정 오류", str(ex))
+
+    def _reload_exp_simulator(self) -> None:
+        sim = self.core.simulate_exp_progression(
+            kills_per_map=self._kills_overrides,
+            default_kills=self.v_sim_default_n.get(),
+            include_boss_exp=self.v_sim_include_boss.get(),
+        )
+        self._sim_stages_by_map = {s["map_id"]: s for s in sim["stages"]}
+        prev_s = self.sim_tree.selection()[0] if self.sim_tree.selection() else None
+        for item in self.sim_tree.get_children():
+            self.sim_tree.delete(item)
+        for s in sim["stages"]:
+            d = s["delta_vs_expected_all"]
+            d_str = f"+{d}" if d > 0 else str(d)
+            self.sim_tree.insert(
+                "", "end", iid=s["map_id"],
+                values=(
+                    s["stage_index"], s["map_id"], s["map_name"], f"Lv.{s['expected_level']}",
+                    s["kills_n"], f"{s['avg_monster_exp']:.0f}", s["main_quest_exp"], s["sub_quest_exp"],
+                    s["monster_exp"], f"Lv.{s['sim_exact_main_only']:.1f}", f"Lv.{s['sim_exact_all']:.1f}",
+                    d_str, s["pacing_status"],
+                ),
+            )
+        if prev_s and self.sim_tree.exists(prev_s):
+            self.sim_tree.selection_set(prev_s)
+            self._on_sim_select()
+
+    def _on_sim_select(self, _evt=None) -> None:
+        sel = self.sim_tree.selection()
+        if not sel:
+            return
+        s = self._sim_stages_by_map.get(sel[0])
+        if not s:
+            return
+        self.v_sim_map_n.set(int(s["kills_n"]))
+        mons = ", ".join(f"{m['name']}({m['exp_reward']}EXP×{m['spawn_count']})" for m in s["native_monsters"]) or "몬스터 없음"
+        self.lbl_sim_detail.configure(
+            text=f"[{s['map_id']}] 누적 EXP(메인+몹)={s['cum_exp_main_only']:,} -> Lv.{s['sim_exact_main_only']:.2f} | "
+                 f"누적 EXP(메인+서브+몹)={s['cum_exp_all']:,} -> Lv.{s['sim_exact_all']:.2f} | 출몰: {mons}"
+        )
+
+    def _apply_map_kills_override(self) -> None:
+        sel = self.sim_tree.selection()
+        if not sel:
+            return
+        self._kills_overrides[sel[0]] = max(0, int(self.v_sim_map_n.get()))
+        self._reload_exp_simulator()
+
+    def _reset_kills_overrides(self) -> None:
+        self._kills_overrides.clear()
+        self._reload_exp_simulator()
 
     def _auto_sync_all(self) -> None:
         try:

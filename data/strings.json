@@ -531,6 +531,19 @@
     "skill.casting_bar_fmt": "{0} 시전 {1}초",
     "skill.cast_interrupted_float": "시전 취소!",
     "toast.cast_interrupted_stun": "기절하여 [{0}] 시전이 취소되었습니다!",
-    "toast.cast_cancelled": "[{0}] 시전이 취소되었습니다."
+    "toast.cast_cancelled": "[{0}] 시전이 취소되었습니다.",
+    "key.action.loot_pickup": "아이템 줍기 (수동 루팅)",
+    "settings.loot_mode_label": "루팅 방식",
+    "settings.loot_mode_auto": "자동 루팅 (접근 시 자동 수집)",
+    "settings.loot_mode_manual": "수동 루팅 ({0} 키로 수집)",
+    "toast.loot_mode_auto": "루팅 방식 변경: 자동 루팅 (접근 시 자동 수집)",
+    "toast.loot_mode_manual": "루팅 방식 변경: 수동 루팅 ({0} 키 입력 시 수집)",
+    "toast.loot_collected": "[{0}] x{1} 획득!",
+    "world.loot_pickup_prompt": "[{0}] {1}",
+    "world.loot_pickup_prompt_qty": "[{0}] {1} x{2}",
+    "world.loot_float": "+{0} x{1}",
+    "sysmenu.slot_active_badge": "현재",
+    "sysmenu.tab_save_load_dyn": "저장 / 불러오기 (슬롯 1~{0})",
+    "sysmenu.save_hint_playing_dyn": "현재 여정은 [슬롯 {0}]에 자동 저장됩니다. 원하는 슬롯에 수동 저장·불러오기도 가능합니다."
   }
 }

@@ -216,6 +216,7 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
         int goldGain = static_cast<int>(std::round(spec->goldReward * (1.0f + player.goldBonusPct * 0.01f)));
         GameManager::Get().Economy().AddGold(goldGain);
         GameManager::Get().Entities().GainExp(spec->expReward);
+        GameManager::Get().Entities().SpawnMonsterLootDrops(*spec, m.pos);
         if (spec->isNamed) {
             GameManager::Get().Entities().MarkNamedMonsterDefeated(spec->id);
         }
@@ -295,6 +296,7 @@ void CombatManager::ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 from
         if (!spec->dropItemId.empty()) {
             GameManager::Get().Economy().AddItem(spec->dropItemId, 1);
         }
+        GameManager::Get().Entities().SpawnBossLootDrops(*spec, b.pos);
         GameManager::Get().Quests().NotifyTargetKilled(spec->id);
         GameManager::Get().OnBossDefeated();
 

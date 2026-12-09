@@ -151,7 +151,8 @@ private:
     bool m_settingsOpen = false;
     bool m_exitDialogOpen = false;
     int m_systemMenuTab = 0; // 0=Save/Load Slots, 1=Keybinding Settings
-    std::array<SaveSlotSummary, SaveManager::kMaxManualSlots> m_saveSlotCache{};
+    std::vector<SaveSlotSummary> m_saveSlotCache;
+    int m_saveSlotScrollOffset = 0;
 
     // Multi-window Z-order & click-and-drag window manager state
     std::vector<std::string> m_panelZOrder;

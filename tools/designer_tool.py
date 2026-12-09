@@ -771,10 +771,57 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-scale", action="store_true", dest="no_scale")
     p.add_argument("--json", action="store_true", dest="as_json")
 
-    p = bal_sub.add_parser("monster", help="Set a monster's level and/or archetype and recompute its stats")
+    p = bal_sub.add_parser("monster", help="Set a monster's level, archetype, EXP reward, and/or gold reward")
     p.add_argument("--id", required=True, dest="monster_id")
     p.add_argument("--level", type=int, default=None)
     p.add_argument("--archetype", choices=["bruiser", "agile", "mystic", "tank", "balanced"], default=None)
+    p.add_argument("--exp", type=int, default=None, dest="exp_reward", help="Direct monster EXP reward override")
+    p.add_argument("--gold", type=int, default=None, dest="gold_reward", help="Direct monster gold reward override")
+    p.add_argument("--no-recompute", action="store_true", dest="no_recompute")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("drop-add", help="Add or update a loot drop entry on a monster")
+    p.add_argument("--id", required=True, dest="monster_id")
+    p.add_argument("--item", required=True, dest="item_id")
+    p.add_argument("--chance", type=float, default=0.25, help="Drop chance 0.0..1.0")
+    p.add_argument("--min", type=int, default=1, dest="min_count")
+    p.add_argument("--max", type=int, default=1, dest="max_count")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("drop-remove", help="Remove a loot drop item from a monster")
+    p.add_argument("--id", required=True, dest="monster_id")
+    p.add_argument("--item", required=True, dest="item_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("drop-set", help="Replace a monster's entire drop_table from JSON array")
+    p.add_argument("--id", required=True, dest="monster_id")
+    p.add_argument("--json-data", required=True, dest="drop_json")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("quests", help="List quest rewards (EXP, gold, item) grouped by map and main/sub kind")
+    p.add_argument("--map", default="all", dest="map_id")
+    p.add_argument("--kind", default="all", choices=["all", "main", "sub"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("quest-set", help="Set EXP, gold, and/or reward item for a quest")
+    p.add_argument("--id", required=True, dest="quest_id")
+    p.add_argument("--exp", type=int, default=None, dest="exp_reward")
+    p.add_argument("--gold", type=int, default=None, dest="gold_reward")
+    p.add_argument("--item", default=None, dest="reward_item_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("quest-scale", help="Uniformly scale quest EXP/gold rewards by map and/or main/sub kind")
+    p.add_argument("--exp-mult", type=float, default=None, dest="exp_mult")
+    p.add_argument("--gold-mult", type=float, default=None, dest="gold_mult")
+    p.add_argument("--map", default="all", dest="map_id")
+    p.add_argument("--kind", default="all", choices=["all", "main", "sub"])
+    p.add_argument("--round-to", type=int, default=5, dest="round_to")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = bal_sub.add_parser("exp-curve", help="Simulate cumulative expected EXP & player level across ordered maps (main + sub + n_i monster kills)")
+    p.add_argument("--default-kills", type=int, default=8, dest="default_kills", help="Default monster kill count n_i per combat map")
+    p.add_argument("--kills-json", default=None, dest="kills_json", help="Optional JSON object overriding n_i per map, e.g. '{\"map_hanyang\":5,\"map_pocheon\":12}'")
+    p.add_argument("--no-boss", action="store_true", dest="no_boss")
     p.add_argument("--json", action="store_true", dest="as_json")
 
     p = bal_sub.add_parser("auto-sync", help="Align all regions' expected_level and scale all 20 monsters with archetypes")
@@ -1620,8 +1667,54 @@ def main(argv=None) -> int:
                 res = core.set_region_expected_level(args.map_id, args.level, auto_scale_monsters=not args.no_scale)
                 _emit(res, as_json)
             elif sc == "monster":
-                res = core.set_monster_balance(args.monster_id, level=args.level, archetype=args.archetype)
+                res = core.set_monster_balance(
+                    args.monster_id,
+                    level=args.level,
+                    archetype=args.archetype,
+                    exp_reward=args.exp_reward,
+                    gold_reward=args.gold_reward,
+                    recompute_stats=not args.no_recompute,
+                )
                 _emit(res, as_json)
+            elif sc == "drop-add":
+                res = core.add_monster_drop(args.monster_id, args.item_id, args.chance, args.min_count, args.max_count)
+                _emit(res, as_json)
+            elif sc == "drop-remove":
+                res = core.remove_monster_drop(args.monster_id, args.item_id)
+                _emit(res, as_json)
+            elif sc == "drop-set":
+                res = core.set_monster_drop_table(args.monster_id, json.loads(args.drop_json))
+                _emit(res, as_json)
+            elif sc == "quests":
+                rows = core.list_quest_rewards(map_id=args.map_id, kind=args.kind)
+                _emit(rows, as_json, lambda rs: [
+                    print(f"  {q['id']:26s} | {q['kind']:4s} | {q['map_id']:16s} | EXP={q['exp_reward']:5d} | GOLD={q['gold_reward']:4d} | ITEM={q['reward_item_id'] or '-':16s} | {q['title']}")
+                    for q in rs
+                ])
+            elif sc == "quest-set":
+                res = core.set_quest_reward(
+                    args.quest_id, exp_reward=args.exp_reward, gold_reward=args.gold_reward, reward_item_id=args.reward_item_id
+                )
+                _emit(res, as_json)
+            elif sc == "quest-scale":
+                res = core.batch_scale_quest_rewards(
+                    exp_mult=args.exp_mult, gold_mult=args.gold_mult, map_id=args.map_id, kind=args.kind, round_to=args.round_to
+                )
+                _emit(res, as_json)
+            elif sc == "exp-curve":
+                km = json.loads(args.kills_json) if args.kills_json else None
+                res = core.simulate_exp_progression(kills_per_map=km, default_kills=args.default_kills, include_boss_exp=not args.no_boss)
+                _emit(res, as_json, lambda d: (
+                    print(f"EXP Curve Simulator ({d['formula']}, default n_i={d['default_kills']} kills/map)"),
+                    [
+                        print(
+                            f"  #{s['stage_index']:2d} {s['map_id']:16s} | ExpLv={s['expected_level']:2d} | n={s['kills_n']:2d} "
+                            f"| MainQ={s['main_quest_exp']:4d} SubQ={s['sub_quest_exp']:4d} Mon={s['monster_exp']:5d} "
+                            f"| Cum(All)={s['cum_exp_all']:6d} -> Lv.{s['sim_level_all']:2d} (MainOnly Lv.{s['sim_level_main_only']:2d}) [{s['pacing_status']}]"
+                        )
+                        for s in d["stages"]
+                    ],
+                ))
             elif sc == "auto-sync":
                 res = core.auto_balance_all_regions()
                 _emit(res, as_json)

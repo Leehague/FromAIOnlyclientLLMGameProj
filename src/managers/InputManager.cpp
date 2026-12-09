@@ -19,7 +19,8 @@ bool InputManager::ParseActionId(const std::string& id, InputAction& outAction) 
     if (id == "attack")     { outAction = InputAction::Attack;     return true; }
     if (id == "dash")       { outAction = InputAction::Dash;       return true; }
     if (id == "gyeonggong") { outAction = InputAction::Gyeonggong; return true; }
-    if (id == "interact")   { outAction = InputAction::Interact;   return true; }
+    if (id == "interact")    { outAction = InputAction::Interact;    return true; }
+    if (id == "loot_pickup") { outAction = InputAction::LootPickup;  return true; }
     if (id == "skill_1")    { outAction = InputAction::Skill1;    return true; }
     if (id == "skill_2")    { outAction = InputAction::Skill2;    return true; }
     if (id == "skill_3")    { outAction = InputAction::Skill3;    return true; }
@@ -236,6 +237,7 @@ bool InputManager::SaveUserBindings(const std::string& overridePath) const {
         });
     }
     root["bindings"] = std::move(arr);
+    root["auto_loot"] = m_autoLootEnabled;
 
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out.is_open()) return false;
@@ -273,10 +275,24 @@ bool InputManager::LoadUserBindings(const std::string& overridePath) {
                 m_bindings[static_cast<size_t>(act)].secondaryKey = b.value("secondary", 0);
             }
         }
+        if (root.contains("auto_loot") && root["auto_loot"].is_boolean()) {
+            m_autoLootEnabled = root["auto_loot"].get<bool>();
+        }
         return true;
     } catch (...) {
         return false;
     }
+}
+
+void InputManager::SetAutoLootEnabled(bool enabled, bool persist) {
+    m_autoLootEnabled = enabled;
+    if (persist) {
+        SaveUserBindings();
+    }
+}
+
+void InputManager::ToggleAutoLoot(bool persist) {
+    SetAutoLootEnabled(!m_autoLootEnabled, persist);
 }
 
 std::string InputManager::GetKeyDisplayName(int k) {

@@ -26,7 +26,15 @@
       "stat_int": 6,
       "stat_luk": 10,
       "crit_chance": 13.2,
-      "evasion": 13.5
+      "evasion": 13.5,
+      "drop_table": [
+        {
+          "item_id": "potion_hp",
+          "chance": 0.35,
+          "min_count": 1,
+          "max_count": 1
+        }
+      ]
     },
     {
       "id": "goblin",
@@ -54,7 +62,15 @@
       "stat_int": 10,
       "stat_luk": 17,
       "crit_chance": 14.8,
-      "evasion": 15.5
+      "evasion": 15.5,
+      "drop_table": [
+        {
+          "item_id": "potion_hp",
+          "chance": 0.3,
+          "min_count": 1,
+          "max_count": 1
+        }
+      ]
     },
     {
       "id": "skeleton",
@@ -82,7 +98,15 @@
       "stat_int": 30,
       "stat_luk": 20,
       "crit_chance": 13.8,
-      "evasion": 7.2
+      "evasion": 7.2,
+      "drop_table": [
+        {
+          "item_id": "potion_hi",
+          "chance": 0.25,
+          "min_count": 1,
+          "max_count": 1
+        }
+      ]
     },
     {
       "id": "ember_wraith",
@@ -166,7 +190,15 @@
       "stat_int": 15,
       "stat_luk": 23,
       "crit_chance": 16.4,
-      "evasion": 17.5
+      "evasion": 17.5,
+      "drop_table": [
+        {
+          "item_id": "rice_cake",
+          "chance": 0.35,
+          "min_count": 1,
+          "max_count": 1
+        }
+      ]
     },
     {
       "id": "mountain_tiger",
@@ -194,7 +226,15 @@
       "stat_int": 21,
       "stat_luk": 31,
       "crit_chance": 22.6,
-      "evasion": 3.9
+      "evasion": 3.9,
+      "drop_table": [
+        {
+          "item_id": "potion_hi",
+          "chance": 0.4,
+          "min_count": 1,
+          "max_count": 1
+        }
+      ]
     },
     {
       "id": "club_dokkaebi",
@@ -256,7 +296,15 @@
       "stat_int": 5,
       "stat_luk": 5,
       "crit_chance": 7.2,
-      "evasion": 4.2
+      "evasion": 4.2,
+      "drop_table": [
+        {
+          "item_id": "rice_cake",
+          "chance": 0.3,
+          "min_count": 1,
+          "max_count": 1
+        }
+      ]
     },
     {
       "id": "hanyang_podu_captain",
@@ -291,7 +339,15 @@
       "stat_int": 5,
       "stat_luk": 7,
       "crit_chance": 18.9,
-      "evasion": 2.2
+      "evasion": 2.2,
+      "drop_table": [
+        {
+          "item_id": "potion_hi",
+          "chance": 1.0,
+          "min_count": 1,
+          "max_count": 1
+        }
+      ]
     },
     {
       "id": "eoduksini",

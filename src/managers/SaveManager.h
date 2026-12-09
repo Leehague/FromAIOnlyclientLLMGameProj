@@ -21,6 +21,7 @@ class SaveManager : public IManager {
 public:
     static constexpr int kSaveVersion = 1;
     static constexpr int kMaxManualSlots = 3;
+    static constexpr int kMaxDynamicSlots = 20;
 
     const char* GetName() const override { return "SaveManager"; }
     bool Init() override;
@@ -29,9 +30,15 @@ public:
     void Shutdown() override {}
 
     bool HasSaveFile(int slot = 1) const;
-    bool HasAnySaveFile(int maxSlots = kMaxManualSlots) const;
+    bool HasAnySaveFile(int maxSlots = kMaxDynamicSlots) const;
+    int FindNextEmptySlot(int minSlot = 1, int maxSlot = kMaxDynamicSlots) const;
+    int SelectNewJourneySlot();
+    int GetActiveSlot() const { return m_activeSlot; }
+    void SetActiveSlot(int slot);
+    int GetVisibleSlotCount() const;
+    int GetMostRecentSlot() const;
     SaveSlotSummary GetSlotSummary(int slot) const;
-    bool SaveGame(int slot = 1, bool silent = false);
+    bool SaveGame(int slot = 0, bool silent = false);
     bool LoadGame(int slot = 1, bool silent = false);
     bool DeleteSave(int slot = 1);
 
@@ -48,6 +55,7 @@ private:
     std::filesystem::path GetBackupPath(int slot) const;
     std::string GetCurrentTimestamp() const;
 
+    int m_activeSlot = 1;
     bool m_autoSaveEnabled = true;
     float m_playTimeSec = 0.0f;
     float m_manualSaveCooldown = 0.0f;

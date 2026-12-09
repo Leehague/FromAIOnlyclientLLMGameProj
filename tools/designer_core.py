@@ -2415,6 +2415,20 @@ class DesignerCore:
                 issues.append(f"[monsters.json] Monster '{m['id']}' aggro_trigger_flag must be string")
             if "is_named" in m and not isinstance(m.get("is_named"), bool):
                 issues.append(f"[monsters.json] Monster '{m['id']}' is_named must be boolean")
+            for di, dr in enumerate(m.get("drop_table", []) or []):
+                if not isinstance(dr, dict):
+                    issues.append(f"[monsters.json] Monster '{m['id']}' drop_table[{di}] must be object")
+                    continue
+                did = dr.get("item_id", "")
+                if did not in items:
+                    issues.append(f"[monsters.json] Monster '{m['id']}' drop_table[{di}] references unknown item '{did}'")
+                ch = dr.get("chance", 0.0)
+                if not isinstance(ch, (int, float)) or ch < 0.0 or ch > 1.0:
+                    issues.append(f"[monsters.json] Monster '{m['id']}' drop_table[{di}] chance must be in [0.0, 1.0]")
+                mn = int(dr.get("min_count", 1))
+                mx = int(dr.get("max_count", mn))
+                if mn < 1 or mx < mn:
+                    issues.append(f"[monsters.json] Monster '{m['id']}' drop_table[{di}] invalid min/max count ({mn}..{mx})")
         for b in bosses.values():
             if b.get("art_id") not in art_ids:
                 issues.append(f"[bosses.json] Boss '{b['id']}' references missing art_id {b.get('art_id')}")
@@ -5062,8 +5076,20 @@ class DesignerCore:
                 "avg_monster_level": avg_lv,
             })
 
+        items_raw = self._read_json("data/items.json")
+        item_by_id = {it["id"]: it for it in items_raw.get("items", [])}
         monsters: List[Dict[str, Any]] = []
         for m in mons_raw.get("monsters", []):
+            drops = list(m.get("drop_table", []) or [])
+            drop_parts = []
+            for d in drops:
+                iid = d.get("item_id", "")
+                iname = item_by_id.get(iid, {}).get("name", iid)
+                pct = int(round(float(d.get("chance", 0.0)) * 100))
+                mn = int(d.get("min_count", 1))
+                mx = int(d.get("max_count", mn))
+                qty_s = f"x{mn}" if mn == mx else f"x{mn}~{mx}"
+                drop_parts.append(f"{iname}({pct}% {qty_s})")
             monsters.append({
                 "id": m["id"],
                 "name": m.get("name", m["id"]),
@@ -5076,6 +5102,10 @@ class DesignerCore:
                 "attack_cooldown": float(m.get("attack_cooldown", 1.2)),
                 "crit_chance": float(m.get("crit_chance", 5.0)),
                 "evasion": float(m.get("evasion", 0.0)),
+                "exp_reward": int(m.get("exp_reward", 30)),
+                "gold_reward": int(m.get("gold_reward", 20)),
+                "drop_table": drops,
+                "drop_summary": ", ".join(drop_parts) if drop_parts else "-",
                 "stat_str": int(m.get("stat_str", 5)),
                 "stat_agi": int(m.get("stat_agi", 5)),
                 "stat_int": int(m.get("stat_int", 5)),
@@ -5096,23 +5126,362 @@ class DesignerCore:
         *,
         level: Optional[int] = None,
         archetype: Optional[str] = None,
+        exp_reward: Optional[int] = None,
+        gold_reward: Optional[int] = None,
+        recompute_stats: bool = True,
     ) -> Dict[str, Any]:
         mons_raw = self._read_json("data/monsters.json")
         target = next((m for m in mons_raw.get("monsters", []) if m.get("id") == monster_id), None)
         if not target:
             raise ValueError(f"Monster not found: '{monster_id}'")
-        lv = int(level) if level is not None else int(target.get("level", 1))
-        arch = archetype if archetype is not None else target.get("archetype", self.DEFAULT_MONSTER_ARCHETYPES.get(monster_id, "balanced"))
-        if arch not in self.MONSTER_ARCHETYPES:
-            raise ValueError(f"Unknown archetype '{arch}'. Valid: {list(self.MONSTER_ARCHETYPES.keys())}")
-        computed = self.compute_monster_stats_for_level(
-            lv, arch, is_named=bool(target.get("is_named", False)), ranged=bool(target.get("ranged", False))
-        )
-        # Preserve original ranged flag unless explicitly mystic
-        computed["ranged"] = bool(target.get("ranged", False))
-        target.update(computed)
+        need_recompute = recompute_stats and (level is not None or archetype is not None)
+        if need_recompute:
+            lv = int(level) if level is not None else int(target.get("level", 1))
+            arch = archetype if archetype is not None else target.get("archetype", self.DEFAULT_MONSTER_ARCHETYPES.get(monster_id, "balanced"))
+            if arch not in self.MONSTER_ARCHETYPES:
+                raise ValueError(f"Unknown archetype '{arch}'. Valid: {list(self.MONSTER_ARCHETYPES.keys())}")
+            computed = self.compute_monster_stats_for_level(
+                lv, arch, is_named=bool(target.get("is_named", False)), ranged=bool(target.get("ranged", False))
+            )
+            computed["ranged"] = bool(target.get("ranged", False))
+            target.update(computed)
+        if exp_reward is not None:
+            target["exp_reward"] = max(0, int(exp_reward))
+        if gold_reward is not None:
+            target["gold_reward"] = max(0, int(gold_reward))
         self._write_json("data/monsters.json", mons_raw)
-        return {"id": monster_id, "updated": True, "stats": computed}
+        return {
+            "id": monster_id,
+            "updated": True,
+            "stats": {
+                "level": int(target.get("level", 1)),
+                "archetype": target.get("archetype", "balanced"),
+                "max_hp": int(target.get("max_hp", 50)),
+                "atk": int(target.get("atk", 10)),
+                "def": int(target.get("def", 2)),
+                "evasion": float(target.get("evasion", 0.0)),
+                "exp_reward": int(target.get("exp_reward", 30)),
+                "gold_reward": int(target.get("gold_reward", 20)),
+            },
+        }
+
+    def set_monster_drop_table(self, monster_id: str, drop_table: List[Dict[str, Any]]) -> Dict[str, Any]:
+        items = {it["id"] for it in self._read_json("data/items.json").get("items", [])}
+        mons_raw = self._read_json("data/monsters.json")
+        target = next((m for m in mons_raw.get("monsters", []) if m.get("id") == monster_id), None)
+        if not target:
+            raise ValueError(f"Monster not found: '{monster_id}'")
+        cleaned: List[Dict[str, Any]] = []
+        for entry in drop_table:
+            iid = str(entry.get("item_id", "")).strip()
+            if iid not in items:
+                raise ValueError(f"Unknown item_id '{iid}' in drop_table")
+            chance = round(max(0.0, min(1.0, float(entry.get("chance", 0.25)))), 4)
+            mn = max(1, int(entry.get("min_count", 1)))
+            mx = max(mn, int(entry.get("max_count", mn)))
+            cleaned.append({"item_id": iid, "chance": chance, "min_count": mn, "max_count": mx})
+        target["drop_table"] = cleaned
+        self._write_json("data/monsters.json", mons_raw)
+        return {"id": monster_id, "updated": True, "drop_table": cleaned}
+
+    def add_monster_drop(
+        self,
+        monster_id: str,
+        item_id: str,
+        chance: float = 0.25,
+        min_count: int = 1,
+        max_count: int = 1,
+    ) -> Dict[str, Any]:
+        mons_raw = self._read_json("data/monsters.json")
+        target = next((m for m in mons_raw.get("monsters", []) if m.get("id") == monster_id), None)
+        if not target:
+            raise ValueError(f"Monster not found: '{monster_id}'")
+        table = [dict(d) for d in (target.get("drop_table") or []) if d.get("item_id") != item_id]
+        table.append({
+            "item_id": item_id,
+            "chance": round(max(0.0, min(1.0, float(chance))), 4),
+            "min_count": max(1, int(min_count)),
+            "max_count": max(max(1, int(min_count)), int(max_count)),
+        })
+        return self.set_monster_drop_table(monster_id, table)
+
+    def remove_monster_drop(self, monster_id: str, item_id: str) -> Dict[str, Any]:
+        mons_raw = self._read_json("data/monsters.json")
+        target = next((m for m in mons_raw.get("monsters", []) if m.get("id") == monster_id), None)
+        if not target:
+            raise ValueError(f"Monster not found: '{monster_id}'")
+        table = [dict(d) for d in (target.get("drop_table") or []) if d.get("item_id") != item_id]
+        return self.set_monster_drop_table(monster_id, table)
+
+    # --- Uniform Quest Reward Control & Cumulative Map EXP Progression Simulator ---
+
+    DEFAULT_PROGRESSION_MAPS: List[str] = [
+        "map_hanyang",
+        "map_pocheon",
+        "map_cheorwon",
+        "map_cheollyeong",
+        "map_hamheung",
+        "map_gapsan",
+        "map_hyesan",
+        "town",
+        "field",
+        "boss_room",
+        "lava_crypt",
+    ]
+
+    @staticmethod
+    def classify_quest_kind(quest: Dict[str, Any]) -> str:
+        qid = str(quest.get("id", "")).lower()
+        if qid.startswith("ms1_") or qid.startswith("main_"):
+            return "main"
+        return "sub"
+
+    @staticmethod
+    def simulate_level_from_exp(total_exp: int, start_level: int = 1, max_level: int = 30) -> Dict[str, Any]:
+        """Exact mirror of C++ EntityManager::GainExp (GetExpToNextLevel() == level * 100)."""
+        lv = max(1, int(start_level))
+        rem = max(0, int(total_exp))
+        while lv < max_level and rem >= lv * 100:
+            rem -= lv * 100
+            lv += 1
+        req = lv * 100
+        pct = 100.0 if lv >= max_level else round((rem / float(max(1, req))) * 100.0, 1)
+        return {
+            "level": lv,
+            "exp_in_level": rem,
+            "exp_to_next": req,
+            "progress_pct": pct,
+            "exact_level": round(lv + (0.0 if lv >= max_level else rem / float(max(1, req))), 2),
+        }
+
+    def list_quest_rewards(
+        self,
+        map_id: Optional[str] = None,
+        kind: str = "all",
+    ) -> List[Dict[str, Any]]:
+        quests_raw = self._read_json("data/quests.json").get("quests", [])
+        npcs_by_id = {n["id"]: n for n in self._read_json("data/npcs.json").get("npcs", [])}
+        items_by_id = {it["id"]: it for it in self._read_json("data/items.json").get("items", [])}
+        maps_by_id = {m["id"]: m for m in self._read_json("data/maps.json").get("maps", [])}
+
+        out: List[Dict[str, Any]] = []
+        for q in quests_raw:
+            qkind = self.classify_quest_kind(q)
+            if kind and kind != "all" and qkind != kind:
+                continue
+            giver = q.get("giver_npc_id", "")
+            qmap = npcs_by_id.get(giver, {}).get("map_id", "")
+            if not qmap:
+                qmap = "map_mindscape" if q.get("system_issued") else "town"
+            # Normalize indoor village rooms to town for progression grouping if needed
+            if qmap in ("interior_inn", "interior_elder"):
+                qmap = "town"
+            if map_id and map_id != "all" and qmap != map_id:
+                continue
+            rid = q.get("reward_item_id", "")
+            out.append({
+                "id": q["id"],
+                "title": q.get("title", q["id"]),
+                "kind": qkind,
+                "map_id": qmap,
+                "map_name": maps_by_id.get(qmap, {}).get("name", qmap),
+                "giver_npc_id": giver,
+                "exp_reward": int(q.get("reward_exp", 0)),
+                "gold_reward": int(q.get("reward_gold", 0)),
+                "reward_item_id": rid,
+                "reward_item_name": items_by_id.get(rid, {}).get("name", rid) if rid else "",
+            })
+        return out
+
+    def set_quest_reward(
+        self,
+        quest_id: str,
+        *,
+        exp_reward: Optional[int] = None,
+        gold_reward: Optional[int] = None,
+        reward_item_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        quests_raw = self._read_json("data/quests.json")
+        q = next((x for x in quests_raw.get("quests", []) if x.get("id") == quest_id), None)
+        if not q:
+            raise ValueError(f"Quest not found: '{quest_id}'")
+        if exp_reward is not None:
+            q["reward_exp"] = max(0, int(exp_reward))
+        if gold_reward is not None:
+            q["reward_gold"] = max(0, int(gold_reward))
+        if reward_item_id is not None:
+            rid = str(reward_item_id).strip()
+            if rid:
+                items = {it["id"] for it in self._read_json("data/items.json").get("items", [])}
+                if rid not in items:
+                    raise ValueError(f"Unknown reward_item_id '{rid}'")
+            q["reward_item_id"] = rid
+        self._write_json("data/quests.json", quests_raw)
+        return {
+            "id": quest_id,
+            "updated": True,
+            "exp_reward": int(q.get("reward_exp", 0)),
+            "gold_reward": int(q.get("reward_gold", 0)),
+            "reward_item_id": q.get("reward_item_id", ""),
+        }
+
+    def batch_scale_quest_rewards(
+        self,
+        *,
+        exp_mult: Optional[float] = None,
+        gold_mult: Optional[float] = None,
+        map_id: Optional[str] = None,
+        kind: str = "all",
+        round_to: int = 5,
+    ) -> Dict[str, Any]:
+        quests_raw = self._read_json("data/quests.json")
+        npcs_by_id = {n["id"]: n for n in self._read_json("data/npcs.json").get("npcs", [])}
+        step = max(1, int(round_to))
+        updated: List[Dict[str, Any]] = []
+        for q in quests_raw.get("quests", []):
+            qkind = self.classify_quest_kind(q)
+            if kind and kind != "all" and qkind != kind:
+                continue
+            giver = q.get("giver_npc_id", "")
+            qmap = npcs_by_id.get(giver, {}).get("map_id", "town")
+            if qmap in ("interior_inn", "interior_elder"):
+                qmap = "town"
+            if map_id and map_id != "all" and qmap != map_id:
+                continue
+            if exp_mult is not None:
+                raw_v = float(q.get("reward_exp", 0)) * float(exp_mult)
+                q["reward_exp"] = max(0, int(round(raw_v / step) * step))
+            if gold_mult is not None:
+                raw_g = float(q.get("reward_gold", 0)) * float(gold_mult)
+                q["reward_gold"] = max(0, int(round(raw_g / step) * step))
+            updated.append({
+                "id": q["id"],
+                "map_id": qmap,
+                "kind": qkind,
+                "exp_reward": int(q.get("reward_exp", 0)),
+                "gold_reward": int(q.get("reward_gold", 0)),
+            })
+        self._write_json("data/quests.json", quests_raw)
+        return {"ok": True, "updated_count": len(updated), "quests": updated}
+
+    def simulate_exp_progression(
+        self,
+        kills_per_map: Optional[Dict[str, int]] = None,
+        default_kills: int = 8,
+        include_boss_exp: bool = True,
+    ) -> Dict[str, Any]:
+        """Compute cumulative expected EXP & player level across ordered map progression:
+        CumEXP(k) = sum_{i=1..k} (MainQuestEXP_i + SubQuestEXP_i + n_i * AvgMonsterEXP_i [+ BossEXP_i])
+        """
+        kills_map = {str(k): max(0, int(v)) for k, v in (kills_per_map or {}).items()}
+        player_raw = self._read_json("data/player.json")
+        start_lv = int(player_raw.get("start_level", 1))
+        max_lv = int(player_raw.get("max_level", 30))
+
+        maps_list = self._read_json("data/maps.json").get("maps", [])
+        maps_by_id = {m["id"]: m for m in maps_list}
+        mons_by_id = {m["id"]: m for m in self._read_json("data/monsters.json").get("monsters", [])}
+        bosses_by_id = {b["id"]: b for b in self._read_json("data/bosses.json").get("bosses", [])}
+        quest_rows = self.list_quest_rewards()
+
+        # Order progression maps cleanly
+        ordered_ids = [mid for mid in self.DEFAULT_PROGRESSION_MAPS if mid in maps_by_id]
+        for mp in maps_list:
+            mid = mp["id"]
+            if mid not in ordered_ids and mid not in ("interior_inn", "interior_elder", "map_mindscape"):
+                ordered_ids.append(mid)
+
+        cum_main_only = 0
+        cum_all = 0
+        stages: List[Dict[str, Any]] = []
+
+        for idx, mid in enumerate(ordered_ids, start=1):
+            mp = maps_by_id[mid]
+            exp_lv = int(mp.get("expected_level", self.DEFAULT_MAP_EXPECTED_LEVELS.get(mid, 1)))
+            q_main = [q for q in quest_rows if q["map_id"] == mid and q["kind"] == "main"]
+            q_sub = [q for q in quest_rows if q["map_id"] == mid and q["kind"] == "sub"]
+            main_q_exp = sum(q["exp_reward"] for q in q_main)
+            sub_q_exp = sum(q["exp_reward"] for q in q_sub)
+
+            # Spawn-weighted average monster EXP on map i
+            spawns = mp.get("monster_spawns", []) or []
+            mon_counts: Dict[str, int] = {}
+            for sp in spawns:
+                mon_id = sp.get("monster_id", "")
+                if mon_id in mons_by_id:
+                    mon_counts[mon_id] = mon_counts.get(mon_id, 0) + 1
+            total_spawns = sum(mon_counts.values())
+            if total_spawns > 0:
+                weighted_exp = sum(mons_by_id[k].get("exp_reward", 0) * cnt for k, cnt in mon_counts.items()) / float(total_spawns)
+            else:
+                weighted_exp = 0.0
+
+            bs = mp.get("boss_spawn")
+            boss_id = bs.get("boss_id", "") if isinstance(bs, dict) else mp.get("boss_id", "")
+            boss_exp = int(bosses_by_id[boss_id].get("exp_reward", 0)) if (include_boss_exp and boss_id in bosses_by_id) else 0
+
+            default_n = int(default_kills) if total_spawns > 0 else 0
+            n_i = kills_map.get(mid, default_n)
+            mon_exp_total = int(round(n_i * weighted_exp)) + boss_exp
+
+            stage_main_exp = main_q_exp + mon_exp_total
+            stage_all_exp = main_q_exp + sub_q_exp + mon_exp_total
+            cum_main_only += stage_main_exp
+            cum_all += stage_all_exp
+
+            sim_main = self.simulate_level_from_exp(cum_main_only, start_lv, max_lv)
+            sim_all = self.simulate_level_from_exp(cum_all, start_lv, max_lv)
+            delta_all = sim_all["level"] - exp_lv
+            if delta_all >= 3:
+                pacing = "과성장"
+            elif delta_all <= -3:
+                pacing = "부족"
+            else:
+                pacing = "적정"
+
+            stages.append({
+                "stage_index": idx,
+                "map_id": mid,
+                "map_name": mp.get("name", mid),
+                "expected_level": exp_lv,
+                "kills_n": n_i,
+                "avg_monster_exp": round(weighted_exp, 1),
+                "boss_exp": boss_exp,
+                "monster_exp": mon_exp_total,
+                "main_quest_exp": main_q_exp,
+                "sub_quest_exp": sub_q_exp,
+                "main_quest_count": len(q_main),
+                "sub_quest_count": len(q_sub),
+                "stage_exp_main_only": stage_main_exp,
+                "stage_exp_all": stage_all_exp,
+                "cum_exp_main_only": cum_main_only,
+                "cum_exp_all": cum_all,
+                "sim_level_main_only": sim_main["level"],
+                "sim_exact_main_only": sim_main["exact_level"],
+                "sim_level_all": sim_all["level"],
+                "sim_exact_all": sim_all["exact_level"],
+                "delta_vs_expected_main": sim_main["level"] - exp_lv,
+                "delta_vs_expected_all": delta_all,
+                "pacing_status": pacing,
+                "native_monsters": [
+                    {
+                        "id": k,
+                        "name": mons_by_id[k].get("name", k),
+                        "spawn_count": cnt,
+                        "exp_reward": int(mons_by_id[k].get("exp_reward", 0)),
+                    }
+                    for k, cnt in mon_counts.items()
+                ],
+            })
+
+        return {
+            "formula": "EntityManager::GetExpToNextLevel() = level * 100",
+            "start_level": start_lv,
+            "max_level": max_lv,
+            "default_kills": int(default_kills),
+            "include_boss_exp": bool(include_boss_exp),
+            "stages": stages,
+        }
 
     def set_region_expected_level(
         self,

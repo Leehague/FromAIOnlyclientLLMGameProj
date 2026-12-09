@@ -391,22 +391,25 @@ python tools/designer_tool.py story approve --id main_act1 --note "메인 스토
 * **`tank` (방벽형 — 체력/방어 특화)**: 최상급 체력·방어력, 느린 이동속도·긴 공격주기.
 * **`balanced` (균형형)**: 전 스탯 균형 배분.
 
-### 구현된 기능 목록 (UI 탭 10 `10. 몬스터·지역 밸런스` + CLI)
-| 기능 | UI 동작 (탭 10 `몬스터·지역 밸런스`) | CLI 명령어 |
+### 구현된 기능 목록 (UI 탭 10 `10. 몬스터·지역 밸런스` 3-서브탭 + CLI)
+| 기능 | UI 동작 (탭 10) | CLI 명령어 |
 | :--- | :--- | :--- |
-| 5대 아키타입 배율표 조회 | 몬스터 아키타입 드롭다운 | `balance archetypes [--json]` |
-| 전 지역 기대 레벨 & 몬스터 평균 레벨 현황 조회 | 좌측 지역 목록 + 평균/기대 레벨 비교표 | `balance summary [--json]` |
-| 특정 지역 기대 레벨 변경 + 소속 몬스터 자동 스케일링 | 지역 `기대 레벨` 입력 + `지역 기대 레벨 적용 (소속 몬스터 자동 조정)` | `balance region --map <map_id> --level <Lv> [--no-apply] [--json]` |
-| 개별 몬스터 레벨·아키타입·고급 스펙 직접 조정 | 우측 몬스터 편집 폼(`레벨`/`아키타입`/`자동 계산` 또는 수동 오버라이드) | `balance monster --id <monster_id> [--level N] [--archetype bruiser\|agile\|mystic\|tank\|balanced] [--hp N] [--atk N] [--def N] [--speed F] [--crit F] [--evasion F] [--no-auto-stats] [--json]` |
-| 전 지역 기대 레벨 기준 전체 몬스터 일괄 동기화 | `전 지역 일괄 밸런스 동기화` 버튼 | `balance auto-sync [--json]` |
+| 5대 아키타입 배율표 조회 | 서브탭 1 몬스터 아키타입 드롭다운 | `balance archetypes [--json]` |
+| 전 지역 기대 레벨 & 몬스터 EXP/골드/드랍 현황 조회 | 서브탭 1 좌측 지역 목록 + 우측 몬스터 테이블 | `balance summary [--json]` |
+| 특정 지역 기대 레벨 변경 + 소속 몬스터 자동 스케일링 | 서브탭 1 지역 `기대 Lv` + `적용` | `balance region --map <map_id> --level <Lv> [--no-scale] [--json]` |
+| 개별 몬스터 레벨·아키타입·**사냥 EXP·골드** 직접 제어 | 서브탭 1 우측 `Lv`/`특색`/`EXP`/`골드`/`스펙 재계산` + `몬스터 적용` | `balance monster --id <monster_id> [--level N] [--archetype ...] [--exp N] [--gold N] [--no-recompute] [--json]` |
+| **몬스터 사냥 드랍 아이템 테이블 (`drop_table`) 제어** | 서브탭 1 하단 `드랍 아이템 설정` (`+ 추가/수정` · `- 선택 삭제`) | `balance drop-add --id <mon> --item <item_id> --chance 0.3 --min 1 --max 1 [--json]` / `balance drop-remove --id <mon> --item <item_id>` / `balance drop-set --id <mon> --json-data '[...]'` |
+| **퀘스트 보상(EXP/골드/아이템) 개별·일괄 제어** | 서브탭 2 `퀘스트 보상 일괄 관리` (맵/메인·서브 필터 + 일괄 배율 + 개별 저장) | `balance quests [--map all\|<id>] [--kind all\|main\|sub] [--json]` / `balance quest-set --id <qid> [--exp N] [--gold N] [--item <id>]` / `balance quest-scale [--exp-mult F] [--gold-mult F] [--map ...] [--kind ...]` |
+| **누적 경험치 기댓값 & 예상 레벨 시뮬레이터** | 서브탭 3 `누적 경험치 기댓값 시뮬레이터` (맵별 $n_i$ 사냥 수 + 메인/서브/몬스터 EXP 누적 → 예상 레벨 & 기대 레벨 편차 비교) | `balance exp-curve [--default-kills 8] [--kills-json '{"map_hanyang":6,...}'] [--no-boss] [--json]` |
+| 전 지역 기대 레벨 기준 전체 몬스터 일괄 동기화 | 상단 `전체 지역 일괄 자동 밸런싱` 버튼 | `balance auto-sync [--json]` |
 
 ### CLI 예시
 ```powershell
-python tools/designer_tool.py balance archetypes --json
-python tools/designer_tool.py balance summary --json
-python tools/designer_tool.py balance region --map map_gapsan --level 14 --json
-python tools/designer_tool.py balance monster --id mountain_tiger --level 16 --archetype agile --json
-python tools/designer_tool.py balance auto-sync --json
+python tools/designer_tool.py balance monster --id hanyang_guard --exp 55 --gold 30 --no-recompute --json
+python tools/designer_tool.py balance drop-add --id hanyang_guard --item rice_cake --chance 0.30 --min 1 --max 1 --json
+python tools/designer_tool.py balance quests --map map_hanyang --json
+python tools/designer_tool.py balance quest-scale --map town --kind sub --exp-mult 1.15 --json
+python tools/designer_tool.py balance exp-curve --default-kills 8 --kills-json '{"map_hanyang":5,"map_pocheon":10}' --json
 ```
 
 ---

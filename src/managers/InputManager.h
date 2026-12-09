@@ -37,6 +37,11 @@ public:
     bool SaveUserBindings(const std::string& overridePath = "") const;
     bool LoadUserBindings(const std::string& overridePath = "");
 
+    // Global gameplay loot setting (persisted alongside user keybindings in saves/keybindings.json)
+    bool IsAutoLootEnabled() const { return m_autoLootEnabled; }
+    void SetAutoLootEnabled(bool enabled, bool persist = true);
+    void ToggleAutoLoot(bool persist = true);
+
     static std::string GetKeyDisplayName(int raylibKey);
     static bool IsBindableKey(int raylibKey);
 
@@ -51,4 +56,5 @@ private:
     std::vector<bool> m_prevActionDown;
     bool m_imeInitialized = false;
     bool m_textInputActive = false;
+    bool m_autoLootEnabled = true;
 };
