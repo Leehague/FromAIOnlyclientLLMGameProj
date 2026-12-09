@@ -40,6 +40,7 @@ flowchart TD
     GM -->|"1. Init (순차) / Shutdown (역순)"| IM["IManager (Abstract Interface)"]
     IM --> DM["DataManager (JSON 스펙 & strings.json)"]
     IM --> RM["ResourceManager (art_mapping.txt & 동적 TTF 폰트)"]
+    IM --> AuM["AudioManager (data/audio.json · 프리로드 무지연 동적 BGM 분기)"]
     IM --> InM["InputManager (커스텀 키 매핑 · saves/keybindings.json)"]
     IM --> MM["MapManager (TXT 타일맵 · 특수 타일 · 8방향 A*)"]
     IM --> EcoM["EconomyManager (골드 · 인벤토리 · 장비 · 대장간 강화)"]
@@ -51,7 +52,7 @@ flowchart TD
     IM --> UIM["UIManager (로비 · NPC 서비스창 · 스킬북 · 스탯창 · 설정 · 종료 모달)"]
 ```
 
-* **초기화 순서 보장**: `Data → Resource → Input → Map → Economy → Quest → Entity → Combat → Skill → Save → UI` 순서로 초기화하고 종료 시 역순으로 해제하여, 다중 싱글톤 사용 시 발생하는 초기화 순서 꼬임(Static Initialization Order Fiasco)과 순환 참조를 방지합니다.
+* **초기화 순서 보장**: `Data → Resource → Audio → Input → Map → Economy → Quest → Entity → Combat → Skill → Save → UI` 순서로 초기화하고 종료 시 역순으로 해제하여, 다중 싱글톤 사용 시 발생하는 초기화 순서 꼬임(Static Initialization Order Fiasco)과 순환 참조를 방지합니다.
 * **책임 분리(SRP)**: 각 매니저는 자신의 도메인 데이터와 로직만 소유하며, 상호 참조가 필요할 때만 `GameManager::Get()`을 통해 안전하게 접근합니다.
 
 ### 1.3 주요 시스템 구현 방식
@@ -101,7 +102,7 @@ flowchart TD
 └── src/
     ├── main.cpp              # 단일 진입점 (GameManager::Get().Run)
     ├── core/                 # Types.h, IManager.h, SpatialGrid.h, GameManager.h/.cpp
-    └── managers/             # 11개 IManager 구현체 (Data, Resource, Input, Map, Economy, Quest, Entity, Combat, Skill, Save, UI)
+    └── managers/             # 12개 IManager 구현체 (Data, Resource, Audio, Input, Map, Economy, Quest, Entity, Combat, Skill, Save, UI)
 ```
 
 ---

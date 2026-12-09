@@ -4,7 +4,7 @@
     "master_volume": 0.8,
     "bgm_volume": 0.7,
     "sfx_volume": 0.85,
-    "bgm_fade_sec": 0.8
+    "bgm_fade_sec": 0.0
   },
   "tracks": [
     {
@@ -16,9 +16,11 @@
       "format": "ogg",
       "volume": 0.8,
       "loop": true,
-      "target_type": "unassigned",
-      "target_ids": [],
-      "description": "긴장감 넘치는 야간 잠입·추격·야습 분위기의 평양 밤 테마 (실제 맵/게임 로직 적용 대기)"
+      "target_type": "map",
+      "target_ids": [
+        "map_hanyang"
+      ],
+      "description": "긴장감 넘치는 야간 잠입·추격·야습 분위기의 평양 밤 테마 , 한양 흥인지문 추적 시작 이벤트시 들키기전 상황에서의 bgm"
     },
     {
       "id": "bgm_pyongyang_mist",
@@ -29,9 +31,11 @@
       "format": "ogg",
       "volume": 0.8,
       "loop": true,
-      "target_type": "unassigned",
-      "target_ids": [],
-      "description": "서늘하고 장엄한 안개 낀 성곽·관문 탐색 분위기의 테마 (실제 맵/게임 로직 적용 대기)"
+      "target_type": "map",
+      "target_ids": [
+        "map_hanyang"
+      ],
+      "description": "서늘하고 장엄한 안개 낀 성곽·관문 탐색 분위기의 테마 , 한양 흥인지문 거리 기본 bgm, 추적 시작 이벤트 전까지"
     },
     {
       "id": "bgm_sunny_village",
@@ -42,9 +46,97 @@
       "format": "ogg",
       "volume": 0.75,
       "loop": true,
-      "target_type": "unassigned",
-      "target_ids": [],
-      "description": "따스하고 평온한 조선 산촌·마을 일상 분위기의 테마 (실제 맵/게임 로직 적용 대기)"
+      "target_type": "map",
+      "target_ids": [
+        "town",
+        "interior_inn",
+        "interior_elder"
+      ],
+      "description": "따스하고 평온한 조선 산촌·마을 일상 분위기의 테마 , 마을에서의 기본 bgm"
+    }
+  ],
+  "routing": [
+    {
+      "id": "hanyang_captain_alert",
+      "label": "한양 포두 대장 강철수 경보 전파",
+      "priority": 100,
+      "condition": "captain_alerted",
+      "screen": "playing",
+      "map_ids": [
+        "map_hanyang"
+      ],
+      "world_flag": "",
+      "target_monster_id": "hanyang_podu_captain",
+      "track_id": "bgm_pyongyang_night",
+      "transition_sec": 0.0,
+      "enabled": true,
+      "description": "포두 대장 강철수(hanyang_podu_captain)까지 경보 전파 완료(생존 중) 시 무지연 전환 재생 — 기획자 툴에서 전용 BGM으로 언제든 교체 가능"
+    },
+    {
+      "id": "hanyang_guard_chase",
+      "label": "한양 포졸 식별 · 추격 상태",
+      "priority": 90,
+      "condition": "guard_chasing",
+      "screen": "playing",
+      "map_ids": [
+        "map_hanyang"
+      ],
+      "world_flag": "",
+      "target_monster_id": "",
+      "track_id": "bgm_pyongyang_night",
+      "transition_sec": 0.0,
+      "enabled": true,
+      "description": "포졸이 주인공을 식별해 추격·교전 중(포두 대장 전파 전)일 때 무지연 전환 재생 — 기획자 툴에서 전용 추격 BGM으로 언제든 교체 가능"
+    },
+    {
+      "id": "hanyang_curfew_stealth",
+      "label": "한양 추포령 발령 (미발각 잠입)",
+      "priority": 80,
+      "condition": "world_flag",
+      "screen": "playing",
+      "map_ids": [
+        "map_hanyang"
+      ],
+      "world_flag": "hanyang_curfew_alert",
+      "target_monster_id": "",
+      "track_id": "bgm_pyongyang_night",
+      "transition_sec": 0.0,
+      "enabled": true,
+      "description": "추포령(hanyang_curfew_alert) 발령 후 들키기 전 잠입 상태 기본 BGM (숨 막히는 밤: 평양)"
+    },
+    {
+      "id": "hanyang_peaceful",
+      "label": "한양 흥인지문 거리 (추포령 이전)",
+      "priority": 50,
+      "condition": "map_default",
+      "screen": "playing",
+      "map_ids": [
+        "map_hanyang"
+      ],
+      "world_flag": "",
+      "target_monster_id": "",
+      "track_id": "bgm_pyongyang_mist",
+      "transition_sec": 0.0,
+      "enabled": true,
+      "description": "추포령(hanyang_curfew_alert) 발령 이전 한양 흥인지문 거리 기본 BGM (안개 낀 평양성)"
+    },
+    {
+      "id": "village_default",
+      "label": "마을 기본 BGM (운흥촌 · 주막 · 이장 집)",
+      "priority": 40,
+      "condition": "map_default",
+      "screen": "playing",
+      "map_ids": [
+        "town",
+        "interior_inn",
+        "interior_elder"
+      ],
+      "world_flag": "",
+      "target_monster_id": "",
+      "track_id": "bgm_sunny_village",
+      "transition_sec": 0.25,
+      "enabled": true,
+      "description": "운흥촌 및 마을 실내(주막·이장 집) 기본 BGM (햇살 가득한 옛 마을)"
     }
   ]
 }

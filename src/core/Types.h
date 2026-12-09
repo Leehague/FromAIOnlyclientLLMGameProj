@@ -827,6 +827,56 @@ struct UILayoutSpec {
     std::unordered_map<std::string, size_t> hudWidgetIndex;
 };
 
+// ---------------- Audio / Dynamic BGM Routing Specs (data/audio.json) ----------------
+
+struct AudioDefaultsSpec {
+    float masterVolume = 0.8f;
+    float bgmVolume = 0.7f;
+    float sfxVolume = 0.85f;
+    float bgmFadeSec = 0.0f;
+};
+
+struct AudioTrackSpec {
+    std::string id;
+    std::string category = "bgm";       // "bgm", "sfx", "ambient"
+    std::string koreanName;
+    std::string filename;
+    std::string path;
+    std::string format = "ogg";
+    float volume = 0.8f;
+    bool loop = true;
+    std::string targetType = "unassigned"; // "unassigned", "map", "state", "boss", "combat", "cutscene", "ui"
+    std::vector<std::string> targetIds;
+    std::string description;
+};
+
+struct AudioRoutingRuleSpec {
+    std::string id;
+    std::string label;
+    int priority = 50;
+    std::string condition = "map_default"; // "captain_alerted", "guard_chasing", "world_flag", "world_flag_absent", "boss_active", "screen", "map_default"
+    std::string screen = "playing";        // "playing", "title", "gameover", "victory", "any"
+    std::vector<std::string> mapIds;       // Empty = applies to any map
+    std::string worldFlag;                 // Required/checked world flag (e.g. "hanyang_curfew_alert")
+    std::string targetMonsterId;           // Optional captain/boss ID (e.g. "hanyang_podu_captain")
+    std::string trackId;                   // Empty = explicit silence
+    float transitionSec = 0.0f;            // 0.0 = instant zero-delay switch; > 0 = parallel crossfade
+    bool enabled = true;
+    std::string description;
+};
+
+struct AudioConfigSpec {
+    AudioDefaultsSpec defaults;
+    std::vector<AudioTrackSpec> tracks;
+    std::vector<AudioRoutingRuleSpec> routing; // Kept sorted by priority descending
+};
+
+struct AudioBgmDecision {
+    std::string ruleId;
+    std::string trackId;
+    float transitionSec = 0.0f;
+};
+
 // ---------------- Runtime Entity & Effect Structs ----------------
 
 struct PlayerDisguiseState {

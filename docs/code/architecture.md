@@ -7,17 +7,17 @@
 
 ## 1. 매니저 생명주기 및 순서 계약 (Lifecycle & Ordering Contracts)
 
-전역 진입점은 단일 싱글톤 `GameManager`([src/core/GameManager.h](../../src/core/GameManager.h)) 하나뿐이며, 11개 기능 모듈이 모두 `IManager`([src/core/IManager.h](../../src/core/IManager.h))를 구현해 `m_managers` 벡터에 소유·등록됩니다.
+전역 진입점은 단일 싱글톤 `GameManager`([src/core/GameManager.h](../../src/core/GameManager.h)) 하나뿐이며, 12개 기능 모듈이 모두 `IManager`([src/core/IManager.h](../../src/core/IManager.h))를 구현해 `m_managers` 벡터에 소유·등록됩니다.
 
 ### 1.1 `Init()` / `Shutdown()` 고정 순서
 `GameManager::GameManager()`의 `m_managers` 등록 순서를 그대로 사용하며, 종료 시 정확히 역순으로 해제합니다.
 
 ```text
-Init (1 → 11):
-  Data → Resource → Input → Map → Economy → Quest → Entity → Combat → Skill → Save → UI
+Init (1 → 12):
+  Data → Resource → Audio → Input → Map → Economy → Quest → Entity → Combat → Skill → Save → UI
 
-Shutdown (11 → 1):
-  UI → Save → Skill → Combat → Entity → Quest → Economy → Map → Input → Resource → Data
+Shutdown (12 → 1):
+  UI → Save → Skill → Combat → Entity → Quest → Economy → Map → Input → Audio → Resource → Data
 ```
 
 * `DataManager`가 모든 `data/*.json`과 `strings.json`을 먼저 로드해야 `ResourceManager`가 전체 텍스트에서 UTF-8 한글 글리프를 자동 수집하고 텍스처를 로드할 수 있습니다.
@@ -72,7 +72,7 @@ Shutdown (11 → 1):
 | `data/player.json` / `monsters.json` / `bosses.json` / `data/rl_models/*.json` | `Types.h`(`AnimState::DosulCast`, `PlayerSpec::maxLevel`(30), 특수 스탯 `baseDoryeok`/`totalDoryeok`/`dosulPowerMult`, **몬스터 레벨·5대 아키타입·치명타/회피(`MonsterSpec::{level, archetype, statStr/Agi/Int/Luk, critChancePct, evasionPct}`)**, **맵 기대 레벨(`MapSpec::expectedLevel`)**, **몬스터 선제성 스펙 `defaultAggressive`/`aggroTriggerFlag` · 런타임 `MonsterAggroState::Passive/Aggressive`**, **병사 시야/경보 전파 `aiRole`/`visionRange`/`relayRange`**, **보스 RL MDP `BossActionId`(0..7)·`BossObservation`[24]·`BossSpec::rlModelPath`·`BossBTNode`**, **심상 거울 자아 `MirrorSelfObservation`[30]**), `RLPolicyModel`(순수 C++17 MLP 추론기), `DataManager`(`ReloadBalanceSpecs`), `GameManager`(`HotReloadBalanceData` `F11`, `ToggleDevMode` `F10`/`--dev-mode`), `EntityManager`(`EvaluateMonsterAggroState`, `RefreshMonsterAggressionStates`, `PropagateGuardAlert`, `LoadBuiltInRLModels`, `ComputeHazardAndWallFeatures`, `StepBossPolicyDecision`, `StepMirrorPolicyDecision`, `SetBossRLPolicy`, `ExecuteBossAtomicAction`, `DevSetPlayerLevel`, `DevRespawnCurrentMapEnemies`), `CombatManager`(몬스터 회피/치명타 1.45x·무적 모드·피격 시 `provokedByPlayer` 전환), `SkillManager`(`ResetAllCooldowns`, `UnlockAllSkills`), `UIManager`(`RenderStatsPanel`, `RenderDevBalancePanel`) | `designer_core.py`(`MONSTER_ARCHETYPES`, `get_balance_summary`, `set_monster_balance`, `set_region_expected_level`, `auto_balance_all_regions`, `boss-bt`, `validate_boss_bts`, `validate_all`), `designer_ui.py`(탭 10 `몬스터·지역 밸런스`), `designer_tool.py`(`balance`), `tools/rl_env/train_ppo.py`(MaskablePPO + Fictitious Self-Play 학습 및 `jangbaek_mlp_v1` JSON 익스포트) |
 | `data/weapon_sockets.json` | `Types.h`(`WeaponSocketFrame`/`WeaponSocketSheet`), `DataManager::LoadWeaponSockets`/`GetWeaponSocket`, `EntityManager::RenderPlayer`(시트별 8방향×4프레임 수동 소켓 매핑) | `designer_core.py`(`*_weapon_socket*`, `validate_weapon_sockets`), `designer_ui.py`(탭 8 `무기 손 소켓`), `designer_tool.py`(`socket`) |
 | `data/keybindings.json` | `InputManager`(29개 액션 매핑 + `saves/keybindings.json`, `potion_1~4`=`R/T/G/V`·`world_map`=`M` 포함) + `Win32Ime`(`ImmAssociateContextEx` 자동 IME 전환·`GetAsyncKeyState` 물리 키 폴백), `UIManager::RenderExitDialog`(조작키 설정 탭) | `designer_core.py`(`DESIGN_DOCS["keybindings"]`) |
-| `data/audio.json` + `assets/music/**` | *(리소스 메타데이터 관리 선행 구축 — C++ `AudioManager` 게임 로직 연동은 후속 스텝 예정; 원본 WAV 마스터는 `.gitignore` 처리된 `musicsrc/` 로컬 보관)* | `designer_core.py`(`AUDIO_CATEGORIES`, `AUDIO_TARGET_TYPES`, `upload/register/update/delete/scan/verify_audio_resources`, `validate_all_docs`), `designer_ui.py`(탭 11 `11. 오디오·BGM 리소스`), `designer_tool.py`(`audio`) |
+| `data/audio.json` + `assets/music/**` | `Types.h`(`AudioDefaultsSpec`, `AudioTrackSpec`, `AudioRoutingRuleSpec`, `AudioConfigSpec`, `AudioBgmDecision`), `DataManager::LoadAudioConfig`/`ReloadBalanceSpecs`, **`AudioManager`**(초기화 시 전 BGM 스트림 프리로드 → 무지연 즉시 전환 `transition_sec: 0.0` 또는 병렬 크로스페이드 · 우선순위 기반 동적 상태 분기 `captain_alerted`/`guard_chasing`/`world_flag`/`boss_active`/`map_default`/`screen` + `tracks[].target_ids` 자동 폴백 · `SyncBgmImmediate()` 이벤트 즉시 동기화 · `F11` 실시간 핫리로드), `EntityManager`(`HasChasingGuard`/`IsCaptainAlertActive`/`IsBossAliveOnCurrentMap`), `QuestManager`(`SetWorldFlag`/`ClearWorldFlag` 즉시 동기화) | `designer_core.py`(`AUDIO_CATEGORIES`, `AUDIO_TARGET_TYPES`, `AUDIO_ROUTING_CONDITIONS`, `upload/register/update/delete/scan/verify_audio_resources`, `list/get/upsert/delete_audio_routing_rule`, `validate_all_docs`), `designer_ui.py`(탭 11 `11. 오디오·BGM 리소스` — 1. 음원 라이브러리 / 2. 상태별 BGM 분기 규칙), `designer_tool.py`(`audio`, `audio rule-*`) |
 
 ---
 

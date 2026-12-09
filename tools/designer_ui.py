@@ -26,6 +26,8 @@ from designer_core import (
     ART_CATEGORIES,
     ART_GEN_PROVIDERS,
     AUDIO_CATEGORIES,
+    AUDIO_ROUTING_CONDITIONS,
+    AUDIO_ROUTING_SCREENS,
     AUDIO_TARGET_TYPES,
     DESIGN_DOCS,
     MAP_CURVE_FUNCTIONS,
@@ -5000,40 +5002,51 @@ class AudioResourceTab(ttk.Frame):
         self.app = app
         self.core = app.core
         self._selected_id: Optional[str] = None
+        self._selected_rule_id: Optional[str] = None
         self._candidate_ids: List[str] = []
+        self._rule_track_choices: List[Tuple[str, str]] = []
         self._build_ui()
         self.reload_all()
 
     def _build_ui(self) -> None:
         top = ttk.Frame(self, padding=(10, 8))
         top.pack(fill="x")
-        ttk.Label(top, text="오디오·BGM 리소스 관리 (data/audio.json · assets/music/)", style="Header.TLabel").pack(side="left")
-
-        ttk.Label(top, text="분류:").pack(side="left", padx=(16, 4))
-        self.filter_cat_var = tk.StringVar(value="all")
-        cb_cat = ttk.Combobox(
-            top, textvariable=self.filter_cat_var,
-            values=["all"] + list(AUDIO_CATEGORIES.keys()), state="readonly", width=9
-        )
-        cb_cat.pack(side="left")
-        cb_cat.bind("<<ComboboxSelected>>", lambda _e: self.reload_all())
-
-        ttk.Label(top, text="타겟:").pack(side="left", padx=(10, 4))
-        self.filter_tgt_var = tk.StringVar(value="all")
-        cb_tgt = ttk.Combobox(
-            top, textvariable=self.filter_tgt_var,
-            values=["all"] + list(AUDIO_TARGET_TYPES.keys()), state="readonly", width=11
-        )
-        cb_tgt.pack(side="left")
-        cb_tgt.bind("<<ComboboxSelected>>", lambda _e: self.reload_all())
+        ttk.Label(top, text="오디오·BGM 리소스 & 상태별 동적 분기 관리 (data/audio.json)", style="Header.TLabel").pack(side="left")
 
         ttk.Button(top, text="새로고침", command=self.reload_all).pack(side="right", padx=3)
         ttk.Button(top, text="무결성 검사", command=self._verify_audio).pack(side="right", padx=3)
         ttk.Button(top, text="미등록 파일 스캔", command=self._scan_unregistered).pack(side="right", padx=3)
         ttk.Button(top, text="+ 신규 음원 업로드", style="Accent.TButton", command=self._upload_dialog).pack(side="right", padx=3)
 
-        body = ttk.PanedWindow(self, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        self.sub_nb = ttk.Notebook(self)
+        self.sub_nb.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+        # --- SUB-TAB 1: TRACK LIBRARY ---
+        tab_tracks = ttk.Frame(self.sub_nb)
+        self.sub_nb.add(tab_tracks, text="  1. 음원 라이브러리 (tracks)  ")
+
+        tbar = ttk.Frame(tab_tracks, padding=(6, 6))
+        tbar.pack(fill="x")
+        ttk.Label(tbar, text="분류:").pack(side="left", padx=(0, 4))
+        self.filter_cat_var = tk.StringVar(value="all")
+        cb_cat = ttk.Combobox(
+            tbar, textvariable=self.filter_cat_var,
+            values=["all"] + list(AUDIO_CATEGORIES.keys()), state="readonly", width=9
+        )
+        cb_cat.pack(side="left")
+        cb_cat.bind("<<ComboboxSelected>>", lambda _e: self.reload_all())
+
+        ttk.Label(tbar, text="타겟:").pack(side="left", padx=(10, 4))
+        self.filter_tgt_var = tk.StringVar(value="all")
+        cb_tgt = ttk.Combobox(
+            tbar, textvariable=self.filter_tgt_var,
+            values=["all"] + list(AUDIO_TARGET_TYPES.keys()), state="readonly", width=11
+        )
+        cb_tgt.pack(side="left")
+        cb_tgt.bind("<<ComboboxSelected>>", lambda _e: self.reload_all())
+
+        body = ttk.PanedWindow(tab_tracks, orient="horizontal")
+        body.pack(fill="both", expand=True, padx=4, pady=(0, 4))
 
         # Left pane: registered audio list
         left = ttk.Frame(body)
@@ -5140,6 +5153,107 @@ class AudioResourceTab(ttk.Frame):
         ttk.Button(btns, text="메타데이터 저장", style="Accent.TButton", command=self._save_selected).pack(side="left", fill="x", expand=True, padx=(0, 4))
         ttk.Button(btns, text="등록 삭제", command=self._delete_selected).pack(side="right")
 
+        # --- SUB-TAB 2: DYNAMIC STATE BGM ROUTING RULES ---
+        tab_rules = ttk.Frame(self.sub_nb)
+        self.sub_nb.add(tab_rules, text="  2. 상태별 BGM 분기 규칙 (routing)  ")
+
+        rtop = ttk.Frame(tab_rules, padding=(6, 6))
+        rtop.pack(fill="x")
+        ttk.Label(
+            rtop,
+            text="우선순위 순으로 상태(추포령·포졸 추격·포두 대장 전파·맵 기본)에 재생할 BGM을 교체합니다. (전환 0.0초 = 무지연 즉시 전환 · 인게임 F11 실시간 반영)",
+            style="Muted.TLabel",
+        ).pack(side="left")
+        ttk.Button(rtop, text="+ 새 상태 규칙", command=self._new_rule_dialog).pack(side="right", padx=3)
+
+        rbody = ttk.PanedWindow(tab_rules, orient="horizontal")
+        rbody.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+
+        rleft = ttk.Frame(rbody)
+        rbody.add(rleft, weight=3)
+        rcols = ("prio", "id", "label", "cond", "maps", "track", "trans", "en")
+        self.rule_tree = ttk.Treeview(rleft, columns=rcols, show="headings", height=18)
+        rspecs = [
+            ("prio", "우선", 44),
+            ("id", "규칙 ID", 140),
+            ("label", "상태 이름", 165),
+            ("cond", "분기 조건", 105),
+            ("maps", "적용 맵", 115),
+            ("track", "연결된 BGM", 185),
+            ("trans", "전환", 52),
+            ("en", "활성", 44),
+        ]
+        for c, title, w in rspecs:
+            self.rule_tree.heading(c, text=title)
+            self.rule_tree.column(c, width=w, anchor="w" if c in ("id", "label", "cond", "maps", "track") else "center")
+        self.rule_tree.pack(fill="both", expand=True)
+        self.rule_tree.bind("<<TreeviewSelect>>", self._on_rule_select)
+
+        rright = ttk.Frame(rbody, padding=(12, 4))
+        rbody.add(rright, weight=2)
+        ttk.Label(rright, text="선택 상태 BGM 교체 및 분기 편집", style="Header.TLabel").pack(anchor="w", pady=(0, 6))
+
+        rform = ttk.Frame(rright)
+        rform.pack(fill="x")
+        rform.columnconfigure(1, weight=1)
+
+        self.vr_id = tk.StringVar()
+        self.vr_label = tk.StringVar()
+        self.vr_prio = tk.StringVar(value="80")
+        self.vr_cond = tk.StringVar(value="map_default")
+        self.vr_screen = tk.StringVar(value="playing")
+        self.vr_maps = tk.StringVar()
+        self.vr_flag = tk.StringVar()
+        self.vr_monster = tk.StringVar()
+        self.vr_track = tk.StringVar()
+        self.vr_trans = tk.StringVar(value="0.0")
+        self.vr_enabled = tk.BooleanVar(value=True)
+
+        rrows = [
+            ("규칙 ID:", self.vr_id, "readonly"),
+            ("상태 이름:", self.vr_label, "entry"),
+            ("우선순위(높을수록 먼저):", self.vr_prio, "entry"),
+            ("분기 조건:", self.vr_cond, "cond"),
+            ("적용 화면:", self.vr_screen, "screen"),
+            ("적용 맵(쉼표, 빈칸=전체):", self.vr_maps, "entry"),
+            ("월드 플래그(예: hanyang_curfew_alert):", self.vr_flag, "entry"),
+            ("대상 몬스터/대장 ID:", self.vr_monster, "entry"),
+            ("전환 시간(초, 0=즉시):", self.vr_trans, "entry"),
+        ]
+        for r, (lbl, var, kind) in enumerate(rrows):
+            ttk.Label(rform, text=lbl).grid(row=r, column=0, sticky="w", pady=3, padx=(0, 6))
+            if kind == "readonly":
+                ttk.Entry(rform, textvariable=var, state="readonly").grid(row=r, column=1, sticky="ew", pady=3)
+            elif kind == "cond":
+                ttk.Combobox(rform, textvariable=var, values=list(AUDIO_ROUTING_CONDITIONS.keys()), state="readonly").grid(row=r, column=1, sticky="ew", pady=3)
+            elif kind == "screen":
+                ttk.Combobox(rform, textvariable=var, values=list(AUDIO_ROUTING_SCREENS), state="readonly").grid(row=r, column=1, sticky="ew", pady=3)
+            else:
+                ttk.Entry(rform, textvariable=var).grid(row=r, column=1, sticky="ew", pady=3)
+
+        # Dedicated BGM swap section (reuse existing track OR upload brand-new file and bind immediately)
+        sbox = ttk.LabelFrame(rright, text="재생할 BGM 선택 / 교체", padding=8)
+        sbox.pack(fill="x", pady=(6, 6))
+        self.cb_rule_track = ttk.Combobox(sbox, textvariable=self.vr_track, state="readonly")
+        self.cb_rule_track.pack(fill="x", pady=(0, 6))
+        sbtns = ttk.Frame(sbox)
+        sbtns.pack(fill="x")
+        ttk.Checkbutton(sbtns, text="규칙 활성화", variable=self.vr_enabled).pack(side="left")
+        ttk.Button(sbtns, text="+ 새 음원 업로드 후 바로 적용", command=self._upload_and_assign_to_rule).pack(side="right")
+
+        ttk.Label(rright, text="분기 설명 메모:").pack(anchor="w", pady=(2, 2))
+        self.txt_rule_desc = tk.Text(
+            rright, height=3, bg=BG_INPUT, fg=FG_TEXT, insertbackground=FG_TEXT,
+            wrap="word", bd=0, highlightthickness=1, highlightbackground=BG_PANEL,
+            font=("Malgun Gothic", 9),
+        )
+        self.txt_rule_desc.pack(fill="both", expand=True, pady=(0, 8))
+
+        rbtns = ttk.Frame(rright)
+        rbtns.pack(fill="x")
+        ttk.Button(rbtns, text="상태 BGM 규칙 저장", style="Accent.TButton", command=self._save_selected_rule).pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ttk.Button(rbtns, text="규칙 삭제", command=self._delete_selected_rule).pack(side="right")
+
     def reload_all(self) -> None:
         cat = self.filter_cat_var.get()
         tgt = self.filter_tgt_var.get()
@@ -5164,6 +5278,163 @@ class AudioResourceTab(ttk.Frame):
         else:
             self._selected_id = None
             self._refresh_target_candidates()
+
+        self._reload_rules()
+
+    def _reload_rules(self) -> None:
+        all_tracks = self.core.list_audio_resources()
+        self._rule_track_choices = [("", "(무음 / 재생 안 함)")] + [
+            (t["id"], f"{t['id']} — {t['korean_name']}") for t in all_tracks
+        ]
+        self.cb_rule_track.configure(values=[lbl for _, lbl in self._rule_track_choices])
+
+        rules = self.core.list_audio_routing_rules()
+        prev_r = self._selected_rule_id
+        for item in self.rule_tree.get_children():
+            self.rule_tree.delete(item)
+        for r in rules:
+            maps_str = ", ".join(r.get("map_ids") or []) or "(전체)"
+            trk_str = f"{r['track_korean_name']} ({r['track_id']})" if r.get("track_id") else "(무음)"
+            tr_str = "즉시" if float(r.get("transition_sec", 0.0)) <= 0.01 else f"{float(r['transition_sec']):.2f}s"
+            self.rule_tree.insert(
+                "", "end", iid=r["id"],
+                values=(r.get("priority", 50), r["id"], r.get("label", r["id"]), r.get("condition", ""),
+                        maps_str, trk_str, tr_str, "ON" if r.get("enabled", True) else "OFF"),
+            )
+        if prev_r and self.rule_tree.exists(prev_r):
+            self.rule_tree.selection_set(prev_r)
+            self._load_rule_to_form(prev_r)
+        elif rules:
+            first_r = rules[0]["id"]
+            self.rule_tree.selection_set(first_r)
+            self._load_rule_to_form(first_r)
+        else:
+            self._selected_rule_id = None
+
+    def _on_rule_select(self, _evt=None) -> None:
+        sel = self.rule_tree.selection()
+        if not sel:
+            return
+        self._load_rule_to_form(sel[0])
+
+    def _load_rule_to_form(self, rule_id: str) -> None:
+        r = self.core.get_audio_routing_rule(rule_id)
+        self._selected_rule_id = r["id"]
+        self.vr_id.set(r["id"])
+        self.vr_label.set(r.get("label", r["id"]))
+        self.vr_prio.set(str(r.get("priority", 50)))
+        self.vr_cond.set(r.get("condition", "map_default"))
+        self.vr_screen.set(r.get("screen", "playing"))
+        self.vr_maps.set(", ".join(r.get("map_ids") or []))
+        self.vr_flag.set(r.get("world_flag", ""))
+        self.vr_monster.set(r.get("target_monster_id", ""))
+        self.vr_trans.set(str(r.get("transition_sec", 0.0)))
+        self.vr_enabled.set(bool(r.get("enabled", True)))
+        tid = str(r.get("track_id", "") or "")
+        match_lbl = next((lbl for cid, lbl in self._rule_track_choices if cid == tid), "(무음 / 재생 안 함)")
+        self.vr_track.set(match_lbl)
+        self.txt_rule_desc.delete("1.0", "end")
+        self.txt_rule_desc.insert("1.0", r.get("description", ""))
+
+    def _selected_rule_track_id(self) -> str:
+        cur_lbl = self.vr_track.get()
+        for cid, lbl in self._rule_track_choices:
+            if lbl == cur_lbl:
+                return cid
+        return ""
+
+    def _save_selected_rule(self) -> None:
+        if not self._selected_rule_id:
+            return
+        try:
+            res = self.core.upsert_audio_routing_rule(
+                self._selected_rule_id,
+                track_id=self._selected_rule_track_id(),
+                label=self.vr_label.get(),
+                condition=self.vr_cond.get(),
+                priority=int(self.vr_prio.get()),
+                screen=self.vr_screen.get(),
+                map_ids=self.vr_maps.get(),
+                world_flag=self.vr_flag.get(),
+                target_monster_id=self.vr_monster.get(),
+                transition_sec=float(self.vr_trans.get()),
+                enabled=self.vr_enabled.get(),
+                description=self.txt_rule_desc.get("1.0", "end").strip(),
+            )
+            self._reload_rules()
+            rl = res["rule"]
+            self.app.set_status(f"[BGM 규칙 저장] {rl['id']} -> {rl['track_id'] or '(무음)'} ({rl['track_korean_name']})")
+        except Exception as ex:
+            messagebox.showerror("BGM 규칙 저장 오류", str(ex))
+
+    def _new_rule_dialog(self) -> None:
+        rid = simpledialog.askstring("새 상태 BGM 규칙 ID", "영문 소문자/밑줄 규칙 ID를 입력하세요 (예: hanyang_boss_phase2):", parent=self)
+        if not rid:
+            return
+        lbl = simpledialog.askstring("상태 이름", "기획자용 상태 설명 이름을 입력하세요:", initialvalue=rid, parent=self)
+        if not lbl:
+            return
+        try:
+            res = self.core.upsert_audio_routing_rule(
+                rid, label=lbl, condition="map_default", priority=60, track_id="", transition_sec=0.0, enabled=True
+            )
+            self._selected_rule_id = res["rule"]["id"]
+            self._reload_rules()
+            self.app.set_status(f"[새 BGM 규칙 생성] {res['rule']['id']}")
+        except Exception as ex:
+            messagebox.showerror("BGM 규칙 생성 오류", str(ex))
+
+    def _delete_selected_rule(self) -> None:
+        if not self._selected_rule_id:
+            return
+        rid = self._selected_rule_id
+        if not messagebox.askyesno("BGM 규칙 삭제", f"상태 분기 규칙 '{rid}'를 삭제하시겠습니까?"):
+            return
+        try:
+            self.core.delete_audio_routing_rule(rid)
+            self._selected_rule_id = None
+            self._reload_rules()
+            self.app.set_status(f"[BGM 규칙 삭제] {rid}")
+        except Exception as ex:
+            messagebox.showerror("BGM 규칙 삭제 오류", str(ex))
+
+    def _upload_and_assign_to_rule(self) -> None:
+        if not self._selected_rule_id:
+            messagebox.showwarning("선택 필요", "먼저 좌측에서 BGM을 교체할 상태 규칙을 선택하세요.")
+            return
+        fpath = filedialog.askopenfilename(
+            title="이 상태에 바로 적용할 새 오디오 파일 선택 (.ogg, .wav, .mp3, .flac)",
+            filetypes=[("Audio Files", "*.ogg *.wav *.mp3 *.flac"), ("All Files", "*.*")],
+        )
+        if not fpath:
+            return
+        src = Path(fpath)
+        kname = simpledialog.askstring("한글 곡명 입력", "한글 곡명을 입력하세요:", initialvalue=src.stem, parent=self)
+        if not kname:
+            return
+        default_en = src.name if self.core.is_safe_ascii_filename(src.name) else f"bgm_{self._selected_rule_id}{src.suffix.lower()}"
+        ename = simpledialog.askstring(
+            "저장 영문 파일명 입력",
+            "저장할 영문 파일명을 입력하세요 (ASCII 영문/숫자/밑줄만 허용):",
+            initialvalue=default_en,
+            parent=self,
+        )
+        if not ename:
+            return
+        try:
+            up = self.core.upload_audio_resource(
+                src, category="bgm", korean_name=kname, english_filename=ename,
+                target_type="combat" if "chase" in self._selected_rule_id or "alert" in self._selected_rule_id else "map",
+                target_ids=self.vr_maps.get(),
+                description=f"상태 규칙 '{self._selected_rule_id}' 전용 업로드 BGM",
+                overwrite=False,
+            )
+            new_tid = up["track"]["id"]
+            self.core.upsert_audio_routing_rule(self._selected_rule_id, track_id=new_tid)
+            self.reload_all()
+            self.app.set_status(f"[업로드 & 즉시 적용] {self._selected_rule_id} -> {new_tid} ({kname})")
+        except Exception as ex:
+            messagebox.showerror("업로드 및 적용 오류", str(ex))
 
     def _on_select(self, _evt=None) -> None:
         sel = self.tree.selection()

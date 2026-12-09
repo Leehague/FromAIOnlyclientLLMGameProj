@@ -65,6 +65,12 @@ public:
     bool GetWeaponSocket(int artId, Direction8 dir, int frame, WeaponSocketFrame& outSocket, int* outFrameW = nullptr, int* outFrameH = nullptr) const;
     size_t GetWeaponSocketSheetCount() const { return m_weaponSocketSheets.size(); }
 
+    // Data-driven Audio / Dynamic BGM Routing Config (loaded from data/audio.json)
+    const AudioConfigSpec& GetAudioConfig() const { return m_audioConfig; }
+    const AudioTrackSpec* GetAudioTrack(const std::string& trackId) const;
+    size_t GetAudioTrackCount() const { return m_audioConfig.tracks.size(); }
+    size_t GetAudioRoutingRuleCount() const { return m_audioConfig.routing.size(); }
+
     const std::string& GetAllLoadedJsonText() const { return m_combinedJsonText; }
 
 private:
@@ -80,6 +86,7 @@ private:
     bool LoadQuests();
     bool LoadMaps();
     bool LoadSkills();
+    bool LoadAudioConfig();
 
     bool ReadFileText(const std::string& relPath, std::string& outText);
 
@@ -107,5 +114,7 @@ private:
     std::string m_fontExtraGlyphs;
     UILayoutSpec m_uiLayout;
     std::unordered_map<int, WeaponSocketSheet> m_weaponSocketSheets;
+    AudioConfigSpec m_audioConfig;
+    std::unordered_map<std::string, size_t> m_audioTrackMap;
     std::string m_combinedJsonText;
 };

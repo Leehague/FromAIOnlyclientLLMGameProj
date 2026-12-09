@@ -411,28 +411,33 @@ python tools/designer_tool.py balance auto-sync --json
 
 ---
 
-## 14. 오디오·BGM 리소스 관리 (`audio` · GUI 탭 11)
+## 14. 오디오·BGM 리소스 & 상태별 동적 분기 관리 (`audio` · GUI 탭 11)
 
 저장 파일: `data/audio.json`, 음원 디렉토리: `assets/music/{bgm,sfx,ambient}/` (로컬 원본 WAV 마스터는 `.gitignore` 처리된 `musicsrc/` 보관)  
-Windows `raylib` 경로 호환성을 위해 **실제 저장 파일명은 엄격한 ASCII 영문(`a-z0-9_.-`)으로 유지**하면서, **한글 곡명(`korean_name`)·BGM 타겟 유형(`target_type`: `unassigned`/`map`/`state`/`boss`/`combat`/`cutscene`/`ui`)·타겟 ID 목록(`target_ids`)·참고용 설명(`description`)**을 통합 관리합니다. *(실제 게임 엔진 오디오 재생 연동은 후속 스텝에서 `AudioManager`로 연결 예정)*
+Windows `raylib` 경로 호환성을 위해 **실제 저장 파일명은 엄격한 ASCII 영문(`a-z0-9_.-`)으로 유지**하면서, **한글 곡명(`korean_name`)·BGM 타겟 유형(`target_type`)·타겟 ID 목록(`target_ids`)·참고용 설명(`description`)**과 **우선순위 기반 상태별 동적 BGM 분기 규칙(`routing[]` — 추포령 `hanyang_curfew_alert`, 포졸 추격 `guard_chasing`, 포두 대장 전파 `captain_alerted`, 맵 기본 `map_default`, 전환 시간 `transition_sec: 0.0` 무지연 즉시 전환)**을 통합 관리합니다. 인게임 `AudioManager`가 시작 시 모든 BGM 스트림을 프리로드해 상태 변화 즉시 딜레이 없이 전환하며, `F11` 키로 변경된 `data/audio.json`을 실시간 핫리로드할 수 있습니다.
 
 ### 구현된 기능 목록 (UI 탭 11 `11. 오디오·BGM 리소스` + CLI)
-| 기능 | UI 동작 (탭 11 `오디오·BGM 리소스`) | CLI 명령어 |
+| 기능 | UI 동작 (탭 11 — 서브탭 1 `음원 라이브러리` / 서브탭 2 `상태별 BGM 분기 규칙`) | CLI 명령어 |
 | :--- | :--- | :--- |
-| 오디오 리소스 목록 조회 | 좌측 목록 + 분류/타겟 필터 | `audio list [--category all\|bgm\|sfx\|ambient] [--target-type all\|...] [--json]` |
-| 단건 상세 조회 | 좌측 항목 선택 → 우측 상세 폼 | `audio show --id <audio_id> [--json]` |
+| 오디오 리소스 목록 조회 | 서브탭 1 좌측 목록 + 분류/타겟 필터 | `audio list [--category all\|bgm\|sfx\|ambient] [--target-type all\|...] [--json]` |
+| 단건 상세 조회 | 서브탭 1 좌측 항목 선택 → 우측 상세 폼 | `audio show --id <audio_id> [--json]` |
 | 타겟 후보(맵/보스/상태) 목록 조회 | 타겟 유형 변경 시 후보 리스트 자동 갱신 | `audio targets --type map\|boss\|state [--json]` |
 | 신규 음원 업로드 (영문명 정규화 복사 + 등록) | `+ 신규 음원 업로드` 버튼 | `audio upload --file <파일> --category bgm\|sfx\|ambient --name "<한글 곡명>" --filename <영문파일명.ogg> [--id <ID>] [--target-type <유형>] [--targets id1,id2] [--desc "<설명>"] [--volume 0.8] [--loop\|--no-loop] [--overwrite] [--json]` |
 | 기존 `assets/music/` 파일 등록(및 영문명 변경) | — | `audio register --path <assets/music/...> --name "<한글 곡명>" [--filename <영문파일명.ogg>] [--target-type ...] [--targets ...] [--desc "..."] [--json]` |
-| 메타데이터 수정 & 파일명 동기화 변경 | 우측 폼 수정 → `메타데이터 저장` | `audio update --id <audio_id> [--category ...] [--name "<한글 곡명>"] [--filename <새영문파일명.ogg>] [--no-rename-file] [--target-type ...] [--targets id1,id2] [--desc "<설명>"] [--volume 0.8] [--loop\|--no-loop] [--json]` |
+| 메타데이터 수정 & 파일명 동기화 변경 | 서브탭 1 우측 폼 수정 → `메타데이터 저장` | `audio update --id <audio_id> [--category ...] [--name "<한글 곡명>"] [--filename <새영문파일명.ogg>] [--no-rename-file] [--target-type ...] [--targets id1,id2] [--desc "<설명>"] [--volume 0.8] [--loop\|--no-loop] [--json]` |
 | 오디오 항목 등록 삭제 | `등록 삭제` 버튼 | `audio delete --id <audio_id> [--delete-file] [--json]` |
 | 미등록 음원 파일 스캔 | `미등록 파일 스캔` 버튼 | `audio scan [--json]` |
-| 오디오 무결성 검사 (ASCII명·파일존재·타겟유효성) | `무결성 검사` 버튼 | `audio verify [--json]` |
+| 오디오·분기 규칙 무결성 검사 | `무결성 검사` 버튼 | `audio verify [--json]` |
+| **상태별 BGM 분기 규칙 목록 조회** | 서브탭 2 좌측 우선순위 규칙 테이블 | `audio rule-list [--json]` |
+| **상태별 BGM 교체 / 분기 규칙 생성·수정** | 서브탭 2 `재생할 BGM 선택` 드롭다운 또는 `+ 새 음원 업로드 후 바로 적용` → `상태 BGM 규칙 저장` | `audio rule-set --id <rule_id> [--track <track_id\|"">] [--label "..."] [--condition captain_alerted\|guard_chasing\|world_flag\|world_flag_absent\|boss_active\|map_default\|screen] [--priority N] [--maps id1,id2] [--world-flag <flag>] [--target-monster <id>] [--transition 0.0] [--enable\|--disable] [--desc "..."] [--json]` |
+| **상태별 BGM 분기 규칙 삭제** | 서브탭 2 `규칙 삭제` 버튼 | `audio rule-delete --id <rule_id> [--json]` |
 
 ### CLI 예시
 ```powershell
 python tools/designer_tool.py audio list --json
-python tools/designer_tool.py audio targets --type map --json
-python tools/designer_tool.py audio update --id bgm_sunny_village --target-type map --targets town --desc "운흥촌 기본 마을 BGM" --json
+python tools/designer_tool.py audio rule-list
+# 포졸 추격 상태와 포두 대장 전파 상태의 BGM을 각각 별도 트랙으로 즉시 교체 (0.0초 무지연 전환)
+python tools/designer_tool.py audio rule-set --id hanyang_guard_chase --track bgm_chase_custom --transition 0.0 --json
+python tools/designer_tool.py audio rule-set --id hanyang_captain_alert --track bgm_captain_duel --transition 0.0 --json
 python tools/designer_tool.py audio verify --json
 ```

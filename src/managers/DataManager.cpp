@@ -1,6 +1,7 @@
 #include "managers/DataManager.h"
 #include "core/GameManager.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -62,7 +63,8 @@ bool DataManager::Init() {
            LoadQuests() &&
            LoadMaps() &&
            LoadSkills() &&
-           LoadWeaponSockets();
+           LoadWeaponSockets() &&
+           LoadAudioConfig();
 }
 
 void DataManager::Shutdown() {
@@ -85,6 +87,8 @@ void DataManager::Shutdown() {
     m_skillConfig = SkillSystemConfig{};
     m_skills.clear();
     m_skillMap.clear();
+    m_audioConfig = AudioConfigSpec{};
+    m_audioTrackMap.clear();
     m_combinedJsonText.clear();
 }
 
@@ -1012,7 +1016,7 @@ static SkillSpec ParseSkillSpecJson(const json& s) {
 }
 
 bool DataManager::ReloadBalanceSpecs() {
-    bool ok = LoadPlayer() && LoadMonsters() && LoadBosses() && LoadSkills() && LoadMaps();
+    bool ok = LoadPlayer() && LoadMonsters() && LoadBosses() && LoadSkills() && LoadMaps() && LoadAudioConfig();
     return ok;
 }
 
@@ -1140,4 +1144,89 @@ bool DataManager::GetWeaponSocket(int artId, Direction8 dir, int frame, WeaponSo
     if (outFrameW) *outFrameW = sheet.frameWidth;
     if (outFrameH) *outFrameH = sheet.frameHeight;
     return true;
+}
+
+bool DataManager::LoadAudioConfig() {
+    m_audioConfig = AudioConfigSpec{};
+    m_audioTrackMap.clear();
+
+    std::string text;
+    if (!ReadFileText("data/audio.json", text)) {
+        // Optional file graceful fallback (keeps game runnable if audio.json is absent)
+        return true;
+    }
+    try {
+        json root = json::parse(text);
+        if (root.contains("defaults") && root.at("defaults").is_object()) {
+            const auto& d = root.at("defaults");
+            m_audioConfig.defaults.masterVolume = std::clamp(d.value("master_volume", 0.8f), 0.0f, 1.0f);
+            m_audioConfig.defaults.bgmVolume = std::clamp(d.value("bgm_volume", 0.7f), 0.0f, 1.0f);
+            m_audioConfig.defaults.sfxVolume = std::clamp(d.value("sfx_volume", 0.85f), 0.0f, 1.0f);
+            m_audioConfig.defaults.bgmFadeSec = std::clamp(d.value("bgm_fade_sec", 0.0f), 0.0f, 5.0f);
+        }
+
+        if (root.contains("tracks") && root.at("tracks").is_array()) {
+            for (const auto& t : root.at("tracks")) {
+                if (!t.is_object()) continue;
+                AudioTrackSpec spec;
+                spec.id = t.value("id", "");
+                if (spec.id.empty()) continue;
+                spec.category = t.value("category", "bgm");
+                spec.koreanName = t.value("korean_name", spec.id);
+                spec.filename = t.value("filename", "");
+                spec.path = t.value("path", "");
+                spec.format = t.value("format", "ogg");
+                spec.volume = std::clamp(t.value("volume", 0.8f), 0.0f, 1.0f);
+                spec.loop = t.value("loop", spec.category == "bgm" || spec.category == "ambient");
+                spec.targetType = t.value("target_type", "unassigned");
+                if (t.contains("target_ids") && t.at("target_ids").is_array()) {
+                    for (const auto& tid : t.at("target_ids")) {
+                        if (tid.is_string()) spec.targetIds.push_back(tid.get<std::string>());
+                    }
+                }
+                spec.description = t.value("description", "");
+                m_audioTrackMap[spec.id] = m_audioConfig.tracks.size();
+                m_audioConfig.tracks.push_back(std::move(spec));
+            }
+        }
+
+        if (root.contains("routing") && root.at("routing").is_array()) {
+            for (const auto& r : root.at("routing")) {
+                if (!r.is_object()) continue;
+                AudioRoutingRuleSpec rule;
+                rule.id = r.value("id", "");
+                if (rule.id.empty()) continue;
+                rule.label = r.value("label", rule.id);
+                rule.priority = r.value("priority", 50);
+                rule.condition = r.value("condition", "map_default");
+                rule.screen = r.value("screen", "playing");
+                if (r.contains("map_ids") && r.at("map_ids").is_array()) {
+                    for (const auto& mid : r.at("map_ids")) {
+                        if (mid.is_string()) rule.mapIds.push_back(mid.get<std::string>());
+                    }
+                }
+                rule.worldFlag = r.value("world_flag", "");
+                rule.targetMonsterId = r.value("target_monster_id", "");
+                rule.trackId = r.value("track_id", "");
+                rule.transitionSec = std::clamp(r.value("transition_sec", m_audioConfig.defaults.bgmFadeSec), 0.0f, 5.0f);
+                rule.enabled = r.value("enabled", true);
+                rule.description = r.value("description", "");
+                m_audioConfig.routing.push_back(std::move(rule));
+            }
+            std::stable_sort(m_audioConfig.routing.begin(), m_audioConfig.routing.end(),
+                             [](const AudioRoutingRuleSpec& a, const AudioRoutingRuleSpec& b) {
+                                 return a.priority > b.priority;
+                             });
+        }
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "[DataManager] Error parsing audio.json: " << e.what() << "\n";
+        return false;
+    }
+}
+
+const AudioTrackSpec* DataManager::GetAudioTrack(const std::string& trackId) const {
+    auto it = m_audioTrackMap.find(trackId);
+    if (it == m_audioTrackMap.end() || it->second >= m_audioConfig.tracks.size()) return nullptr;
+    return &m_audioConfig.tracks[it->second];
 }

@@ -2,6 +2,7 @@
 
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
+#include "managers/AudioManager.h"
 #include "managers/MapManager.h"
 #include "managers/EconomyManager.h"
 #include "managers/QuestManager.h"
@@ -27,6 +28,7 @@ GameManager& GameManager::Get() {
 GameManager::GameManager() {
     m_dataManager = std::make_unique<DataManager>();
     m_resourceManager = std::make_unique<ResourceManager>();
+    m_audioManager = std::make_unique<AudioManager>();
     m_mapManager = std::make_unique<MapManager>();
     m_economyManager = std::make_unique<EconomyManager>();
     m_questManager = std::make_unique<QuestManager>();
@@ -37,10 +39,11 @@ GameManager::GameManager() {
     m_saveManager = std::make_unique<SaveManager>();
     m_uiManager = std::make_unique<UIManager>();
 
-    // Strict initialization order: Data -> Resources -> Input -> Map -> Economy -> Quest -> Entity -> Combat -> Skill -> Save -> UI
+    // Strict initialization order: Data -> Resources -> Audio -> Input -> Map -> Economy -> Quest -> Entity -> Combat -> Skill -> Save -> UI
     m_managers = {
         m_dataManager.get(),
         m_resourceManager.get(),
+        m_audioManager.get(),
         m_inputManager.get(),
         m_mapManager.get(),
         m_economyManager.get(),
@@ -56,6 +59,7 @@ GameManager::GameManager() {
 GameManager::~GameManager() = default;
 
 ResourceManager& GameManager::Resources() { return *m_resourceManager; }
+AudioManager& GameManager::Audio() { return *m_audioManager; }
 DataManager& GameManager::Data() { return *m_dataManager; }
 MapManager& GameManager::Map() { return *m_mapManager; }
 EntityManager& GameManager::Entities() { return *m_entityManager; }
@@ -132,8 +136,9 @@ void GameManager::StartNewGame(const std::string& customPlayerName) {
     m_uiManager->CloseAllPanels();
 
     const PlayerSpec& pSpec = m_dataManager->GetPlayerSpec();
-    ChangeMap(pSpec.startMap, pSpec.startTileX, pSpec.startTileY, false);
     m_screen = GameScreen::Playing;
+    ChangeMap(pSpec.startMap, pSpec.startTileX, pSpec.startTileY, false);
+    m_audioManager->SyncBgmImmediate();
     AddToast(m_dataManager->GetText("toast.welcome"), GOLD, 4.0f);
 }
 
@@ -168,6 +173,7 @@ bool GameManager::ChangeMap(const std::string& mapId, int spawnTileX, int spawnT
     if (autoSave) {
         m_saveManager->TriggerAutoSave();
     }
+    m_audioManager->SyncBgmImmediate();
     return true;
 }
 
@@ -188,6 +194,7 @@ void GameManager::OnBossDefeated() {
 bool GameManager::HotReloadBalanceData() {
     bool ok = m_dataManager->ReloadBalanceSpecs();
     if (ok) {
+        m_audioManager->ReloadFromData();
         m_entityManager->LoadBuiltInRLModels();
         m_entityManager->RecalculatePlayerStats();
         if (m_screen == GameScreen::Playing && !m_headless) {
@@ -255,6 +262,9 @@ void GameManager::UpdateCamera(float dt) {
 }
 
 void GameManager::UpdateFrame(float dt) {
+    // Keep BGM streaming & zero-delay routing active across all screens (including Title & ESC menus)
+    m_audioManager->Update(dt);
+
     // Enable Windows IME strictly when typing in the Lobby character name box;
     // keep IME disabled during gameplay/settings/menus so Korean IME never swallows WASD/K/Q via VK_PROCESSKEY.
     bool allowTextIme = (m_screen == GameScreen::Title) &&
@@ -320,8 +330,9 @@ void GameManager::UpdateFrame(float dt) {
         HotReloadBalanceData();
     }
 
-    // Playing state: invoke sub-managers through unified IManager interface
+    // Playing state: invoke sub-managers through unified IManager interface (AudioManager already updated above)
     for (IManager* mgr : m_managers) {
+        if (mgr == m_audioManager.get()) continue;
         mgr->Update(dt);
     }
     UpdateCamera(dt);
@@ -2320,6 +2331,71 @@ int GameManager::RunSmokeTestVerification() {
         std::cout << "[SmokeTest] Max Level 30, Monster Archetypes (agile/tank/bruiser/mystic), Regional Levels & Dev Hot-Reload verified\n";
     }
 
+    // Test Data-Driven Dynamic Zero-Delay BGM Routing (Curfew -> Guard Chase -> Captain Alert -> Village)
+    {
+        if (m_dataManager->GetAudioTrackCount() < 3 || m_dataManager->GetAudioRoutingRuleCount() < 5 ||
+            m_audioManager->GetMissingAudioFileCount() > 0) {
+            std::cerr << "[SmokeTest] FAIL: Audio manifest missing tracks/rules or missing files ("
+                      << m_audioManager->GetMissingAudioFileCount() << " missing)\n";
+            return 185;
+        }
+        // Reset cleanly to map_hanyang before curfew
+        StartNewGame("SmokeBgm");
+        if (m_audioManager->GetActiveRuleId() != "hanyang_peaceful" ||
+            m_audioManager->GetActiveTrackId() != "bgm_pyongyang_mist") {
+            std::cerr << "[SmokeTest] FAIL: Expected hanyang_peaceful (bgm_pyongyang_mist) before curfew, got rule="
+                      << m_audioManager->GetActiveRuleId() << " track=" << m_audioManager->GetActiveTrackId() << "\n";
+            return 186;
+        }
+        // Trigger curfew alert (hanyang_curfew_alert) -> must immediately switch to hanyang_curfew_stealth (bgm_pyongyang_night)
+        m_questManager->SetWorldFlag("hanyang_curfew_alert");
+        if (m_audioManager->GetActiveRuleId() != "hanyang_curfew_stealth" ||
+            m_audioManager->GetActiveTrackId() != "bgm_pyongyang_night") {
+            std::cerr << "[SmokeTest] FAIL: Expected hanyang_curfew_stealth (bgm_pyongyang_night) on curfew, got rule="
+                      << m_audioManager->GetActiveRuleId() << " track=" << m_audioManager->GetActiveTrackId() << "\n";
+            return 187;
+        }
+        // Simulate non-captain guard spotting player (without reaching captain yet) -> hanyang_guard_chase
+        auto& mons = m_entityManager->GetMonsters();
+        size_t guardIdx = mons.size();
+        size_t captainIdx = mons.size();
+        for (size_t i = 0; i < mons.size(); ++i) {
+            if (!mons[i].alive) continue;
+            if (mons[i].specId == "hanyang_guard" && guardIdx == mons.size()) guardIdx = i;
+            if (mons[i].specId == "hanyang_podu_captain" && captainIdx == mons.size()) captainIdx = i;
+        }
+        if (guardIdx == mons.size() || captainIdx == mons.size()) {
+            std::cerr << "[SmokeTest] FAIL: Hanyang guard or podu captain not found for BGM alert test\n";
+            return 188;
+        }
+        mons[guardIdx].alertState = GuardAlertState::Alerted;
+        m_audioManager->SyncBgmImmediate();
+        if (m_audioManager->GetActiveRuleId() != "hanyang_guard_chase") {
+            std::cerr << "[SmokeTest] FAIL: Expected hanyang_guard_chase when guard spots player, got rule="
+                      << m_audioManager->GetActiveRuleId() << "\n";
+            return 189;
+        }
+        // Propagate alert to Podu Captain (hanyang_podu_captain) -> must immediately switch to hanyang_captain_alert
+        m_entityManager->PropagateGuardAlert(captainIdx);
+        if (m_audioManager->GetActiveRuleId() != "hanyang_captain_alert") {
+            std::cerr << "[SmokeTest] FAIL: Expected hanyang_captain_alert when alert reaches captain, got rule="
+                      << m_audioManager->GetActiveRuleId() << "\n";
+            return 190;
+        }
+        // Verify Village & Indoor maps route to village_default (bgm_sunny_village)
+        for (const char* vMap : {"town", "interior_inn", "interior_elder"}) {
+            ChangeMap(vMap, 8, 8, false);
+            if (m_audioManager->GetActiveRuleId() != "village_default" ||
+                m_audioManager->GetActiveTrackId() != "bgm_sunny_village") {
+                std::cerr << "[SmokeTest] FAIL: Expected village_default (bgm_sunny_village) on " << vMap
+                          << ", got rule=" << m_audioManager->GetActiveRuleId()
+                          << " track=" << m_audioManager->GetActiveTrackId() << "\n";
+                return 191;
+            }
+        }
+        std::cout << "[SmokeTest] Dynamic Zero-Delay BGM Routing (peaceful -> curfew -> guard chase -> captain alert -> village) verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << m_dataManager->GetStringCount() << " strings, "
               << m_dataManager->GetItemCount() << " items, "
               << m_dataManager->GetMonsterCount() << " monsters, " << m_dataManager->GetBossCount() << " boss, "
@@ -2330,6 +2406,7 @@ int GameManager::RunSmokeTestVerification() {
 }
 
 int GameManager::Run(bool smokeTest) {
+    m_smokeTest = smokeTest;
     SetTraceLogLevel(LOG_WARNING);
     if (smokeTest) {
         SetConfigFlags(FLAG_WINDOW_HIDDEN);

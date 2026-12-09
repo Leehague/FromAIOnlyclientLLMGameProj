@@ -2,6 +2,7 @@
 #include "managers/DataManager.h"
 #include "managers/EconomyManager.h"
 #include "managers/EntityManager.h"
+#include "managers/AudioManager.h"
 #include "managers/SaveManager.h"
 #include "core/GameManager.h"
 
@@ -145,6 +146,7 @@ bool QuestManager::SetWorldFlag(const std::string& flag, const std::string& toas
             GameManager::Get().AddToast(data.GetText(toastKey), RED, 4.2f);
         }
         GameManager::Get().Entities().RefreshMonsterAggressionStates();
+        GameManager::Get().Audio().SyncBgmImmediate();
     }
     return inserted;
 }
@@ -153,6 +155,7 @@ void QuestManager::ClearWorldFlag(const std::string& flag) {
     if (flag.empty()) return;
     if (m_worldFlags.erase(flag) > 0) {
         GameManager::Get().Entities().RefreshMonsterAggressionStates();
+        GameManager::Get().Audio().SyncBgmImmediate();
     }
 }
 

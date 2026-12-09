@@ -70,6 +70,18 @@ AUDIO_STATE_TARGETS: List[Tuple[str, str]] = [
     ("gameover",  "게임오버"),
 ]
 
+AUDIO_ROUTING_CONDITIONS: Dict[str, str] = {
+    "captain_alerted":   "포두 대장 경보 전파 완료 (생존 중)",
+    "guard_chasing":     "포졸 식별 · 추격 / 교전 상태",
+    "world_flag":        "월드 플래그 활성 (예: hanyang_curfew_alert)",
+    "world_flag_absent": "월드 플래그 비활성",
+    "boss_active":       "보스전 진행 중",
+    "map_default":       "맵 기본 BGM",
+    "screen":            "화면 상태 (title/playing/gameover/victory)",
+}
+
+AUDIO_ROUTING_SCREENS: Tuple[str, ...] = ("playing", "title", "gameover", "victory", "any")
+
 # Supported mathematical curve types for parametric map tile placement
 MAP_CURVE_FUNCTIONS: Dict[str, Dict[str, str]] = {
     "linear": {
@@ -5281,6 +5293,7 @@ class DesignerCore:
         raw.setdefault("version", 1)
         raw.setdefault("defaults", self.default_audio_manifest()["defaults"])
         raw.setdefault("tracks", [])
+        raw.setdefault("routing", [])
         return raw
 
     def save_audio_manifest(self, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -5683,10 +5696,168 @@ class DesignerCore:
                         issues.append(f"[audio.json] Track '{aid}' references unknown boss target_id '{tid}'")
 
         unregistered = self.scan_unregistered_audio()
+        # Validate dynamic BGM routing rules (data/audio.json -> routing[])
+        monsters = {m["id"] for m in self._read_json("data/monsters.json").get("monsters", [])}
+        routing = manifest.get("routing", [])
+        seen_rule_ids: set = set()
+        for rule in routing:
+            rid = str(rule.get("id", "")).strip()
+            if not rid:
+                issues.append("[audio.json] Routing rule is missing 'id'")
+            elif rid in seen_rule_ids:
+                issues.append(f"[audio.json] Duplicate routing rule id '{rid}'")
+            seen_rule_ids.add(rid)
+
+            cond = str(rule.get("condition", "")).strip()
+            if cond not in AUDIO_ROUTING_CONDITIONS:
+                issues.append(f"[audio.json] Rule '{rid}' invalid condition '{cond}'")
+            scr = str(rule.get("screen", "playing")).strip()
+            if scr not in AUDIO_ROUTING_SCREENS:
+                issues.append(f"[audio.json] Rule '{rid}' invalid screen '{scr}'")
+            tid = str(rule.get("track_id", "")).strip()
+            if tid and tid not in seen_ids:
+                issues.append(f"[audio.json] Rule '{rid}' references unknown track_id '{tid}'")
+            for mid in rule.get("map_ids", []) or []:
+                if mid not in maps:
+                    issues.append(f"[audio.json] Rule '{rid}' references unknown map_id '{mid}'")
+            tmon = str(rule.get("target_monster_id", "")).strip()
+            if tmon and tmon not in monsters and tmon not in bosses:
+                issues.append(f"[audio.json] Rule '{rid}' references unknown target_monster_id '{tmon}'")
+            tsec = rule.get("transition_sec", 0.0)
+            if not isinstance(tsec, (int, float)) or tsec < 0.0 or tsec > 5.0:
+                issues.append(f"[audio.json] Rule '{rid}' transition_sec must be within [0.0, 5.0]")
+
         return {
             "ok": len(issues) == 0,
             "total_tracks": len(tracks),
+            "total_rules": len(routing),
             "missing_count": missing_count,
             "issues": issues,
             "unregistered": unregistered,
         }
+
+    # --- Dynamic BGM State Routing CRUD (data/audio.json -> routing[]) ---
+
+    def _enrich_audio_rule(self, rule: Dict[str, Any], track_by_id: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+        out = copy.deepcopy(rule)
+        tid = str(out.get("track_id", "") or "")
+        tr = track_by_id.get(tid)
+        out["track_korean_name"] = tr.get("korean_name", tid) if tr else ("(무음)" if not tid else f"(누락: {tid})")
+        out["track_filename"] = tr.get("filename", "") if tr else ""
+        out["condition_label"] = AUDIO_ROUTING_CONDITIONS.get(out.get("condition", ""), out.get("condition", ""))
+        return out
+
+    def list_audio_routing_rules(self) -> List[Dict[str, Any]]:
+        manifest = self.load_audio_manifest()
+        track_by_id = {t.get("id", ""): t for t in manifest.get("tracks", [])}
+        rules = sorted(manifest.get("routing", []), key=lambda r: -int(r.get("priority", 50)))
+        return [self._enrich_audio_rule(r, track_by_id) for r in rules]
+
+    def get_audio_routing_rule(self, rule_id: str) -> Dict[str, Any]:
+        manifest = self.load_audio_manifest()
+        track_by_id = {t.get("id", ""): t for t in manifest.get("tracks", [])}
+        hit = next((r for r in manifest.get("routing", []) if r.get("id") == rule_id), None)
+        if hit is None:
+            raise ValueError(f"Audio routing rule not found: '{rule_id}'")
+        return self._enrich_audio_rule(hit, track_by_id)
+
+    def upsert_audio_routing_rule(
+        self,
+        rule_id: str,
+        *,
+        track_id: Optional[str] = None,
+        label: Optional[str] = None,
+        condition: Optional[str] = None,
+        priority: Optional[int] = None,
+        screen: Optional[str] = None,
+        map_ids: Any = None,
+        world_flag: Optional[str] = None,
+        target_monster_id: Optional[str] = None,
+        transition_sec: Optional[float] = None,
+        enabled: Optional[bool] = None,
+        description: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        rid = self.normalize_audio_id(rule_id)
+        manifest = self.load_audio_manifest()
+        tracks = manifest.get("tracks", [])
+        track_by_id = {t.get("id", ""): t for t in tracks}
+        rules = manifest.setdefault("routing", [])
+        existing = next((r for r in rules if r.get("id") == rid), None)
+
+        rec = copy.deepcopy(existing) if existing is not None else {
+            "id": rid,
+            "label": rid,
+            "priority": 50,
+            "condition": "map_default",
+            "screen": "playing",
+            "map_ids": [],
+            "world_flag": "",
+            "target_monster_id": "",
+            "track_id": "",
+            "transition_sec": 0.0,
+            "enabled": True,
+            "description": "",
+        }
+
+        if label is not None:
+            rec["label"] = str(label).strip() or rid
+        if condition is not None:
+            cond = str(condition).strip()
+            if cond not in AUDIO_ROUTING_CONDITIONS:
+                raise ValueError(f"Invalid condition '{cond}'. Valid: {list(AUDIO_ROUTING_CONDITIONS.keys())}")
+            rec["condition"] = cond
+        if priority is not None:
+            rec["priority"] = int(priority)
+        if screen is not None:
+            scr = str(screen).strip()
+            if scr not in AUDIO_ROUTING_SCREENS:
+                raise ValueError(f"Invalid screen '{scr}'. Valid: {AUDIO_ROUTING_SCREENS}")
+            rec["screen"] = scr
+        if map_ids is not None:
+            mids = self.parse_target_ids(map_ids)
+            if mids:
+                valid_maps = {m["id"] for m in self._read_json("data/maps.json").get("maps", [])}
+                bad = [m for m in mids if m not in valid_maps]
+                if bad:
+                    raise ValueError(f"Unknown map_id(s): {bad}")
+            rec["map_ids"] = mids
+        if world_flag is not None:
+            rec["world_flag"] = str(world_flag).strip()
+        if target_monster_id is not None:
+            tmon = str(target_monster_id).strip()
+            if tmon:
+                valid_mons = {m["id"] for m in self._read_json("data/monsters.json").get("monsters", [])}
+                valid_bosses = {b["id"] for b in self._read_json("data/bosses.json").get("bosses", [])}
+                if tmon not in valid_mons and tmon not in valid_bosses:
+                    raise ValueError(f"Unknown target_monster_id '{tmon}'")
+            rec["target_monster_id"] = tmon
+        if track_id is not None:
+            tid = str(track_id).strip()
+            if tid and tid not in track_by_id:
+                raise ValueError(f"Unknown track_id '{tid}'. Registered tracks: {list(track_by_id.keys())}")
+            rec["track_id"] = tid
+        if transition_sec is not None:
+            rec["transition_sec"] = round(max(0.0, min(5.0, float(transition_sec))), 3)
+        if enabled is not None:
+            rec["enabled"] = bool(enabled)
+        if description is not None:
+            rec["description"] = str(description).strip()
+
+        if existing is not None:
+            existing.clear()
+            existing.update(rec)
+        else:
+            rules.append(rec)
+        rules.sort(key=lambda r: -int(r.get("priority", 50)))
+        self.save_audio_manifest(manifest)
+        return {"saved": True, "created": existing is None, "rule": self._enrich_audio_rule(rec, track_by_id)}
+
+    def delete_audio_routing_rule(self, rule_id: str) -> Dict[str, Any]:
+        manifest = self.load_audio_manifest()
+        rules = manifest.setdefault("routing", [])
+        idx = next((i for i, r in enumerate(rules) if r.get("id") == rule_id), None)
+        if idx is None:
+            raise ValueError(f"Audio routing rule not found: '{rule_id}'")
+        rules.pop(idx)
+        self.save_audio_manifest(manifest)
+        return {"deleted_rule": rule_id}

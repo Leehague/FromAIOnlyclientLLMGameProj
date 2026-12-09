@@ -45,6 +45,9 @@ public:
     bool HasLineOfSight(Vector2 a, Vector2 b) const;
     void PropagateGuardAlert(size_t sourceIdx);
     int GetAlertedGuardCount() const;
+    bool HasChasingGuard() const;
+    bool IsCaptainAlertActive(const std::string& captainSpecId = "") const;
+    bool IsBossAliveOnCurrentMap(const std::string& bossId = "") const;
     bool WasCaptainAlerted() const { return m_captainAlerted; }
     MonsterAggroState EvaluateMonsterAggroState(const MonsterSpec& spec, const MonsterEntity& m) const;
     void RefreshMonsterAggressionStates();

@@ -1,6 +1,7 @@
 #include "managers/CombatManager.h"
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
+#include "managers/AudioManager.h"
 #include "managers/MapManager.h"
 #include "managers/EntityManager.h"
 #include "managers/EconomyManager.h"
@@ -217,6 +218,9 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
         GameManager::Get().Entities().GainExp(spec->expReward);
         if (spec->isNamed) {
             GameManager::Get().Entities().MarkNamedMonsterDefeated(spec->id);
+        }
+        if (spec->aiRole == "guard" || spec->aiRole == "captain") {
+            GameManager::Get().Audio().SyncBgmImmediate();
         }
         GameManager::Get().Quests().NotifyTargetKilled(spec->id);
 

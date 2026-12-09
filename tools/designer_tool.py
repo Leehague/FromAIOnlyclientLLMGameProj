@@ -29,6 +29,8 @@ from designer_core import (
     ART_CATEGORIES,
     ART_GEN_PROVIDERS,
     AUDIO_CATEGORIES,
+    AUDIO_ROUTING_CONDITIONS,
+    AUDIO_ROUTING_SCREENS,
     AUDIO_TARGET_TYPES,
     DESIGN_DOCS,
     DOC_ROLE_ALIASES,
@@ -859,6 +861,29 @@ def build_parser() -> argparse.ArgumentParser:
     p = aud_sub.add_parser("verify", help="Verify all audio resources (ASCII filenames, disk presence, valid targets)")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    p = aud_sub.add_parser("rule-list", help="List dynamic state BGM routing rules (priority order)")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("rule-set", help="Create or update a dynamic state BGM routing rule (swap track, transition time, condition)")
+    p.add_argument("--id", required=True, dest="rule_id")
+    p.add_argument("--track", default=None, dest="track_id", help="Track ID from data/audio.json (or empty string '' for silence)")
+    p.add_argument("--label", default=None)
+    p.add_argument("--condition", default=None, choices=list(AUDIO_ROUTING_CONDITIONS.keys()))
+    p.add_argument("--priority", type=int, default=None)
+    p.add_argument("--screen", default=None, choices=list(AUDIO_ROUTING_SCREENS))
+    p.add_argument("--maps", default=None, dest="map_ids", help="Comma-separated map IDs (empty = any map)")
+    p.add_argument("--world-flag", default=None, dest="world_flag")
+    p.add_argument("--target-monster", default=None, dest="target_monster_id")
+    p.add_argument("--transition", type=float, default=None, dest="transition_sec", help="Transition seconds (0.0 = instant zero-delay cut)")
+    p.add_argument("--enable", dest="enabled", action="store_true", default=None)
+    p.add_argument("--disable", dest="enabled", action="store_false")
+    p.add_argument("--desc", default=None, dest="description")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("rule-delete", help="Delete a dynamic state BGM routing rule")
+    p.add_argument("--id", required=True, dest="rule_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -1683,11 +1708,41 @@ def main(argv=None) -> int:
             elif sc == "verify":
                 res = core.verify_audio_resources()
                 _emit(res, as_json, lambda d: (
-                    print(f"Audio Verify: {'PASS' if d['ok'] else 'FAIL'} (tracks={d['total_tracks']}, missing={d['missing_count']}, unregistered={len(d['unregistered'])})"),
+                    print(f"Audio Verify: {'PASS' if d['ok'] else 'FAIL'} (tracks={d['total_tracks']}, rules={d.get('total_rules', 0)}, missing={d['missing_count']}, unregistered={len(d['unregistered'])})"),
                     [print(f"  [ISSUE] {i}") for i in d["issues"]],
                     [print(f"  [UNREGISTERED] {u['path']}") for u in d["unregistered"]],
                 ))
                 return 0 if res["ok"] else 1
+            elif sc == "rule-list":
+                rows = core.list_audio_routing_rules()
+                _emit(rows, as_json, lambda rs: (
+                    print("(등록된 상태 BGM 분기 규칙 없음)") if not rs else [
+                        print(
+                            f"[P{r['priority']:3d}] {r['id']:24s} | {'ON ' if r.get('enabled', True) else 'OFF'} | "
+                            f"{r['condition']:16s} | {r['transition_sec']:.2f}s | -> {r['track_id'] or '(무음)'} ({r['track_korean_name']})"
+                        )
+                        for r in rs
+                    ]
+                ))
+            elif sc == "rule-set":
+                res = core.upsert_audio_routing_rule(
+                    args.rule_id,
+                    track_id=args.track_id,
+                    label=args.label,
+                    condition=args.condition,
+                    priority=args.priority,
+                    screen=args.screen,
+                    map_ids=args.map_ids,
+                    world_flag=args.world_flag,
+                    target_monster_id=args.target_monster_id,
+                    transition_sec=args.transition_sec,
+                    enabled=args.enabled,
+                    description=args.description,
+                )
+                _emit(res, as_json)
+            elif sc == "rule-delete":
+                res = core.delete_audio_routing_rule(args.rule_id)
+                _emit(res, as_json)
             return 0
 
     except Exception as e:

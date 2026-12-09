@@ -7,6 +7,7 @@
 #include <vector>
 
 class ResourceManager;
+class AudioManager;
 class DataManager;
 class MapManager;
 class EntityManager;
@@ -33,10 +34,12 @@ public:
     int Run(bool smokeTest = false);
     int RunHeadlessRLEnv();
     bool IsHeadless() const { return m_headless; }
+    bool IsSmokeTest() const { return m_smokeTest; }
     void StepHeadlessSimulation(float dt);
 
     // Sub-manager accessors
     ResourceManager& Resources();
+    AudioManager& Audio();
     DataManager& Data();
     MapManager& Map();
     EntityManager& Entities();
@@ -95,6 +98,7 @@ private:
     int m_screenHeight = 720;
     GameScreen m_screen = GameScreen::Title;
     bool m_headless = false;
+    bool m_smokeTest = false;
     bool m_shouldQuit = false;
     bool m_devModeEnabled = false;
     bool m_devGodMode = false;
@@ -106,6 +110,7 @@ private:
     // Concrete sub-managers owned by the single GameManager
     std::unique_ptr<DataManager> m_dataManager;
     std::unique_ptr<ResourceManager> m_resourceManager;
+    std::unique_ptr<AudioManager> m_audioManager;
     std::unique_ptr<MapManager> m_mapManager;
     std::unique_ptr<EconomyManager> m_economyManager;
     std::unique_ptr<QuestManager> m_questManager;

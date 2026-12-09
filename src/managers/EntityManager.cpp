@@ -1,6 +1,7 @@
 #include "managers/EntityManager.h"
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
+#include "managers/AudioManager.h"
 #include "managers/MapManager.h"
 #include "managers/CombatManager.h"
 #include "managers/EconomyManager.h"
@@ -801,6 +802,7 @@ void EntityManager::MarkNamedMonsterDefeated(const std::string& monsterId) {
     if (m_defeatedNamedMonsters.insert(monsterId).second) {
         GameManager::Get().Save().TriggerAutoSave();
     }
+    GameManager::Get().Audio().SyncBgmImmediate();
 }
 
 bool EntityManager::IsNamedMonsterDefeated(const std::string& monsterId) const {
@@ -1461,6 +1463,32 @@ int EntityManager::GetAlertedGuardCount() const {
     return cnt;
 }
 
+bool EntityManager::HasChasingGuard() const {
+    return GetAlertedGuardCount() > 0;
+}
+
+bool EntityManager::IsCaptainAlertActive(const std::string& captainSpecId) const {
+    const auto& data = GameManager::Get().Data();
+    for (const auto& m : m_monsters) {
+        if (!m.alive) continue;
+        const MonsterSpec* spec = data.GetMonsterSpec(m.specId);
+        if (!spec) continue;
+        bool matchesCaptain = captainSpecId.empty() ? (spec->aiRole == "captain") : (m.specId == captainSpecId);
+        if (!matchesCaptain) continue;
+        if (m_captainAlerted ||
+            m.alertState == GuardAlertState::Alerted ||
+            m.alertState == GuardAlertState::Combat) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool EntityManager::IsBossAliveOnCurrentMap(const std::string& bossId) const {
+    if (!m_boss.active || !m_boss.alive) return false;
+    return bossId.empty() || m_boss.specId == bossId;
+}
+
 void EntityManager::PropagateGuardAlert(size_t sourceIdx) {
     if (sourceIdx >= m_monsters.size()) return;
     const auto& data = GameManager::Get().Data();
@@ -1540,6 +1568,9 @@ void EntityManager::PropagateGuardAlert(size_t sourceIdx) {
                 data.FormatText("toast.stealth_spotted_captain", {captainName}), RED, 3.8f);
         }
     }
+
+    // Immediate zero-delay BGM sync when guard spots player or alert reaches captain
+    GameManager::Get().Audio().SyncBgmImmediate();
 }
 
 void EntityManager::UpdateGuardMonster(size_t idx, MonsterEntity& m, const MonsterSpec& spec, float dt) {

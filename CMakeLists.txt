@@ -34,6 +34,7 @@ add_executable(${PROJECT_NAME}
     src/core/RLPolicyModel.cpp
     src/core/Win32Ime.cpp
     src/managers/ResourceManager.cpp
+    src/managers/AudioManager.cpp
     src/managers/DataManager.cpp
     src/managers/MapManager.cpp
     src/managers/EntityManager.cpp
