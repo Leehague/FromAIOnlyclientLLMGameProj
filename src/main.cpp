@@ -1,5 +1,12 @@
 #include "core/GameManager.h"
+#ifdef JANGBAEK_ENABLE_SMOKE_TEST
+#include "dev/SmokeTestRunner.h"
+#endif
+#ifdef JANGBAEK_ENABLE_RL_ENV
+#include "dev/HeadlessRLEnvRunner.h"
+#endif
 #include <cstring>
+#include <iostream>
 
 int main(int argc, char* argv[]) {
     bool smokeTest = false;
@@ -14,12 +21,28 @@ int main(int argc, char* argv[]) {
             devMode = true;
         }
     }
+
     // Single entry point through the Singleton unified GameManager
     if (rlEnv) {
-        return GameManager::Get().RunHeadlessRLEnv();
+#ifdef JANGBAEK_ENABLE_RL_ENV
+        return HeadlessRLEnvRunner::Run(GameManager::Get());
+#else
+        std::cerr << "[JangbaekRPG] --rl-env is disabled in this shipping build.\n";
+        return 2;
+#endif
     }
+
+    if (smokeTest) {
+#ifdef JANGBAEK_ENABLE_SMOKE_TEST
+        return SmokeTestRunner::Run(GameManager::Get());
+#else
+        std::cerr << "[JangbaekRPG] --smoke-test is disabled in this shipping build.\n";
+        return 2;
+#endif
+    }
+
     if (devMode) {
         GameManager::Get().SetDevModeEnabled(true);
     }
-    return GameManager::Get().Run(smokeTest);
+    return GameManager::Get().Run();
 }

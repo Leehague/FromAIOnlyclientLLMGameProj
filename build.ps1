@@ -1,6 +1,7 @@
 param(
     [switch]$Run,
     [switch]$SmokeTest,
+    [switch]$Shipping,
     [string]$Config = "Release"
 )
 
@@ -19,8 +20,25 @@ if (-not $cmake) {
 
 Write-Host "[Build] Using CMake: $cmake" -ForegroundColor Cyan
 
-if (-not (Test-Path "build\CMakeCache.txt")) {
-    & $cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+$wantDevFlag = if ($Shipping) { "OFF" } else { "ON" }
+$needConfigure = -not (Test-Path "build\CMakeCache.txt")
+if (-not $needConfigure) {
+    $cacheText = Get-Content "build\CMakeCache.txt" -Raw
+    if ($cacheText -notmatch "JANGBAEK_ENABLE_SMOKE_TEST:BOOL=$wantDevFlag" -or
+        $cacheText -notmatch "JANGBAEK_ENABLE_RL_ENV:BOOL=$wantDevFlag") {
+        $needConfigure = $true
+    }
+}
+
+if ($needConfigure) {
+    $modeLabel = if ($Shipping) { "SHIPPING (SmokeTest=OFF, RLEnv=OFF)" } else { "DEV/QA (SmokeTest=ON, RLEnv=ON)" }
+    Write-Host "[Build] Configuring CMake profile: $modeLabel" -ForegroundColor Yellow
+    & $cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+        "-DJANGBAEK_ENABLE_SMOKE_TEST=$wantDevFlag" `
+        "-DJANGBAEK_ENABLE_RL_ENV=$wantDevFlag"
+    if ($LASTEXITCODE -ne 0) {
+        throw "CMake configure failed with exit code $LASTEXITCODE"
+    }
 }
 
 & $cmake --build build --config $Config --parallel
@@ -32,7 +50,11 @@ $exe = Join-Path (Get-Location) "build\$Config\JangbaekRPG.exe"
 Write-Host "[Build] Executable ready: $exe" -ForegroundColor Green
 
 if ($SmokeTest) {
-    & $exe --smoke-test
+    if ($Shipping) {
+        Write-Warning "[Build] Skipping --smoke-test because -Shipping strips SmokeTestRunner."
+    } else {
+        & $exe --smoke-test
+    }
 } elseif ($Run) {
     & $exe
 }

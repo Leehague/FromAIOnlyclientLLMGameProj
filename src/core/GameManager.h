@@ -30,12 +30,18 @@ public:
     GameManager(GameManager&&) = delete;
     GameManager& operator=(GameManager&&) = delete;
 
-    // Main entry point (interactive mode, automated smoke-test mode, or headless RL simulation bridge)
-    int Run(bool smokeTest = false);
-    int RunHeadlessRLEnv();
+    // Main interactive game entry point
+    int Run();
+
+    // External runner lifecycle hooks (used by isolated src/dev/ SmokeTestRunner & HeadlessRLEnvRunner)
+    bool InitForExternalRunner(bool headless, bool smokeTest);
+    void ShutdownExternalRunner();
+    void UpdateFrame(float dt);
+    void RenderFrame();
+    void StepHeadlessSimulation(float dt);
+
     bool IsHeadless() const { return m_headless; }
     bool IsSmokeTest() const { return m_smokeTest; }
-    void StepHeadlessSimulation(float dt);
 
     // Sub-manager accessors
     ResourceManager& Resources();
@@ -62,6 +68,7 @@ public:
     void RequestExitDialog();
     void ConfirmQuit(bool saveBeforeQuit, int slot = 0);
     bool ShouldQuit() const { return m_shouldQuit; }
+    void SetShouldQuit(bool quit) { m_shouldQuit = quit; }
 
     GameScreen GetScreen() const { return m_screen; }
     void SetScreen(GameScreen s) { m_screen = s; }
@@ -89,10 +96,7 @@ private:
     void ResolveProjectBasePath();
     bool InitializeAllManagers();
     void ShutdownAllManagers();
-    void UpdateFrame(float dt);
-    void RenderFrame();
     void UpdateCamera(float dt);
-    int RunSmokeTestVerification();
 
     int m_screenWidth = 1280;
     int m_screenHeight = 720;

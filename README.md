@@ -11,6 +11,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest
 # Release 빌드 및 게임 실행
 powershell -ExecutionPolicy Bypass -File build.ps1 -Run
 
+# 배포용(Shipping) 빌드 (스모크 테스트 & 헤드리스 RL 학습 브릿지 컴파일 제외)
+powershell -ExecutionPolicy Bypass -File build.ps1 -Shipping
+
 # 이미 빌드된 실행 파일 직접 실행
 .\build\Release\JangbaekRPG.exe
 
@@ -100,8 +103,9 @@ flowchart TD
 ├── art_staging/              # [아트 모드] 시안 비교·피드백 전용 로컬 스테이징 폴더 (.gitignore, README.md만 추적)
 ├── tools/                    # generate_art.py + 기획자용 툴 (designer_core.py, designer_ui.py, designer_tool.py)
 └── src/
-    ├── main.cpp              # 단일 진입점 (GameManager::Get().Run)
-    ├── core/                 # Types.h, IManager.h, SpatialGrid.h, GameManager.h/.cpp
+    ├── main.cpp              # 단일 진입점 (GameManager::Get().Run / 조건부 dev 러너 분기)
+    ├── core/                 # Types.h, IManager.h, SpatialGrid.h, RLPolicyModel.h/.cpp, GameManager.h/.cpp
+    ├── dev/                  # 개발/QA 전용 격리 러너 (SmokeTestRunner, HeadlessRLEnvRunner — -Shipping 빌드 시 제외)
     └── managers/             # 12개 IManager 구현체 (Data, Resource, Audio, Input, Map, Economy, Quest, Entity, Combat, Skill, Save, UI)
 ```
 

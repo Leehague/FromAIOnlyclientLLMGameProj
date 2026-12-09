@@ -28,7 +28,11 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(raylib nlohmann_json)
 
-add_executable(${PROJECT_NAME}
+# Dev/QA runners (disable both for clean shipping builds via -DJANGBAEK_ENABLE_SMOKE_TEST=OFF -DJANGBAEK_ENABLE_RL_ENV=OFF)
+option(JANGBAEK_ENABLE_SMOKE_TEST "Compile built-in --smoke-test automated verification runner" ON)
+option(JANGBAEK_ENABLE_RL_ENV "Compile built-in --rl-env headless RL training bridge" ON)
+
+set(JANGBAEK_SOURCES
     src/main.cpp
     src/core/GameManager.cpp
     src/core/RLPolicyModel.cpp
@@ -46,6 +50,22 @@ add_executable(${PROJECT_NAME}
     src/managers/SaveManager.cpp
     src/managers/UIManager.cpp
 )
+
+if(JANGBAEK_ENABLE_SMOKE_TEST)
+    list(APPEND JANGBAEK_SOURCES src/dev/SmokeTestRunner.cpp)
+endif()
+if(JANGBAEK_ENABLE_RL_ENV)
+    list(APPEND JANGBAEK_SOURCES src/dev/HeadlessRLEnvRunner.cpp)
+endif()
+
+add_executable(${PROJECT_NAME} ${JANGBAEK_SOURCES})
+
+if(JANGBAEK_ENABLE_SMOKE_TEST)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE JANGBAEK_ENABLE_SMOKE_TEST=1)
+endif()
+if(JANGBAEK_ENABLE_RL_ENV)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE JANGBAEK_ENABLE_RL_ENV=1)
+endif()
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

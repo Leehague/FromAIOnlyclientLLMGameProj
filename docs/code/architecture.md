@@ -124,8 +124,10 @@ Shutdown (12 → 1):
    * `MapManager::PrepareVisibleChunks()`는 반드시 `BeginDrawing()` **직전**에 호출해 `BeginMode2D` 카메라 행렬이 FBO 전환으로 초기화되지 않도록 유지하며, 청크는 무색(`WHITE`)으로 베이크하고 `m_currentAmbientTint`는 드로우 시 적용한다.
    * `EntityManager`는 `SpatialGrid`(`src/core/SpatialGrid.h`, `512px = 16×16` 타일 섹터)로 몬스터·NPC를 색인해 활성 버블(`kActiveBubbleRadiusPx = 768px`) 외곽 AI를 Sleep시키고, `CombatManager`·`SkillManager`·`UIManager::RenderMinimap()`은 전역 배열 대신 공간 쿼리를 사용한다.
    * `MapManager::FindPath()`는 `LoadMap()` 시 1회 할당한 세대 스탬프(Generation-Stamped) 버퍼를 재사용하고 로컬 박스(`±24` 타일) 및 확장 상한(`maxExpandedNodes = 600`)으로 탐색 비용을 고정한다.
-6. **스모크 테스트(`--smoke-test`) & 헤드리스 RL 브릿지(`--rl-env`) 작성 규칙**:
-   * 격리된 테스트 슬롯(`93~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
+6. **스모크 테스트(`--smoke-test`) & 헤드리스 RL 브릿지(`--rl-env`) 분리 구조 (`src/dev/`) 및 배포 빌드 스트립**:
+   * 개발/QA 전용 진입 로직은 `GameManager`에서 완전히 분리되어 **`src/dev/SmokeTestRunner.{h,cpp}`**와 **`src/dev/HeadlessRLEnvRunner.{h,cpp}`**에 독립 클래스로 격리되며, `GameManager`는 순수 런타임 오케스트레이션(`~430줄`)과 최소 외부 러너 훅(`InitForExternalRunner`/`ShutdownExternalRunner`/`UpdateFrame`/`RenderFrame`)만 유지한다.
+   * `CMakeLists.txt`의 `JANGBAEK_ENABLE_SMOKE_TEST`(기본 `ON`) / `JANGBAEK_ENABLE_RL_ENV`(기본 `ON`) 옵션으로 컴파일·링크 여부를 제어하며, `powershell -ExecutionPolicy Bypass -File build.ps1 -Shipping`으로 배포 빌드 시 두 개발 러너를 바이너리에서 완전히 제외할 수 있다(순수 C++ 추론기 `RLPolicyModel`은 배포 빌드에도 유지).
+   * 스모크 테스트는 격리된 테스트 슬롯(`91~99`)을 사용하고 종료 전 `DeleteSave()`로 정리한다.
    * 전투·보호막 검증 등 결정론적 단언(Assertion) 직전에는 확률적 요소(예: `player.evasionPct`)를 일시 0으로 고정한 뒤 `RecalculatePlayerStats()`로 복원해 간헐적 RNG 실패를 방지한다. (`CombatManager::ApplyDamageToMonster`는 `rawDamage >= 5000` 초고화력 테스트 피해에서는 몬스터 회피 RNG를 우회해 결정론적 처치 테스트를 보장한다.)
    * **개발자 밸런스 테스트 모드 (`F10` / `--dev-mode`) & 실시간 핫리로드 (`F11`)**: `GameManager::HotReloadBalanceData()`는 `DataManager::ReloadBalanceSpecs()`(`player`/`monsters`/`bosses`/`skills`/`items`/`maps` JSON 재파싱) → `EntityManager::LoadBuiltInRLModels()` → `RecalculatePlayerStats()` → 현재 맵 생존 몬스터/보스 스펙 즉시 갱신 순서로 런타임 핫리로드를 수행한다.
    * 각 검증 실패 시 고유한 0이 아닌 종료 코드(`GameManager::RunSmokeTestVerification`)를 반환한다.
