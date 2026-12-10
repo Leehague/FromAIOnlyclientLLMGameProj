@@ -1181,6 +1181,7 @@ bool DataManager::LoadAudioConfig() {
             m_audioConfig.defaults.masterVolume = std::clamp(d.value("master_volume", 0.8f), 0.0f, 1.0f);
             m_audioConfig.defaults.bgmVolume = std::clamp(d.value("bgm_volume", 0.7f), 0.0f, 1.0f);
             m_audioConfig.defaults.sfxVolume = std::clamp(d.value("sfx_volume", 0.85f), 0.0f, 1.0f);
+            m_audioConfig.defaults.uiSfxVolume = std::clamp(d.value("ui_sfx_volume", m_audioConfig.defaults.sfxVolume), 0.0f, 1.0f);
             m_audioConfig.defaults.bgmFadeSec = std::clamp(d.value("bgm_fade_sec", 0.0f), 0.0f, 5.0f);
         }
 

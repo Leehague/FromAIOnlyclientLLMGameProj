@@ -172,8 +172,9 @@ void UIManager::RefreshSaveSlotCache() {
 void UIManager::OpenSystemMenu(int initialTab) {
     m_nameInputFocused = false;
     m_waitingRebind = false;
+    m_draggingAudioSlider = -1;
     m_settingsOpen = false;
-    m_systemMenuTab = (initialTab == 1) ? 1 : 0;
+    m_systemMenuTab = std::clamp(initialTab, 0, 2);
     RefreshSaveSlotCache();
     m_exitDialogOpen = true;
     BringPanelToFront("exit_panel");
@@ -205,6 +206,7 @@ void UIManager::OpenExitDialog() {
 void UIManager::CloseExitDialog() {
     m_exitDialogOpen = false;
     m_waitingRebind = false;
+    m_draggingAudioSlider = -1;
     if (m_draggingPanelId == "exit_panel") m_draggingPanelId.clear();
 }
 
@@ -3634,27 +3636,36 @@ void UIManager::RenderExitDialog() {
         tabY = utilY + utilH + 8.0f;
     }
 
-    // 2. Top Tab Bar: [Save / Load (Slots 1-3)] | [Keybinding Settings]
-    float tabGap = 12.0f;
-    float tabW = (panel.width - 48.0f - tabGap) * 0.5f;
+    // 2. Top Tab Bar: [Save / Load (Slots 1-N)] | [Keybinding Settings] | [Audio Volume Settings]
+    float tabGap = 10.0f;
+    float tabW = (panel.width - 48.0f - tabGap * 2.0f) / 3.0f;
     float tabH = 34.0f;
 
     Color tab0Bg = (m_systemMenuTab == 0) ? HanjiTheme::kIndigo : HanjiTheme::kWood;
     Color tab0Hv = (m_systemMenuTab == 0) ? HanjiTheme::kIndigoHover : HanjiTheme::kWoodHover;
     Color tab1Bg = (m_systemMenuTab == 1) ? HanjiTheme::kIndigo : HanjiTheme::kWood;
     Color tab1Hv = (m_systemMenuTab == 1) ? HanjiTheme::kIndigoHover : HanjiTheme::kWoodHover;
+    Color tab2Bg = (m_systemMenuTab == 2) ? HanjiTheme::kIndigo : HanjiTheme::kWood;
+    Color tab2Hv = (m_systemMenuTab == 2) ? HanjiTheme::kIndigoHover : HanjiTheme::kWoodHover;
 
     int totalSlots = std::max(SaveManager::kMaxManualSlots, static_cast<int>(m_saveSlotCache.size()));
     std::string tabSaveLabel = data.FormatText("sysmenu.tab_save_load_dyn", {std::to_string(totalSlots)});
     if (DrawButton(Rectangle{panel.x + 24.0f, tabY, tabW, tabH},
                    tabSaveLabel, tab0Bg, tab0Hv, true)) {
         m_waitingRebind = false;
+        m_draggingAudioSlider = -1;
         m_systemMenuTab = 0;
         RefreshSaveSlotCache();
     }
     if (DrawButton(Rectangle{panel.x + 24.0f + tabW + tabGap, tabY, tabW, tabH},
                    data.GetText("sysmenu.tab_keybinds"), tab1Bg, tab1Hv, true)) {
+        m_draggingAudioSlider = -1;
         m_systemMenuTab = 1;
+    }
+    if (DrawButton(Rectangle{panel.x + 24.0f + (tabW + tabGap) * 2.0f, tabY, tabW, tabH},
+                   data.GetText("sysmenu.tab_audio"), tab2Bg, tab2Hv, true)) {
+        m_waitingRebind = false;
+        m_systemMenuTab = 2;
     }
 
     DrawLineEx(Vector2{panel.x + 22.0f, tabY + tabH + 8.0f},
@@ -3798,7 +3809,7 @@ void UIManager::RenderExitDialog() {
                                   delRect.width - 12.0f, 13.5f, HanjiTheme::kInkMuted, 10.0f, 1);
             }
         }
-    } else {
+    } else if (m_systemMenuTab == 1) {
         // Tab 1: Integrated Gameplay Settings (Auto/Manual Looting) + Keybinding Settings (3 columns)
         const bool autoLoot = input.IsAutoLootEnabled();
         std::string lootKeyName = InputManager::GetKeyDisplayName(input.GetPrimaryKey(InputAction::LootPickup));
@@ -3862,6 +3873,159 @@ void UIManager::RenderExitDialog() {
                 m_waitingRebind = true;
                 m_rebindTargetAction = b.action;
             }
+        }
+    } else {
+        // Tab 2: Master / BGM / Combat SFX / UI SFX Volume & Mute Controls (persisted in saves/audio_settings.json)
+        auto& audio = gm.Audio();
+        const bool canInteract = IsPanelInteractive("exit_panel") && m_draggingPanelId.empty();
+        Vector2 mp = GetMousePosition();
+
+        res.DrawTextKRFit(data.GetText("settings.audio_hint"),
+                          panel.x + 24.0f, bodyTop + 2.0f, panel.width - 48.0f, 13.5f, HanjiTheme::kInkSub, 10.5f, 0);
+
+        struct AudioChannelRow {
+            int index;
+            const char* labelKey;
+            const char* descKey;
+            Color accent;
+            float value;
+            bool muted;
+        };
+        const AudioChannelRow rows[4] = {
+            {0, "settings.audio_master_label", "settings.audio_master_desc", HanjiTheme::kSealRed, audio.GetMasterVolumeLevel(), audio.IsMasterMuted()},
+            {1, "settings.audio_bgm_label",    "settings.audio_bgm_desc",    HanjiTheme::kIndigo,  audio.GetBgmVolumeLevel(),    audio.IsBgmMuted()},
+            {2, "settings.audio_sfx_label",    "settings.audio_sfx_desc",    HanjiTheme::kBronze,  audio.GetSfxVolumeLevel(),    audio.IsSfxMuted()},
+            {3, "settings.audio_ui_label",     "settings.audio_ui_desc",     HanjiTheme::kJade,    audio.GetUiSfxVolumeLevel(),  audio.IsUiSfxMuted()}
+        };
+
+        auto applyChannelVol = [&](int idx, float val, bool persist) {
+            float snapped = std::round(std::clamp(val, 0.0f, 1.0f) * 100.0f) / 100.0f;
+            if (idx == 0)      audio.SetMasterVolumeLevel(snapped, persist);
+            else if (idx == 1) audio.SetBgmVolumeLevel(snapped, persist);
+            else if (idx == 2) audio.SetSfxVolumeLevel(snapped, persist);
+            else if (idx == 3) audio.SetUiSfxVolumeLevel(snapped, persist);
+        };
+        auto toggleChannelMute = [&](int idx) {
+            if (idx == 0)      audio.SetMasterMuted(!audio.IsMasterMuted(), true);
+            else if (idx == 1) audio.SetBgmMuted(!audio.IsBgmMuted(), true);
+            else if (idx == 2) audio.SetSfxMuted(!audio.IsSfxMuted(), true);
+            else if (idx == 3) audio.SetUiSfxMuted(!audio.IsUiSfxMuted(), true);
+        };
+
+        const float actionBarH = 36.0f;
+        const float actionBarY = footerTop - actionBarH - 10.0f;
+        const float cardStartY = bodyTop + 28.0f;
+        const float availCardsH = std::max(220.0f, actionBarY - cardStartY - 12.0f);
+        const float cardGap = 10.0f;
+        const float cardH = (availCardsH - cardGap * 3.0f) / 4.0f;
+        const float cardW = panel.width - 48.0f;
+
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && m_draggingAudioSlider >= 0) {
+            audio.SaveUserSettings();
+            m_draggingAudioSlider = -1;
+        }
+
+        for (const auto& ch : rows) {
+            Rectangle card{panel.x + 24.0f, cardStartY + ch.index * (cardH + cardGap), cardW, cardH};
+            const bool effectiveMuted = ch.muted || (ch.index > 0 && audio.IsMasterMuted());
+            DrawHanjiCard(card, !effectiveMuted, effectiveMuted ? HanjiTheme::kCardBorder : ch.accent);
+
+            // Left title + description
+            const float textW = 310.0f;
+            res.DrawTextKRFit(data.GetText(ch.labelKey), card.x + 16.0f, card.y + card.height * 0.5f - 22.0f,
+                              textW, 16.5f, effectiveMuted ? HanjiTheme::kInkMuted : HanjiTheme::kInkDark, 12.0f, 0);
+            res.DrawTextKRFit(data.GetText(ch.descKey), card.x + 16.0f, card.y + card.height * 0.5f + 5.0f,
+                              textW + 12.0f, 12.0f, HanjiTheme::kInkSub, 9.5f, 0);
+
+            // Right-side controls: [-] [=====O-----] [+] [ 80% ] [켜짐/음소거]
+            const float ctrlH = 32.0f;
+            const float ctrlY = card.y + (card.height - ctrlH) * 0.5f;
+            const float muteW = 86.0f;
+            const float pctW = 68.0f;
+            const float stepW = 34.0f;
+            const float gap = 8.0f;
+
+            const float muteX = card.x + card.width - 14.0f - muteW;
+            const float pctX = muteX - gap - pctW;
+            const float plusX = pctX - gap - stepW;
+            const float minusX = card.x + textW + 34.0f;
+            const float sliderX = minusX + stepW + gap;
+            const float sliderW = std::max(120.0f, plusX - gap - sliderX);
+
+            if (DrawButton(Rectangle{minusX, ctrlY, stepW, ctrlH}, "-", HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
+                applyChannelVol(ch.index, ch.value - 0.10f, true);
+                if (ch.index == 2) audio.PlaySfx("sfx_sword_slash");
+                else if (ch.index == 3) audio.PlaySfx("sfx_ui_click");
+            }
+
+            Rectangle sliderHit{sliderX - 4.0f, ctrlY, sliderW + 8.0f, ctrlH};
+            Rectangle sliderTrack{sliderX, card.y + card.height * 0.5f - 6.0f, sliderW, 12.0f};
+            if (canInteract) {
+                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, sliderHit)) {
+                    m_draggingAudioSlider = ch.index;
+                }
+                if (m_draggingAudioSlider == ch.index && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                    float t = std::clamp((mp.x - sliderTrack.x) / std::max(1.0f, sliderTrack.width), 0.0f, 1.0f);
+                    applyChannelVol(ch.index, t, false);
+                }
+            }
+
+            float curVal = (ch.index == 0) ? audio.GetMasterVolumeLevel()
+                         : (ch.index == 1) ? audio.GetBgmVolumeLevel()
+                         : (ch.index == 2) ? audio.GetSfxVolumeLevel()
+                                           : audio.GetUiSfxVolumeLevel();
+            DrawRectangleRounded(sliderTrack, 0.45f, 6, Color{196, 184, 158, 240});
+            DrawRectangleRoundedLinesEx(sliderTrack, 0.45f, 6, 1.2f, HanjiTheme::kBorder);
+
+            float fillW = sliderTrack.width * curVal;
+            if (fillW > 2.0f) {
+                Color fillCol = effectiveMuted ? Color{148, 140, 126, 210} : ch.accent;
+                DrawRectangleRounded(Rectangle{sliderTrack.x, sliderTrack.y, fillW, sliderTrack.height}, 0.45f, 6, fillCol);
+            }
+            float knobX = sliderTrack.x + fillW;
+            float knobY = sliderTrack.y + sliderTrack.height * 0.5f;
+            DrawCircleV(Vector2{knobX, knobY}, 9.5f, HanjiTheme::kInkDark);
+            DrawCircleV(Vector2{knobX, knobY}, 7.2f, effectiveMuted ? Color{176, 168, 152, 255} : Color{250, 242, 222, 255});
+            DrawCircleV(Vector2{knobX, knobY}, 3.2f, effectiveMuted ? HanjiTheme::kInkMuted : ch.accent);
+
+            if (DrawButton(Rectangle{plusX, ctrlY, stepW, ctrlH}, "+", HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
+                applyChannelVol(ch.index, ch.value + 0.10f, true);
+                if (ch.index == 2) audio.PlaySfx("sfx_sword_slash");
+                else if (ch.index == 3) audio.PlaySfx("sfx_ui_click");
+            }
+
+            // Percentage / Muted badge
+            Rectangle pctRect{pctX, ctrlY + 1.0f, pctW, ctrlH - 2.0f};
+            DrawRectangleRounded(pctRect, 0.16f, 4, Color{234, 224, 198, 240});
+            DrawRectangleRoundedLinesEx(pctRect, 0.16f, 4, 1.0f, HanjiTheme::kCardBorder);
+            std::string pctText = ch.muted
+                ? data.GetText("settings.audio_muted_badge")
+                : (std::to_string(static_cast<int>(std::round(curVal * 100.0f))) + "%");
+            res.DrawTextKRFit(pctText, pctRect.x + 4.0f, pctRect.y + 7.0f, pctRect.width - 8.0f, 14.0f,
+                              ch.muted ? HanjiTheme::kSealRed : HanjiTheme::kInkDark, 10.5f, 1);
+
+            // Mute toggle button
+            const std::string& muteLabel = ch.muted ? data.GetText("settings.audio_mute") : data.GetText("settings.audio_unmute");
+            Color muteBg = ch.muted ? HanjiTheme::kSealRed : HanjiTheme::kJade;
+            Color muteHv = ch.muted ? HanjiTheme::kSealHover : HanjiTheme::kJadeHover;
+            if (DrawButton(Rectangle{muteX, ctrlY, muteW, ctrlH}, muteLabel, muteBg, muteHv, true)) {
+                toggleChannelMute(ch.index);
+            }
+        }
+
+        // Bottom Audio Utility Row (Test Combat SFX / Test UI SFX / Reset Defaults)
+        if (DrawButton(Rectangle{panel.x + 24.0f, actionBarY, 186.0f, actionBarH},
+                       data.GetText("settings.audio_test_sfx"), HanjiTheme::kBronze, HanjiTheme::kBronzeHover, true)) {
+            audio.PlaySfx("sfx_sword_slash");
+        }
+        if (DrawButton(Rectangle{panel.x + 220.0f, actionBarY, 176.0f, actionBarH},
+                       data.GetText("settings.audio_test_ui"), HanjiTheme::kJade, HanjiTheme::kJadeHover, true)) {
+            audio.PlaySfx("sfx_loot_pickup");
+        }
+        if (DrawButton(Rectangle{panel.x + panel.width - 204.0f, actionBarY, 180.0f, actionBarH},
+                       data.GetText("settings.audio_reset_btn"), HanjiTheme::kSealRed, HanjiTheme::kSealHover, true)) {
+            audio.ResetVolumeSettings(true);
+            PushToast(data.GetText("toast.audio_reset"), GOLD, 2.2f);
         }
     }
 

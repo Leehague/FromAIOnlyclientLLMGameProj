@@ -2140,6 +2140,42 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
         std::cout << "[SmokeTest] Data-Driven SFX Voice Pool (" << gm.Audio().GetPreloadedSfxCount()
                   << " clips, " << gm.Audio().GetSfxGroupCount()
                   << " groups, variant rotation & cooldown guard) verified\n";
+
+        // Verify 4-Channel Audio Volume Controls (Master / BGM / Combat SFX / UI SFX), Mute & Settings Persistence
+        const std::string tmpAudioCfg = (fs::path(gm.GetBasePath()) / "saves" / "_smoke_audio_settings.json").string();
+        gm.Audio().SetMasterVolumeLevel(0.60f, false);
+        gm.Audio().SetBgmVolumeLevel(0.50f, false);
+        gm.Audio().SetSfxVolumeLevel(0.75f, false);
+        gm.Audio().SetUiSfxVolumeLevel(0.40f, false);
+        gm.Audio().SetBgmMuted(true, false);
+        gm.Audio().SetUiSfxMuted(false, false);
+        if (gm.Audio().GetEffectiveBgmGain() > 0.001f ||
+            std::fabs(gm.Audio().GetEffectiveSfxGain(false) - 0.45f) > 0.01f ||
+            std::fabs(gm.Audio().GetEffectiveSfxGain(true) - 0.24f) > 0.01f) {
+            std::cerr << "[SmokeTest] FAIL: Audio channel effective gains mismatch\n";
+            return 191;
+        }
+        if (!gm.Audio().SaveUserSettings(tmpAudioCfg)) {
+            std::cerr << "[SmokeTest] FAIL: Could not save audio user settings to " << tmpAudioCfg << "\n";
+            return 191;
+        }
+        gm.Audio().ResetVolumeSettings(false);
+        if (!gm.Audio().LoadUserSettings(tmpAudioCfg) ||
+            !gm.Audio().IsBgmMuted() ||
+            std::fabs(gm.Audio().GetMasterVolumeLevel() - 0.60f) > 0.01f ||
+            std::fabs(gm.Audio().GetSfxVolumeLevel() - 0.75f) > 0.01f ||
+            std::fabs(gm.Audio().GetUiSfxVolumeLevel() - 0.40f) > 0.01f) {
+            std::cerr << "[SmokeTest] FAIL: Audio settings persistence round-trip mismatch\n";
+            std::error_code ec;
+            std::filesystem::remove(tmpAudioCfg, ec);
+            return 191;
+        }
+        {
+            std::error_code ec;
+            std::filesystem::remove(tmpAudioCfg, ec);
+        }
+        gm.Audio().ResetVolumeSettings(false);
+        std::cout << "[SmokeTest] 4-Channel Audio Volume (Master/BGM/Combat SFX/UI SFX), Mute & JSON Persistence verified\n";
     }
 
     // Test New-Journey Automatic Save Slot Allocation (never clobbers occupied slots) + Ground Loot Auto/Manual Modes

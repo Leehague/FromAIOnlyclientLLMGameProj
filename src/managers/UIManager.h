@@ -154,7 +154,8 @@ private:
     bool m_settingsOpen = false;
     bool m_exitDialogOpen = false;
     bool m_updateNoticeModalOpen = false;
-    int m_systemMenuTab = 0; // 0=Save/Load Slots, 1=Keybinding Settings
+    int m_systemMenuTab = 0; // 0=Save/Load Slots, 1=Keybinding Settings, 2=Audio Volume Settings
+    int m_draggingAudioSlider = -1; // -1=none, 0=Master, 1=BGM, 2=Combat SFX, 3=UI SFX
     std::vector<SaveSlotSummary> m_saveSlotCache;
     int m_saveSlotScrollOffset = 0;
 

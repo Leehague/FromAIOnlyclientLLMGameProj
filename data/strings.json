@@ -567,6 +567,23 @@
     "ui.inv_quickslot_badge_fmt": "{0} [{1}]",
     "ui.inv_quickslot_empty": "비어 있음",
     "toast.quick_item_cleared": "소비 슬롯 {0}을(를) 비웠습니다.",
-    "toast.quick_item_swapped": "소비 슬롯 {0} ↔ {1} 위치를 교체했습니다. ([{2}])"
+    "toast.quick_item_swapped": "소비 슬롯 {0} ↔ {1} 위치를 교체했습니다. ([{2}])",
+    "sysmenu.tab_audio": "음향 · 음량 설정",
+    "settings.audio_hint": "슬라이더를 클릭·드래그하거나 -/+ 버튼으로 음량을 조절하세요. 변경 사항은 자동 저장됩니다.",
+    "settings.audio_master_label": "전체 음량 (Master)",
+    "settings.audio_master_desc": "게임 내 모든 배경음악과 효과음의 전체 출력 크기를 조절합니다.",
+    "settings.audio_bgm_label": "배경음악 (BGM)",
+    "settings.audio_bgm_desc": "지역 테마, 한양 추포령·포졸 추격·포두 대장 경보 등 배경음악 음량",
+    "settings.audio_sfx_label": "전투 · 행동 효과음 (SFX)",
+    "settings.audio_sfx_desc": "검격, 타격, 도술 시전, 구르기, 경공, 몬스터 사망 및 보스 포효 음량",
+    "settings.audio_ui_label": "UI · 알림 효과음 (UI SFX)",
+    "settings.audio_ui_desc": "버튼 클릭, 아이템 루팅, 엽전 거래, 강화, 의뢰 완료, 레벨업 알림음",
+    "settings.audio_mute": "음소거",
+    "settings.audio_unmute": "켜짐",
+    "settings.audio_muted_badge": "음소거",
+    "settings.audio_test_sfx": "전투 효과음 테스트",
+    "settings.audio_test_ui": "UI 효과음 테스트",
+    "settings.audio_reset_btn": "음량 기본값 복원",
+    "toast.audio_reset": "음향 설정을 기본값으로 복원했습니다."
   }
 }

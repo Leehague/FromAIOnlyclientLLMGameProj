@@ -854,6 +854,7 @@ struct AudioDefaultsSpec {
     float masterVolume = 0.8f;
     float bgmVolume = 0.7f;
     float sfxVolume = 0.85f;
+    float uiSfxVolume = 0.85f;
     float bgmFadeSec = 0.0f;
 };
 

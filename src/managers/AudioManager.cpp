@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <nlohmann/json.hpp>
 
 namespace fs = std::filesystem;
 
@@ -35,6 +37,15 @@ bool AudioManager::Init() {
     m_masterVolume = cfg.defaults.masterVolume;
     m_bgmVolume = cfg.defaults.bgmVolume;
     m_sfxVolume = cfg.defaults.sfxVolume;
+    m_uiSfxVolume = cfg.defaults.uiSfxVolume;
+    m_masterMuted = false;
+    m_bgmMuted = false;
+    m_sfxMuted = false;
+    m_uiSfxMuted = false;
+
+    if (!gm.IsHeadless() && !gm.IsSmokeTest()) {
+        LoadUserSettings();
+    }
 
     m_activeRuleId.clear();
     m_activeTrackId.clear();
@@ -54,7 +65,7 @@ bool AudioManager::Init() {
         }
         m_audioDeviceReady = IsAudioDeviceReady();
         if (m_audioDeviceReady) {
-            SetMasterVolume(m_masterVolume);
+            SetMasterVolume(m_masterMuted ? 0.0f : m_masterVolume);
         } else {
             std::cerr << "[AudioManager] Audio device unavailable; continuing silently.\n";
         }
@@ -111,12 +122,14 @@ void AudioManager::PreloadStreamsFromConfig() {
             if (!m_audioDeviceReady) {
                 continue;
             }
+            const bool trackIsUiBus = (track.bus == "ui" || track.targetType == "ui");
             auto it = m_sfxPool.find(track.id);
             if (it != m_sfxPool.end() && it->second.valid && it->second.resolvedPath == normPath) {
                 it->second.baseVolume = track.volume;
                 it->second.pitchMin = track.pitchMin;
                 it->second.pitchMax = track.pitchMax;
                 it->second.cooldownSec = track.cooldownSec;
+                it->second.isUiBus = trackIsUiBus;
                 continue;
             }
             if (it != m_sfxPool.end()) {
@@ -149,6 +162,7 @@ void AudioManager::PreloadStreamsFromConfig() {
                 entry.pitchMax = track.pitchMax;
                 entry.cooldownSec = track.cooldownSec;
                 entry.maxVoices = std::clamp(track.maxVoices, 1, 8);
+                entry.isUiBus = trackIsUiBus;
                 entry.aliases.reserve(static_cast<size_t>(std::max(0, entry.maxVoices - 1)));
                 for (int v = 1; v < entry.maxVoices; ++v) {
                     Sound al = LoadSoundAlias(entry.baseSound);
@@ -280,6 +294,15 @@ bool AudioManager::ReloadFromData() {
     m_masterVolume = cfg.defaults.masterVolume;
     m_bgmVolume = cfg.defaults.bgmVolume;
     m_sfxVolume = cfg.defaults.sfxVolume;
+    m_uiSfxVolume = cfg.defaults.uiSfxVolume;
+    m_masterMuted = false;
+    m_bgmMuted = false;
+    m_sfxMuted = false;
+    m_uiSfxMuted = false;
+
+    if (!gm.IsHeadless() && !gm.IsSmokeTest()) {
+        LoadUserSettings();
+    }
     if (m_audioDeviceReady) {
         SetMasterVolume(m_masterVolume);
     }
@@ -360,9 +383,23 @@ AudioBgmDecision AudioManager::EvaluateDesiredBgm() const {
 
 float AudioManager::ComputeTrackGain(const std::string& trackId) const {
     if (trackId.empty()) return 0.0f;
+    if (m_masterMuted || m_bgmMuted) return 0.0f;
     auto it = m_musicPool.find(trackId);
     float trackVol = (it != m_musicPool.end()) ? it->second.baseVolume : 0.8f;
     return std::clamp(m_bgmVolume * trackVol, 0.0f, 1.0f);
+}
+
+float AudioManager::GetEffectiveBgmGain() const {
+    if (m_masterMuted || m_bgmMuted) return 0.0f;
+    return std::clamp(m_masterVolume * m_bgmVolume, 0.0f, 1.0f);
+}
+
+float AudioManager::GetEffectiveSfxGain(bool uiBus) const {
+    if (m_masterMuted) return 0.0f;
+    if (uiBus) {
+        return m_uiSfxMuted ? 0.0f : std::clamp(m_masterVolume * m_uiSfxVolume, 0.0f, 1.0f);
+    }
+    return m_sfxMuted ? 0.0f : std::clamp(m_masterVolume * m_sfxVolume, 0.0f, 1.0f);
 }
 
 void AudioManager::ApplyBgmDecision(const AudioBgmDecision& decision) {
@@ -494,7 +531,7 @@ void AudioManager::Update(float dt) {
 
 void AudioManager::RefreshActiveStreamVolumes() {
     if (!m_audioDeviceReady) return;
-    SetMasterVolume(m_masterVolume);
+    SetMasterVolume(m_masterMuted ? 0.0f : m_masterVolume);
     if (m_fadeDuration <= 0.0f && !m_activeTrackId.empty()) {
         auto it = m_musicPool.find(m_activeTrackId);
         if (it != m_musicPool.end() && it->second.valid) {
@@ -503,18 +540,131 @@ void AudioManager::RefreshActiveStreamVolumes() {
     }
 }
 
-void AudioManager::SetMasterVolumeLevel(float v) {
+std::filesystem::path AudioManager::GetUserSettingsPath() const {
+    return fs::path(GameManager::Get().GetBasePath()) / "saves" / "audio_settings.json";
+}
+
+bool AudioManager::SaveUserSettings(const std::string& overridePath) const {
+    fs::path path = overridePath.empty() ? GetUserSettingsPath() : fs::path(overridePath);
+    try {
+        if (path.has_parent_path()) {
+            std::error_code ec;
+            fs::create_directories(path.parent_path(), ec);
+        }
+        nlohmann::json j;
+        j["version"] = 1;
+        j["master_volume"] = m_masterVolume;
+        j["bgm_volume"] = m_bgmVolume;
+        j["sfx_volume"] = m_sfxVolume;
+        j["ui_sfx_volume"] = m_uiSfxVolume;
+        j["master_muted"] = m_masterMuted;
+        j["bgm_muted"] = m_bgmMuted;
+        j["sfx_muted"] = m_sfxMuted;
+        j["ui_sfx_muted"] = m_uiSfxMuted;
+
+        fs::path tmpPath = path;
+        tmpPath += ".tmp";
+        {
+            std::ofstream ofs(tmpPath, std::ios::binary | std::ios::trunc);
+            if (!ofs.is_open()) return false;
+            ofs << j.dump(2) << "\n";
+            ofs.flush();
+            if (!ofs.good()) return false;
+        }
+        std::error_code ec;
+        fs::rename(tmpPath, path, ec);
+        if (ec) {
+            fs::copy_file(tmpPath, path, fs::copy_options::overwrite_existing, ec);
+            fs::remove(tmpPath, ec);
+            if (ec) return false;
+        }
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool AudioManager::LoadUserSettings(const std::string& overridePath) {
+    fs::path path = overridePath.empty() ? GetUserSettingsPath() : fs::path(overridePath);
+    std::error_code ec;
+    if (!fs::exists(path, ec)) return false;
+    try {
+        std::ifstream ifs(path, std::ios::binary);
+        if (!ifs.is_open()) return false;
+        nlohmann::json j = nlohmann::json::parse(ifs);
+        if (!j.is_object()) return false;
+
+        m_masterVolume = std::clamp(j.value("master_volume", m_masterVolume), 0.0f, 1.0f);
+        m_bgmVolume = std::clamp(j.value("bgm_volume", m_bgmVolume), 0.0f, 1.0f);
+        m_sfxVolume = std::clamp(j.value("sfx_volume", m_sfxVolume), 0.0f, 1.0f);
+        m_uiSfxVolume = std::clamp(j.value("ui_sfx_volume", m_uiSfxVolume), 0.0f, 1.0f);
+        m_masterMuted = j.value("master_muted", false);
+        m_bgmMuted = j.value("bgm_muted", false);
+        m_sfxMuted = j.value("sfx_muted", false);
+        m_uiSfxMuted = j.value("ui_sfx_muted", false);
+        RefreshActiveStreamVolumes();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void AudioManager::SetMasterVolumeLevel(float v, bool persist) {
     m_masterVolume = std::clamp(v, 0.0f, 1.0f);
     RefreshActiveStreamVolumes();
+    if (persist) SaveUserSettings();
 }
 
-void AudioManager::SetBgmVolumeLevel(float v) {
+void AudioManager::SetBgmVolumeLevel(float v, bool persist) {
     m_bgmVolume = std::clamp(v, 0.0f, 1.0f);
     RefreshActiveStreamVolumes();
+    if (persist) SaveUserSettings();
 }
 
-void AudioManager::SetSfxVolumeLevel(float v) {
+void AudioManager::SetSfxVolumeLevel(float v, bool persist) {
     m_sfxVolume = std::clamp(v, 0.0f, 1.0f);
+    if (persist) SaveUserSettings();
+}
+
+void AudioManager::SetUiSfxVolumeLevel(float v, bool persist) {
+    m_uiSfxVolume = std::clamp(v, 0.0f, 1.0f);
+    if (persist) SaveUserSettings();
+}
+
+void AudioManager::SetMasterMuted(bool muted, bool persist) {
+    m_masterMuted = muted;
+    RefreshActiveStreamVolumes();
+    if (persist) SaveUserSettings();
+}
+
+void AudioManager::SetBgmMuted(bool muted, bool persist) {
+    m_bgmMuted = muted;
+    RefreshActiveStreamVolumes();
+    if (persist) SaveUserSettings();
+}
+
+void AudioManager::SetSfxMuted(bool muted, bool persist) {
+    m_sfxMuted = muted;
+    if (persist) SaveUserSettings();
+}
+
+void AudioManager::SetUiSfxMuted(bool muted, bool persist) {
+    m_uiSfxMuted = muted;
+    if (persist) SaveUserSettings();
+}
+
+void AudioManager::ResetVolumeSettings(bool persist) {
+    const auto& d = GameManager::Get().Data().GetAudioConfig().defaults;
+    m_masterVolume = d.masterVolume;
+    m_bgmVolume = d.bgmVolume;
+    m_sfxVolume = d.sfxVolume;
+    m_uiSfxVolume = d.uiSfxVolume;
+    m_masterMuted = false;
+    m_bgmMuted = false;
+    m_sfxMuted = false;
+    m_uiSfxMuted = false;
+    RefreshActiveStreamVolumes();
+    if (persist) SaveUserSettings();
 }
 
 bool AudioManager::HasSfx(const std::string& idOrGroup) const {
@@ -577,7 +727,13 @@ bool AudioManager::PlaySfx(const std::string& idOrGroup, float volumeScale) {
         StopSound(*chosenVoice);
     }
 
-    float vol = std::clamp(m_sfxVolume * entry.baseVolume * volumeScale, 0.0f, 1.0f);
+    const float busGain = entry.isUiBus
+                              ? (m_uiSfxMuted ? 0.0f : m_uiSfxVolume)
+                              : (m_sfxMuted ? 0.0f : m_sfxVolume);
+    const float vol = m_masterMuted ? 0.0f : std::clamp(busGain * entry.baseVolume * volumeScale, 0.0f, 1.0f);
+    if (vol <= 0.0001f) {
+        return true;
+    }
     float pitch = entry.pitchMin;
     if (entry.pitchMax > entry.pitchMin + 0.0001f) {
         float u = static_cast<float>(GetRandomValue(0, 1000)) * 0.001f;

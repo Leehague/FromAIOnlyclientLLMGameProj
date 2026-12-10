@@ -215,7 +215,10 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
     if (m.hp <= 0) {
         m.alive = false;
         m.respawnTimer = spec->respawnTime;
-        GameManager::Get().Audio().PlaySfx("sfx_monster_die");
+        const std::string mobDieSfx = "sfx_die_" + spec->id;
+        if (!GameManager::Get().Audio().PlaySfx(mobDieSfx)) {
+            GameManager::Get().Audio().PlaySfx("sfx_monster_die");
+        }
 
         int goldGain = static_cast<int>(std::round(spec->goldReward * (1.0f + player.goldBonusPct * 0.01f)));
         GameManager::Get().Economy().AddGold(goldGain);
@@ -290,7 +293,10 @@ void CombatManager::ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 from
     if (b.hp <= 0) {
         b.hp = 0;
         b.alive = false;
-        GameManager::Get().Audio().PlaySfx("sfx_monster_die");
+        const std::string bossDieSfx = "sfx_die_" + spec->id;
+        if (!GameManager::Get().Audio().PlaySfx(bossDieSfx)) {
+            GameManager::Get().Audio().PlaySfx("sfx_monster_die");
+        }
         ClearTransientEffects();
         if (GameManager::Get().IsHeadless()) {
             return;

@@ -4,6 +4,7 @@
 #include "core/Types.h"
 #include <raylib.h>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -29,13 +30,32 @@ public:
     // Pure rule evaluation (also safe in headless/smoke-test without an active OS audio device).
     AudioBgmDecision EvaluateDesiredBgm() const;
 
-    // Runtime volume controls (0.0 .. 1.0)
-    void SetMasterVolumeLevel(float v);
-    void SetBgmVolumeLevel(float v);
-    void SetSfxVolumeLevel(float v);
+    // Runtime volume & mute controls (0.0 .. 1.0) — Master / BGM / Combat-Action SFX / UI-Alert SFX
+    void SetMasterVolumeLevel(float v, bool persist = false);
+    void SetBgmVolumeLevel(float v, bool persist = false);
+    void SetSfxVolumeLevel(float v, bool persist = false);
+    void SetUiSfxVolumeLevel(float v, bool persist = false);
+    void SetMasterMuted(bool muted, bool persist = false);
+    void SetBgmMuted(bool muted, bool persist = false);
+    void SetSfxMuted(bool muted, bool persist = false);
+    void SetUiSfxMuted(bool muted, bool persist = false);
+    void ResetVolumeSettings(bool persist = true);
+
     float GetMasterVolumeLevel() const { return m_masterVolume; }
     float GetBgmVolumeLevel() const { return m_bgmVolume; }
     float GetSfxVolumeLevel() const { return m_sfxVolume; }
+    float GetUiSfxVolumeLevel() const { return m_uiSfxVolume; }
+    bool IsMasterMuted() const { return m_masterMuted; }
+    bool IsBgmMuted() const { return m_bgmMuted; }
+    bool IsSfxMuted() const { return m_sfxMuted; }
+    bool IsUiSfxMuted() const { return m_uiSfxMuted; }
+
+    float GetEffectiveBgmGain() const;
+    float GetEffectiveSfxGain(bool uiBus) const;
+
+    // User audio settings persistence (saves/audio_settings.json)
+    bool SaveUserSettings(const std::string& overridePath = "") const;
+    bool LoadUserSettings(const std::string& overridePath = "");
 
     // Data-driven SFX / UI playback (supports variant_of random groups, pitch_min..max, cooldown_sec, max_voices)
     bool PlaySfx(const std::string& idOrGroup, float volumeScale = 1.0f);
@@ -71,6 +91,7 @@ private:
         float pitchMax = 1.0f;
         float cooldownSec = 0.0f;
         int maxVoices = 4;
+        bool isUiBus = false;
         bool valid = false;
     };
 
@@ -80,6 +101,7 @@ private:
     void ApplyBgmDecision(const AudioBgmDecision& decision);
     float ComputeTrackGain(const std::string& trackId) const;
     void RefreshActiveStreamVolumes();
+    std::filesystem::path GetUserSettingsPath() const;
 
     bool m_audioDeviceReady = false;
     bool m_ownsAudioDevice = false;
@@ -88,6 +110,11 @@ private:
     float m_masterVolume = 0.8f;
     float m_bgmVolume = 0.7f;
     float m_sfxVolume = 0.85f;
+    float m_uiSfxVolume = 0.85f;
+    bool m_masterMuted = false;
+    bool m_bgmMuted = false;
+    bool m_sfxMuted = false;
+    bool m_uiSfxMuted = false;
 
     std::unordered_map<std::string, LoadedMusicEntry> m_musicPool;
     std::unordered_map<std::string, LoadedSfxEntry> m_sfxPool;
