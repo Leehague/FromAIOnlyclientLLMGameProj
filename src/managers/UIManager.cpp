@@ -8,6 +8,7 @@
 #include "managers/SkillManager.h"
 #include "managers/InputManager.h"
 #include "managers/SaveManager.h"
+#include "managers/AudioManager.h"
 #include "core/GameManager.h"
 #include "core/PatchClient.h"
 #include "core/Version.h"
@@ -1184,7 +1185,11 @@ bool UIManager::DrawButton(Rectangle rect, const std::string& label, Color bg, C
     res.DrawTextKRFit(label, rect.x + 6.0f, rect.y + (rect.height - 16.0f) * 0.5f,
                       std::max(12.0f, rect.width - 12.0f), 16.0f, Color{252, 246, 234, 255}, 10.5f, 1);
 
-    return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    bool clicked = hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    if (clicked) {
+        GameManager::Get().Audio().PlaySfx("sfx_ui_click");
+    }
+    return clicked;
 }
 
 void UIManager::RenderTitleScreen() {
@@ -1287,6 +1292,7 @@ void UIManager::RenderTitleScreen() {
             res.DrawTextKRFit(label, r.x + 6.0f, r.y + (r.height - elem.fontSize) * 0.5f,
                               std::max(20.0f, r.width - 12.0f), elem.fontSize, txtCol, 11.0f, 1);
             if (!disabled && hover && mousePressed) {
+                gm.Audio().PlaySfx("sfx_ui_click");
                 if (elem.action == "start_game") {
                     gm.StartNewGame();
                 } else if (elem.action == "continue_game") {

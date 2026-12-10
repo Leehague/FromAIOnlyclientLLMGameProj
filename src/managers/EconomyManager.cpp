@@ -4,6 +4,7 @@
 #include "managers/QuestManager.h"
 #include "managers/SkillManager.h"
 #include "managers/SaveManager.h"
+#include "managers/AudioManager.h"
 #include "core/GameManager.h"
 
 #include <algorithm>
@@ -122,6 +123,7 @@ bool EconomyManager::BuyItem(const std::string& itemId) {
 
     SpendGold(spec->price);
     AddItem(itemId, 1);
+    GameManager::Get().Audio().PlaySfx("sfx_coin");
 
     // Auto-equip newly bought weapon/armor for smooth RPG flow
     if (spec->type == ItemType::Weapon || spec->type == ItemType::Armor) {
@@ -166,6 +168,7 @@ bool EconomyManager::UseOrEquipItem(const std::string& itemId) {
         int before = player.hp;
         player.hp = std::min(player.maxHp, player.hp + spec->healHp);
         int healed = player.hp - before;
+        GameManager::Get().Audio().PlaySfx("sfx_potion_drink");
         GameManager::Get().AddToast(data.FormatText("toast.potion_used", {spec->name, std::to_string(healed)}), LIME, 1.8f);
         return true;
     }
@@ -349,6 +352,7 @@ bool EconomyManager::EnhanceWeapon() {
     }
     m_weaponEnhanceLevel++;
     GameManager::Get().Entities().RecalculatePlayerStats();
+    GameManager::Get().Audio().PlaySfx("sfx_enhance_success");
     GameManager::Get().AddToast(
         data.FormatText("toast.enhance_weapon_ok", {std::to_string(m_weaponEnhanceLevel), std::to_string(m_weaponEnhanceLevel * 4)}),
         GOLD, 2.6f);
@@ -369,6 +373,7 @@ bool EconomyManager::EnhanceArmor() {
     }
     m_armorEnhanceLevel++;
     GameManager::Get().Entities().RecalculatePlayerStats();
+    GameManager::Get().Audio().PlaySfx("sfx_enhance_success");
     GameManager::Get().AddToast(
         data.FormatText("toast.enhance_armor_ok", {
             std::to_string(m_armorEnhanceLevel),

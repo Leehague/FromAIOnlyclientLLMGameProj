@@ -592,6 +592,7 @@ void EntityManager::GainExp(int amount) {
         m_player.mp = static_cast<float>(m_player.maxMp);
         m_player.energy = static_cast<float>(m_player.maxEnergy);
         GameManager::Get().Skills().RefreshUnlocksForLevel(m_player.level, true);
+        GameManager::Get().Audio().PlaySfx("sfx_level_up");
         std::string lvlStr = std::to_string(m_player.level);
         GameManager::Get().Combat().SpawnFloatingText(
             Vector2{m_player.pos.x, m_player.pos.y - 26.0f},
@@ -1094,6 +1095,7 @@ void EntityManager::UpdatePlayer(float dt) {
         m_player.animState = AnimState::Roll;
         m_player.animFrame = 0;
         m_player.animTimer = 0.0f;
+        GameManager::Get().Audio().PlaySfx("sfx_roll");
     }
 
     // Melee Attack Input (customizable key or Left Mouse; blocked mid-roll and mid-cast)
@@ -1505,6 +1507,7 @@ void EntityManager::PropagateGuardAlert(size_t sourceIdx) {
     if (m_monsters[sourceIdx].alertState == GuardAlertState::Patrol ||
         m_monsters[sourceIdx].alertState == GuardAlertState::Suspicious) {
         m_monsters[sourceIdx].alertState = GuardAlertState::Alerted;
+        GameManager::Get().Audio().PlaySfx("sfx_guard_alert");
         if (srcSpec) {
             GameManager::Get().AddToast(
                 data.FormatText("toast.stealth_guard_spotted", {srcSpec->name}), ORANGE, 2.5f);
@@ -1563,6 +1566,7 @@ void EntityManager::PropagateGuardAlert(size_t sourceIdx) {
             }
         }
         if (firstTrigger) {
+            GameManager::Get().Audio().PlaySfx("sfx_guard_alert");
             if (!captainEventId.empty()) {
                 GameManager::Get().Quests().NotifyStealthAlerted(captainEventId);
             }
@@ -2091,6 +2095,7 @@ bool EntityManager::ExecuteBossAtomicAction(BossActionId actionId, const BossSpe
             m_boss.repathTimer = 0.0f;
             combat.SpawnFloatingText(Vector2{m_boss.pos.x, m_boss.pos.y - 42.0f},
                                      data.GetText("combat.boss_charge_float"), ORANGE, 18.0f);
+            GameManager::Get().Audio().PlaySfx("sfx_boss_roar");
             m_boss.lastStepReward += 0.4f;
             return true;
         }
@@ -2129,6 +2134,7 @@ bool EntityManager::ExecuteBossAtomicAction(BossActionId actionId, const BossSpe
             GameManager::Get().AddToast(data.FormatText("toast.boss_enrage", {spec.name}), RED, 3.8f);
             combat.SpawnFloatingText(Vector2{m_boss.pos.x, m_boss.pos.y - 44.0f},
                                      data.GetText("combat.boss_enrage_float"), RED, 24.0f);
+            GameManager::Get().Audio().PlaySfx("sfx_boss_roar");
             m_boss.lastStepReward += 0.8f;
             return true;
         }
@@ -4221,6 +4227,7 @@ bool EntityManager::CollectLootDropAt(size_t idx) {
     GameManager::Get().AddToast(
         data.FormatText("toast.loot_collected", {itemName, std::to_string(drop.count)}),
         GOLD, 2.0f);
+    GameManager::Get().Audio().PlaySfx("sfx_loot_pickup");
 
     m_lootDrops.erase(m_lootDrops.begin() + static_cast<ptrdiff_t>(idx));
     return true;

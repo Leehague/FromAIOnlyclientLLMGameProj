@@ -98,6 +98,7 @@ void CombatManager::PerformPlayerMeleeAttack() {
     };
     float angleDeg = std::atan2(player.facingVec.y, player.facingVec.x) * (180.0f / PI);
     SpawnVisualEffect(hitCenter, angleDeg, 1.35f, 601, 0.22f, GetEquippedWeaponSlashTint());
+    GameManager::Get().Audio().PlaySfx("sfx_sword_slash");
 
     float hitRadius = pSpec.attackRange * 0.72f;
     int effAtk = ent.GetEffectivePlayerAtk();
@@ -195,9 +196,11 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
     }
 
     if (isCrit) {
+        GameManager::Get().Audio().PlaySfx("sfx_hit_crit");
         SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 22.0f},
                           data.FormatText("combat.crit_float", {std::to_string(dmg)}), ORANGE, 16.0f);
     } else {
+        GameManager::Get().Audio().PlaySfx("sfx_hit_flesh");
         SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 20.0f}, "-" + std::to_string(dmg), YELLOW, 14.0f);
     }
 
@@ -212,6 +215,7 @@ void CombatManager::ApplyDamageToMonster(MonsterEntity& m, int rawDamage, Vector
     if (m.hp <= 0) {
         m.alive = false;
         m.respawnTimer = spec->respawnTime;
+        GameManager::Get().Audio().PlaySfx("sfx_monster_die");
 
         int goldGain = static_cast<int>(std::round(spec->goldReward * (1.0f + player.goldBonusPct * 0.01f)));
         GameManager::Get().Economy().AddGold(goldGain);
@@ -270,9 +274,11 @@ void CombatManager::ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 from
     }
 
     if (isCrit) {
+        GameManager::Get().Audio().PlaySfx("sfx_hit_crit");
         SpawnFloatingText(Vector2{b.pos.x, b.pos.y - 38.0f},
                           data.FormatText("combat.crit_float", {std::to_string(dmg)}), ORANGE, 18.0f);
     } else {
+        GameManager::Get().Audio().PlaySfx("sfx_hit_flesh");
         SpawnFloatingText(Vector2{b.pos.x, b.pos.y - 36.0f}, "-" + std::to_string(dmg), GOLD, 16.0f);
     }
 
@@ -284,6 +290,7 @@ void CombatManager::ApplyDamageToBoss(BossEntity& b, int rawDamage, Vector2 from
     if (b.hp <= 0) {
         b.hp = 0;
         b.alive = false;
+        GameManager::Get().Audio().PlaySfx("sfx_monster_die");
         ClearTransientEffects();
         if (GameManager::Get().IsHeadless()) {
             return;
@@ -356,6 +363,7 @@ void CombatManager::ApplyDamageToMirrorSelf(MirrorSelfEntity& m, int rawDamage, 
     }
 
     if (dmg > 0) {
+        GameManager::Get().Audio().PlaySfx(isCrit ? "sfx_hit_crit" : "sfx_hit_flesh");
         if (isCrit) {
             SpawnFloatingText(Vector2{m.pos.x, m.pos.y - 26.0f},
                               data.FormatText("combat.crit_float", {std::to_string(dmg)}), ORANGE, 16.0f);
@@ -419,6 +427,7 @@ void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
 
     if (dmg > 0) {
         player.hp = std::max(0, player.hp - dmg);
+        GameManager::Get().Audio().PlaySfx("sfx_player_hurt");
         if (player.disguise.active) {
             GameManager::Get().Entities().CancelPlayerDisguise(true);
         }

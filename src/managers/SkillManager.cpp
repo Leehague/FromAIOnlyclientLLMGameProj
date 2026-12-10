@@ -7,6 +7,7 @@
 #include "managers/ResourceManager.h"
 #include "managers/SaveManager.h"
 #include "managers/UIManager.h"
+#include "managers/AudioManager.h"
 #include "core/GameManager.h"
 
 #include <algorithm>
@@ -35,6 +36,25 @@ static bool IsInsideCone(Vector2 origin, Vector2 dir, Vector2 targetPos, float r
     float dot = nd.x * nt.x + nd.y * nt.y;
     float halfRad = (coneAngleDeg * 0.5f) * (PI / 180.0f);
     return dot >= std::cos(halfRad);
+}
+
+static void PlaySkillExecutionSfx(const SkillSpec& spec) {
+    bool hasProjectile = false;
+    bool hasShield = false;
+    for (const auto& ef : spec.effects) {
+        if (ef.type == "spawn_projectile") hasProjectile = true;
+        else if (ef.type == "shield") hasShield = true;
+    }
+    auto& audio = GameManager::Get().Audio();
+    if (hasProjectile) {
+        audio.PlaySfx("sfx_fireball_cast");
+    } else if (hasShield) {
+        audio.PlaySfx("sfx_shield_up");
+    } else if (spec.school == SkillSchool::Dosul) {
+        audio.PlaySfx("sfx_dosul_cast");
+    } else if (spec.castAnim != "meditate") {
+        audio.PlaySfx("sfx_sword_slash");
+    }
 }
 
 bool SkillManager::Init() {
@@ -313,6 +333,7 @@ bool SkillManager::TryCastGyeonggong(bool ignoreCooldown) {
     ctx.casterAtk = std::max(1, static_cast<int>(std::round(static_cast<float>(ent.GetEffectivePlayerAtk()) * player.skillPowerMult * perfMult)));
     ctx.fromPlayer = true;
     ExecuteEffects(spec->effects, ctx);
+    GameManager::Get().Audio().PlaySfx("sfx_gyeonggong_dash");
     RecordSkillCastMastery(*spec);
     return true;
 }
@@ -710,6 +731,7 @@ bool SkillManager::StartSkillCast(const SkillSpec& spec, int slotIdx, bool ignor
     player.animState = (spec.castAnim == "meditate") ? AnimState::Meditate : AnimState::DosulCast;
     player.animFrame = 0;
     player.animTimer = 0.0f;
+    GameManager::Get().Audio().PlaySfx((spec.castAnim == "meditate") ? "sfx_meditate_cast" : "sfx_dosul_cast");
     return true;
 }
 
@@ -739,6 +761,7 @@ bool SkillManager::CompleteSkillExecution(const SkillSpec& spec, int slotIdx, bo
 
     SkillExecContext ctx = BuildSkillExecContext(spec, ent, *this, player.pos);
     ExecuteEffects(spec.effects, ctx);
+    PlaySkillExecutionSfx(spec);
     RecordSkillCastMastery(spec);
     return true;
 }
@@ -788,6 +811,7 @@ bool SkillManager::TryCastSkillById(const std::string& skillId, bool ignoreCoold
         if (!DeductCost(*spec, true)) return false;
         SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
         ExecuteEffects(spec->effects, ctx);
+        GameManager::Get().Audio().PlaySfx("sfx_gyeonggong_dash");
         RecordSkillCastMastery(*spec);
         return true;
     }
@@ -832,6 +856,7 @@ bool SkillManager::CastSkillFromItem(const std::string& skillId) {
 
     SkillExecContext ctx = BuildSkillExecContext(*spec, ent, *this, player.pos);
     ExecuteEffects(spec->effects, ctx);
+    PlaySkillExecutionSfx(*spec);
     return true;
 }
 

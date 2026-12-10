@@ -257,6 +257,7 @@ bool QuestManager::CompleteQuest(const std::string& questId, int choiceIndex) {
         }
     }
 
+    GameManager::Get().Audio().PlaySfx("sfx_quest_complete");
     GameManager::Get().AddToast(
         data.FormatText("toast.quest_completed", {spec->title, std::to_string(spec->rewardGold)}),
         GOLD, 3.2f);

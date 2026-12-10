@@ -1204,6 +1204,12 @@ bool DataManager::LoadAudioConfig() {
                     }
                 }
                 spec.description = t.value("description", "");
+                spec.bus = t.value("bus", "");
+                spec.variantOf = t.value("variant_of", "");
+                spec.pitchMin = std::clamp(t.value("pitch_min", 1.0f), 0.5f, 2.0f);
+                spec.pitchMax = std::clamp(t.value("pitch_max", 1.0f), spec.pitchMin, 2.0f);
+                spec.cooldownSec = std::clamp(t.value("cooldown_sec", 0.0f), 0.0f, 10.0f);
+                spec.maxVoices = std::clamp(t.value("max_voices", 4), 1, 8);
                 m_audioTrackMap[spec.id] = m_audioConfig.tracks.size();
                 m_audioConfig.tracks.push_back(std::move(spec));
             }

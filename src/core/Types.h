@@ -869,6 +869,14 @@ struct AudioTrackSpec {
     std::string targetType = "unassigned"; // "unassigned", "map", "state", "boss", "combat", "cutscene", "ui"
     std::vector<std::string> targetIds;
     std::string description;
+
+    // Optional SFX / UI playback controls (preserved from GameAudioForge jangbaek_audio_v1)
+    std::string bus;                    // "bgm", "sfx", "ui", "ambience"
+    std::string variantOf;              // Shared SFX group ID (e.g. "sfx_sword_slash", "sfx_hit_flesh")
+    float pitchMin = 1.0f;
+    float pitchMax = 1.0f;
+    float cooldownSec = 0.0f;
+    int maxVoices = 4;
 };
 
 struct AudioRoutingRuleSpec {

@@ -455,4 +455,9 @@ python tools/designer_tool.py audio inbox-list --json
 python tools/designer_tool.py audio inbox-import --dry-run --json
 python tools/designer_tool.py audio inbox-import --json
 python tools/designer_tool.py audio verify --json
+
+# Windows 원클릭 배치 파일 (프로젝트 루트에서 더블클릭 또는 터미널 실행)
+.\audio_send_requests.bat               # 계약 갱신 -> pending 요청 확인 -> GameAudioForge 폴더로 gaf_batch_v1 발송 (--mark-sent)
+.\audio_send_requests.bat --status sent # 이미 발송된(sent) 미완료 요청만 재발송할 때
+.\audio_import_inbox.bat                # audio_inbox/ 조회 -> Dry-Run 검증 -> 정식 반입(_imported 보관) -> audio verify + validate
 ```

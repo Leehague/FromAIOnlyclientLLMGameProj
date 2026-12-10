@@ -37,11 +37,18 @@ public:
     float GetBgmVolumeLevel() const { return m_bgmVolume; }
     float GetSfxVolumeLevel() const { return m_sfxVolume; }
 
+    // Data-driven SFX / UI playback (supports variant_of random groups, pitch_min..max, cooldown_sec, max_voices)
+    bool PlaySfx(const std::string& idOrGroup, float volumeScale = 1.0f);
+    bool HasSfx(const std::string& idOrGroup) const;
+
     // Inspection API (used by smoke tests & F9/F10 debug tools)
     bool IsAudioDeviceActive() const { return m_audioDeviceReady; }
     const std::string& GetActiveRuleId() const { return m_activeRuleId; }
     const std::string& GetActiveTrackId() const { return m_activeTrackId; }
+    const std::string& GetLastPlayedSfxId() const { return m_lastPlayedSfxId; }
     size_t GetPreloadedTrackCount() const { return m_musicPool.size(); }
+    size_t GetPreloadedSfxCount() const { return m_sfxPool.size(); }
+    size_t GetSfxGroupCount() const { return m_sfxGroups.size(); }
     int GetMissingAudioFileCount() const { return m_missingFileCount; }
 
 private:
@@ -54,8 +61,22 @@ private:
         bool valid = false;
     };
 
+    struct LoadedSfxEntry {
+        Sound baseSound{};
+        std::vector<Sound> aliases; // Zero-copy LoadSoundAlias pool for overlapping max_voices
+        size_t nextVoiceIdx = 0;
+        std::string resolvedPath;
+        float baseVolume = 0.85f;
+        float pitchMin = 1.0f;
+        float pitchMax = 1.0f;
+        float cooldownSec = 0.0f;
+        int maxVoices = 4;
+        bool valid = false;
+    };
+
     void PreloadStreamsFromConfig();
     void UnloadAllStreams();
+    void UnloadSfxEntry(LoadedSfxEntry& entry);
     void ApplyBgmDecision(const AudioBgmDecision& decision);
     float ComputeTrackGain(const std::string& trackId) const;
     void RefreshActiveStreamVolumes();
@@ -69,6 +90,12 @@ private:
     float m_sfxVolume = 0.85f;
 
     std::unordered_map<std::string, LoadedMusicEntry> m_musicPool;
+    std::unordered_map<std::string, LoadedSfxEntry> m_sfxPool;
+    std::unordered_map<std::string, std::vector<std::string>> m_sfxGroups;
+    std::unordered_map<std::string, double> m_sfxLastPlayTime;
+    double m_elapsedSec = 10.0; // Starts > max cooldown so first PlaySfx always succeeds
+    uint32_t m_sfxRngCounter = 0;
+    std::string m_lastPlayedSfxId;
 
     std::string m_activeRuleId;
     std::string m_activeTrackId;

@@ -47,7 +47,7 @@ flowchart TD
     GM -->|"1. Init (순차) / Shutdown (역순)"| IM["IManager (Abstract Interface)"]
     IM --> DM["DataManager (JSON 스펙 & strings.json)"]
     IM --> RM["ResourceManager (art_mapping.txt & 동적 TTF 폰트)"]
-    IM --> AuM["AudioManager (data/audio.json · 프리로드 무지연 동적 BGM 분기)"]
+    IM --> AuM["AudioManager (data/audio.json · 무지연 동적 BGM 분기 & SFX 보이스 풀)"]
     IM --> InM["InputManager (커스텀 키 매핑 · saves/keybindings.json)"]
     IM --> MM["MapManager (TXT 타일맵 · 특수 타일 · 8방향 A*)"]
     IM --> EcoM["EconomyManager (골드 · 인벤토리 · 장비 · 대장간 강화)"]
@@ -98,6 +98,8 @@ flowchart TD
 ├── AGENTS.md                 # Antigravity 상시 프로젝트 컨텍스트 및 모드 규칙 ([에이전트]/[기획자]/[아트]/[조언])
 ├── CMakeLists.txt / build.ps1 # CMake 빌드 설정 및 Windows 자동 빌드 스크립트
 ├── launch_designer_tool.ps1  # 기획자용 통합 툴(UI/CLI) 원클릭 실행 스크립트
+├── audio_send_requests.bat   # GameAudioForge 음원 제작 요청 정리 및 발송 (gaf_batch_v1) 배치 파일
+├── audio_import_inbox.bat    # audio_inbox/ 생성 음원·JSON 일괄 반입 및 검증 배치 파일
 ├── docs/
 │   ├── code/                 # 개발자 문서 (architecture.md, designer_tool_cli.md)
 │   ├── designer/             # 기획자 문서 (game_design.md, tile_design.md)

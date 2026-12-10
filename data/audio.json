@@ -53,6 +53,435 @@
         "interior_elder"
       ],
       "description": "따스하고 평온한 조선 산촌·마을 일상 분위기의 테마 , 마을에서의 기본 bgm"
+    },
+    {
+      "id": "sfx_dosul_cast",
+      "category": "sfx",
+      "korean_name": "도술 결계 시전",
+      "filename": "sfx_dosul_cast.wav",
+      "path": "assets/music/sfx/sfx_dosul_cast.wav",
+      "format": "wav",
+      "volume": 0.9,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_dosul_cast"
+      ],
+      "description": "GameAudioForge 생성 (ai_stable_audio, -14.0 LUFS)",
+      "bus": "sfx",
+      "pitch_min": 0.96,
+      "pitch_max": 1.04,
+      "cooldown_sec": 0.12,
+      "max_voices": 3,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -14.0
+      }
+    },
+    {
+      "id": "sfx_sword_slash_01",
+      "category": "sfx",
+      "korean_name": "기본 검격 #1",
+      "filename": "sfx_sword_slash_01.wav",
+      "path": "assets/music/sfx/sfx_sword_slash_01.wav",
+      "format": "wav",
+      "volume": 0.85,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_sword_slash"
+      ],
+      "description": "GameAudioForge 생성 (ai_stable_audio, -14.0 LUFS)",
+      "bus": "sfx",
+      "variant_of": "sfx_sword_slash",
+      "pitch_min": 0.92,
+      "pitch_max": 1.08,
+      "cooldown_sec": 0.06,
+      "max_voices": 4,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -14.0
+      }
+    },
+    {
+      "id": "sfx_sword_slash_02",
+      "category": "sfx",
+      "korean_name": "기본 검격 #2",
+      "filename": "sfx_sword_slash_02.wav",
+      "path": "assets/music/sfx/sfx_sword_slash_02.wav",
+      "format": "wav",
+      "volume": 0.85,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_sword_slash"
+      ],
+      "description": "GameAudioForge 생성 (ai_stable_audio, -14.0 LUFS)",
+      "bus": "sfx",
+      "variant_of": "sfx_sword_slash",
+      "pitch_min": 0.92,
+      "pitch_max": 1.08,
+      "cooldown_sec": 0.06,
+      "max_voices": 4,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -14.0
+      }
+    },
+    {
+      "id": "sfx_ui_click",
+      "category": "sfx",
+      "korean_name": "UI 버튼 클릭",
+      "filename": "sfx_ui_click.wav",
+      "path": "assets/music/sfx/sfx_ui_click.wav",
+      "format": "wav",
+      "volume": 0.7,
+      "loop": false,
+      "target_type": "ui",
+      "target_ids": [
+        "sfx_ui_click"
+      ],
+      "description": "GameAudioForge 생성 (ai_stable_audio, -18.0 LUFS)",
+      "bus": "ui",
+      "pitch_min": 0.98,
+      "pitch_max": 1.02,
+      "cooldown_sec": 0.04,
+      "max_voices": 2,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -18.0
+      }
+    },
+    {
+      "id": "sfx_boss_roar",
+      "category": "sfx",
+      "korean_name": "대도깨비 광폭 포효",
+      "filename": "sfx_boss_roar.wav",
+      "path": "assets/music/sfx/sfx_boss_roar.wav",
+      "format": "wav",
+      "volume": 0.95,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_boss_roar"
+      ],
+      "description": "대도깨비 왕 쇠뿔 광폭화 및 돌진 예고 포효",
+      "bus": "sfx",
+      "pitch_min": 0.95,
+      "pitch_max": 1.03,
+      "cooldown_sec": 0.5,
+      "max_voices": 2,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -12.0
+      }
+    },
+    {
+      "id": "sfx_fireball_cast",
+      "category": "sfx",
+      "korean_name": "화염 도술 투사체",
+      "filename": "sfx_fireball_cast.wav",
+      "path": "assets/music/sfx/sfx_fireball_cast.wav",
+      "format": "wav",
+      "volume": 0.88,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_fireball_cast"
+      ],
+      "description": "화염 도술(ember_bolt 등) 발사 효과음",
+      "bus": "sfx",
+      "pitch_min": 0.94,
+      "pitch_max": 1.06,
+      "cooldown_sec": 0.1,
+      "max_voices": 4,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -14.0
+      }
+    },
+    {
+      "id": "sfx_guard_alert",
+      "category": "sfx",
+      "korean_name": "포졸 경보 발각",
+      "filename": "sfx_guard_alert.wav",
+      "path": "assets/music/sfx/sfx_guard_alert.wav",
+      "format": "wav",
+      "volume": 0.9,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_guard_alert"
+      ],
+      "description": "한양 포졸 시야 발각 및 포두 대장 경보 전파음",
+      "bus": "sfx",
+      "pitch_min": 0.98,
+      "pitch_max": 1.02,
+      "cooldown_sec": 0.4,
+      "max_voices": 2,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -13.0
+      }
+    },
+    {
+      "id": "sfx_gyeonggong_dash",
+      "category": "sfx",
+      "korean_name": "경공 질풍보",
+      "filename": "sfx_gyeonggong_dash.wav",
+      "path": "assets/music/sfx/sfx_gyeonggong_dash.wav",
+      "format": "wav",
+      "volume": 0.85,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_gyeonggong_dash"
+      ],
+      "description": "전용 경공(F) 질주 발동 효과음",
+      "bus": "sfx",
+      "pitch_min": 0.95,
+      "pitch_max": 1.05,
+      "cooldown_sec": 0.15,
+      "max_voices": 2,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -14.1
+      }
+    },
+    {
+      "id": "sfx_hit_crit",
+      "category": "sfx",
+      "korean_name": "치명타 강격",
+      "filename": "sfx_hit_crit.wav",
+      "path": "assets/music/sfx/sfx_hit_crit.wav",
+      "format": "wav",
+      "volume": 0.92,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_hit_crit"
+      ],
+      "description": "치명타 발동 시 강조 타격음",
+      "bus": "sfx",
+      "pitch_min": 0.96,
+      "pitch_max": 1.04,
+      "cooldown_sec": 0.08,
+      "max_voices": 3,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -12.5
+      }
+    },
+    {
+      "id": "sfx_hit_flesh_01",
+      "category": "sfx",
+      "korean_name": "타격 피격음 #1",
+      "filename": "sfx_hit_flesh_01.wav",
+      "path": "assets/music/sfx/sfx_hit_flesh_01.wav",
+      "format": "wav",
+      "volume": 0.88,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_hit_flesh"
+      ],
+      "description": "일반 검격 적중 타격음 #1",
+      "bus": "sfx",
+      "variant_of": "sfx_hit_flesh",
+      "pitch_min": 0.92,
+      "pitch_max": 1.08,
+      "cooldown_sec": 0.05,
+      "max_voices": 5,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -13.0
+      }
+    },
+    {
+      "id": "sfx_hit_flesh_02",
+      "category": "sfx",
+      "korean_name": "타격 피격음 #2",
+      "filename": "sfx_hit_flesh_02.wav",
+      "path": "assets/music/sfx/sfx_hit_flesh_02.wav",
+      "format": "wav",
+      "volume": 0.88,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_hit_flesh"
+      ],
+      "description": "일반 검격 적중 타격음 #2",
+      "bus": "sfx",
+      "variant_of": "sfx_hit_flesh",
+      "pitch_min": 0.92,
+      "pitch_max": 1.08,
+      "cooldown_sec": 0.05,
+      "max_voices": 5,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -13.0
+      }
+    },
+    {
+      "id": "sfx_loot_pickup",
+      "category": "sfx",
+      "korean_name": "바닥 아이템 루팅",
+      "filename": "sfx_loot_pickup.wav",
+      "path": "assets/music/sfx/sfx_loot_pickup.wav",
+      "format": "wav",
+      "volume": 0.78,
+      "loop": false,
+      "target_type": "ui",
+      "target_ids": [
+        "sfx_loot_pickup"
+      ],
+      "description": "필드 바닥 드랍 아이템 자동/수동 루팅 수집음",
+      "bus": "ui",
+      "pitch_min": 0.95,
+      "pitch_max": 1.08,
+      "cooldown_sec": 0.05,
+      "max_voices": 4,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -16.0
+      }
+    },
+    {
+      "id": "sfx_meditate_cast",
+      "category": "sfx",
+      "korean_name": "운기조식 내공 응집",
+      "filename": "sfx_meditate_cast.wav",
+      "path": "assets/music/sfx/sfx_meditate_cast.wav",
+      "format": "wav",
+      "volume": 0.78,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_meditate_cast"
+      ],
+      "description": "운기조식 가부좌 시전 및 내공 회복음",
+      "bus": "sfx",
+      "pitch_min": 0.98,
+      "pitch_max": 1.02,
+      "cooldown_sec": 0.25,
+      "max_voices": 2,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -16.0
+      }
+    },
+    {
+      "id": "sfx_monster_die",
+      "category": "sfx",
+      "korean_name": "요괴 처치 소멸",
+      "filename": "sfx_monster_die.wav",
+      "path": "assets/music/sfx/sfx_monster_die.wav",
+      "format": "wav",
+      "volume": 0.85,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_monster_die"
+      ],
+      "description": "일반 몬스터/요괴 처치 시 소멸음",
+      "bus": "sfx",
+      "pitch_min": 0.92,
+      "pitch_max": 1.06,
+      "cooldown_sec": 0.08,
+      "max_voices": 4,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -14.0
+      }
+    },
+    {
+      "id": "sfx_player_hurt",
+      "category": "sfx",
+      "korean_name": "주인공 피격",
+      "filename": "sfx_player_hurt.wav",
+      "path": "assets/music/sfx/sfx_player_hurt.wav",
+      "format": "wav",
+      "volume": 0.84,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_player_hurt"
+      ],
+      "description": "플레이어 피해 입을 때 피격음",
+      "bus": "sfx",
+      "pitch_min": 0.94,
+      "pitch_max": 1.06,
+      "cooldown_sec": 0.12,
+      "max_voices": 2,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -14.0
+      }
+    },
+    {
+      "id": "sfx_potion_drink",
+      "category": "sfx",
+      "korean_name": "영약·음식 사용",
+      "filename": "sfx_potion_drink.wav",
+      "path": "assets/music/sfx/sfx_potion_drink.wav",
+      "format": "wav",
+      "volume": 0.82,
+      "loop": false,
+      "target_type": "ui",
+      "target_ids": [
+        "sfx_potion_drink"
+      ],
+      "description": "하단 소비 퀵슬롯(R/T/G/V) 약초·음식 사용음",
+      "bus": "sfx",
+      "pitch_min": 0.96,
+      "pitch_max": 1.04,
+      "cooldown_sec": 0.3,
+      "max_voices": 2,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -15.8
+      }
+    },
+    {
+      "id": "sfx_roll",
+      "category": "sfx",
+      "korean_name": "뇌려타곤 구르기",
+      "filename": "sfx_roll.wav",
+      "path": "assets/music/sfx/sfx_roll.wav",
+      "format": "wav",
+      "volume": 0.8,
+      "loop": false,
+      "target_type": "combat",
+      "target_ids": [
+        "sfx_roll"
+      ],
+      "description": "기본 구르기 회피 효과음",
+      "bus": "sfx",
+      "pitch_min": 0.94,
+      "pitch_max": 1.06,
+      "cooldown_sec": 0.1,
+      "max_voices": 3,
+      "meta": {
+        "source": "ai_stable_audio",
+        "license": "Stability-Community",
+        "lufs": -15.0
+      }
     }
   ],
   "routing": [

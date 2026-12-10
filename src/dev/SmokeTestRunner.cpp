@@ -2096,6 +2096,50 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
             }
         }
         std::cout << "[SmokeTest] Dynamic Zero-Delay BGM Routing (peaceful -> curfew -> guard chase -> captain alert -> village) verified\n";
+
+        // Verify Data-Driven SFX / UI Voice Pool (variant_of groups, cooldown spam guard, safe unknown-ID fallback)
+        if (gm.Audio().GetSfxGroupCount() < 15 ||
+            (gm.Audio().IsAudioDeviceActive() && gm.Audio().GetPreloadedSfxCount() < 15)) {
+            std::cerr << "[SmokeTest] FAIL: Expected >=15 SFX groups (and >=15 preloaded clips when hw active), got entries="
+                      << gm.Audio().GetPreloadedSfxCount() << " groups=" << gm.Audio().GetSfxGroupCount() << "\n";
+            return 191;
+        }
+        for (const char* reqSfx : {"sfx_sword_slash", "sfx_hit_flesh", "sfx_hit_crit", "sfx_dosul_cast",
+                                   "sfx_roll", "sfx_loot_pickup", "sfx_ui_click"}) {
+            if (!gm.Audio().HasSfx(reqSfx)) {
+                std::cerr << "[SmokeTest] FAIL: Expected SFX group/id registered: " << reqSfx << "\n";
+                return 191;
+            }
+        }
+        // Advance clock to clear any cooldown from earlier smoke-test combat steps
+        gm.Audio().Update(1.0f);
+        if (!gm.Audio().PlaySfx("sfx_sword_slash")) {
+            std::cerr << "[SmokeTest] FAIL: PlaySfx(sfx_sword_slash) failed on first trigger\n";
+            return 191;
+        }
+        const std::string firstVariant = gm.Audio().GetLastPlayedSfxId();
+        if (firstVariant != "sfx_sword_slash_01" && firstVariant != "sfx_sword_slash_02") {
+            std::cerr << "[SmokeTest] FAIL: Unexpected variant resolved for sfx_sword_slash: " << firstVariant << "\n";
+            return 191;
+        }
+        // Immediate back-to-back trigger inside cooldown_sec (0.06s) must be throttled
+        if (gm.Audio().PlaySfx("sfx_sword_slash")) {
+            std::cerr << "[SmokeTest] FAIL: Expected sfx_sword_slash cooldown guard to throttle immediate re-trigger\n";
+            return 191;
+        }
+        // Advance past cooldown -> must play again and rotate variant
+        gm.Audio().Update(0.12f);
+        if (!gm.Audio().PlaySfx("sfx_sword_slash")) {
+            std::cerr << "[SmokeTest] FAIL: PlaySfx(sfx_sword_slash) failed after cooldown elapsed\n";
+            return 191;
+        }
+        if (gm.Audio().PlaySfx("__nonexistent_sfx_id__")) {
+            std::cerr << "[SmokeTest] FAIL: Expected nonexistent SFX ID to return false safely\n";
+            return 191;
+        }
+        std::cout << "[SmokeTest] Data-Driven SFX Voice Pool (" << gm.Audio().GetPreloadedSfxCount()
+                  << " clips, " << gm.Audio().GetSfxGroupCount()
+                  << " groups, variant rotation & cooldown guard) verified\n";
     }
 
     // Test New-Journey Automatic Save Slot Allocation (never clobbers occupied slots) + Ground Loot Auto/Manual Modes

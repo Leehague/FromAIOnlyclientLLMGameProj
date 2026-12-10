@@ -66,11 +66,26 @@ bool AudioManager::Init() {
 
     if (!gm.IsHeadless()) {
         std::cout << "[AudioManager] Configured " << cfg.tracks.size() << " audio tracks & "
-                  << cfg.routing.size() << " BGM routing rules (preloaded=" << m_musicPool.size()
+                  << cfg.routing.size() << " BGM routing rules (bgm_preloaded=" << m_musicPool.size()
+                  << ", sfx_preloaded=" << m_sfxPool.size()
+                  << ", sfx_groups=" << m_sfxGroups.size()
                   << ", missing=" << m_missingFileCount
                   << ", hw=" << (m_audioDeviceReady ? "on" : "silent") << ")\n";
     }
     return true;
+}
+
+void AudioManager::UnloadSfxEntry(LoadedSfxEntry& entry) {
+    if (m_audioDeviceReady && entry.valid) {
+        for (Sound& alias : entry.aliases) {
+            StopSound(alias);
+            UnloadSoundAlias(alias);
+        }
+        StopSound(entry.baseSound);
+        UnloadSound(entry.baseSound);
+    }
+    entry.aliases.clear();
+    entry.valid = false;
 }
 
 void AudioManager::PreloadStreamsFromConfig() {
@@ -78,10 +93,79 @@ void AudioManager::PreloadStreamsFromConfig() {
     const auto& cfg = gm.Data().GetAudioConfig();
     const auto& vfs = gm.Vfs();
     m_missingFileCount = 0;
+    m_sfxGroups.clear();
 
     for (const auto& track : cfg.tracks) {
-        if (track.category != "bgm" && track.category != "ambient") continue;
         std::string normPath = AssetPackVfs::NormalizeRelPath(track.path);
+
+        if (track.category == "sfx") {
+            if (!vfs.Exists(normPath)) {
+                ++m_missingFileCount;
+                std::cerr << "[AudioManager] Missing SFX file for track '" << track.id << "': " << normPath << "\n";
+                continue;
+            }
+            m_sfxGroups[track.id].push_back(track.id);
+            if (!track.variantOf.empty() && track.variantOf != track.id) {
+                m_sfxGroups[track.variantOf].push_back(track.id);
+            }
+            if (!m_audioDeviceReady) {
+                continue;
+            }
+            auto it = m_sfxPool.find(track.id);
+            if (it != m_sfxPool.end() && it->second.valid && it->second.resolvedPath == normPath) {
+                it->second.baseVolume = track.volume;
+                it->second.pitchMin = track.pitchMin;
+                it->second.pitchMax = track.pitchMax;
+                it->second.cooldownSec = track.cooldownSec;
+                continue;
+            }
+            if (it != m_sfxPool.end()) {
+                UnloadSfxEntry(it->second);
+                m_sfxPool.erase(it);
+            }
+
+            std::vector<uint8_t> rawBuf;
+            if (!vfs.ReadBytes(normPath, rawBuf) || rawBuf.empty()) {
+                ++m_missingFileCount;
+                std::cerr << "[AudioManager] Failed to read SFX bytes '" << track.id << "': " << normPath << "\n";
+                continue;
+            }
+            std::string ext = fs::path(normPath).extension().string();
+            if (ext.empty()) ext = ".wav";
+            Wave wave = LoadWaveFromMemory(ext.c_str(), rawBuf.data(), static_cast<int>(rawBuf.size()));
+            if (wave.data == nullptr || wave.frameCount == 0) {
+                ++m_missingFileCount;
+                std::cerr << "[AudioManager] Failed to decode SFX wave '" << track.id << "': " << normPath << "\n";
+                continue;
+            }
+            Sound snd = LoadSoundFromWave(wave);
+            UnloadWave(wave);
+            if (snd.stream.buffer != nullptr) {
+                LoadedSfxEntry entry;
+                entry.baseSound = snd;
+                entry.resolvedPath = normPath;
+                entry.baseVolume = track.volume;
+                entry.pitchMin = track.pitchMin;
+                entry.pitchMax = track.pitchMax;
+                entry.cooldownSec = track.cooldownSec;
+                entry.maxVoices = std::clamp(track.maxVoices, 1, 8);
+                entry.aliases.reserve(static_cast<size_t>(std::max(0, entry.maxVoices - 1)));
+                for (int v = 1; v < entry.maxVoices; ++v) {
+                    Sound al = LoadSoundAlias(entry.baseSound);
+                    if (al.stream.buffer != nullptr) {
+                        entry.aliases.push_back(al);
+                    }
+                }
+                entry.valid = true;
+                m_sfxPool[track.id] = std::move(entry);
+            } else {
+                ++m_missingFileCount;
+                std::cerr << "[AudioManager] Failed to load SFX sound '" << track.id << "': " << normPath << "\n";
+            }
+            continue;
+        }
+
+        if (track.category != "bgm" && track.category != "ambient") continue;
         if (!vfs.Exists(normPath)) {
             ++m_missingFileCount;
             std::cerr << "[AudioManager] Missing audio file for track '" << track.id << "': " << normPath << "\n";
@@ -138,7 +222,14 @@ void AudioManager::UnloadAllStreams() {
             }
         }
     }
+    for (auto& kv : m_sfxPool) {
+        UnloadSfxEntry(kv.second);
+    }
     m_musicPool.clear();
+    m_sfxPool.clear();
+    m_sfxGroups.clear();
+    m_sfxLastPlayTime.clear();
+    m_lastPlayedSfxId.clear();
     m_activeRuleId.clear();
     m_activeTrackId.clear();
     m_outgoingTrackId.clear();
@@ -159,11 +250,11 @@ bool AudioManager::ReloadFromData() {
     auto& gm = GameManager::Get();
     const auto& cfg = gm.Data().GetAudioConfig();
 
-    // Unload streams whose track IDs were removed or paths changed
+    // Unload streams & SFX whose track IDs were removed or paths changed
     if (m_audioDeviceReady) {
         for (auto it = m_musicPool.begin(); it != m_musicPool.end();) {
             const AudioTrackSpec* spec = gm.Data().GetAudioTrack(it->first);
-            if (!spec || AssetPackVfs::NormalizeRelPath(spec->path) != it->second.resolvedPath) {
+            if (!spec || spec->category == "sfx" || AssetPackVfs::NormalizeRelPath(spec->path) != it->second.resolvedPath) {
                 if (it->first == m_activeTrackId) m_activeTrackId.clear();
                 if (it->first == m_outgoingTrackId) m_outgoingTrackId.clear();
                 if (it->second.valid) {
@@ -171,6 +262,15 @@ bool AudioManager::ReloadFromData() {
                     UnloadMusicStream(it->second.music);
                 }
                 it = m_musicPool.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        for (auto it = m_sfxPool.begin(); it != m_sfxPool.end();) {
+            const AudioTrackSpec* spec = gm.Data().GetAudioTrack(it->first);
+            if (!spec || spec->category != "sfx" || AssetPackVfs::NormalizeRelPath(spec->path) != it->second.resolvedPath) {
+                UnloadSfxEntry(it->second);
+                it = m_sfxPool.erase(it);
             } else {
                 ++it;
             }
@@ -349,6 +449,8 @@ void AudioManager::SyncBgmImmediate() {
 }
 
 void AudioManager::Update(float dt) {
+    m_elapsedSec += static_cast<double>(std::max(0.0f, dt));
+
     // 1. Re-evaluate BGM state every frame (fast O(N_rules) check)
     AudioBgmDecision decision = EvaluateDesiredBgm();
     ApplyBgmDecision(decision);
@@ -413,4 +515,76 @@ void AudioManager::SetBgmVolumeLevel(float v) {
 
 void AudioManager::SetSfxVolumeLevel(float v) {
     m_sfxVolume = std::clamp(v, 0.0f, 1.0f);
+}
+
+bool AudioManager::HasSfx(const std::string& idOrGroup) const {
+    auto it = m_sfxGroups.find(idOrGroup);
+    return it != m_sfxGroups.end() && !it->second.empty();
+}
+
+bool AudioManager::PlaySfx(const std::string& idOrGroup, float volumeScale) {
+    if (idOrGroup.empty()) return false;
+    auto git = m_sfxGroups.find(idOrGroup);
+    if (git == m_sfxGroups.end() || git->second.empty()) {
+        return false;
+    }
+
+    const auto& candidates = git->second;
+    const size_t pickIdx = (candidates.size() == 1)
+                               ? 0
+                               : static_cast<size_t>((m_sfxRngCounter++) % static_cast<uint32_t>(candidates.size()));
+    const std::string& chosenId = candidates[pickIdx];
+
+    // Enforce per-group cooldown_sec spam guard
+    float cooldown = 0.0f;
+    if (const AudioTrackSpec* spec = GameManager::Get().Data().GetAudioTrack(chosenId)) {
+        cooldown = spec->cooldownSec;
+    }
+    if (cooldown > 0.0f) {
+        auto lastIt = m_sfxLastPlayTime.find(idOrGroup);
+        if (lastIt != m_sfxLastPlayTime.end() && (m_elapsedSec - lastIt->second) < static_cast<double>(cooldown)) {
+            return false;
+        }
+    }
+    m_sfxLastPlayTime[idOrGroup] = m_elapsedSec;
+    m_lastPlayedSfxId = chosenId;
+
+    if (!m_audioDeviceReady) {
+        return true;
+    }
+
+    auto pit = m_sfxPool.find(chosenId);
+    if (pit == m_sfxPool.end() || !pit->second.valid) {
+        return false;
+    }
+
+    LoadedSfxEntry& entry = pit->second;
+    const size_t totalVoices = 1 + entry.aliases.size();
+    Sound* chosenVoice = nullptr;
+    for (size_t offset = 0; offset < totalVoices; ++offset) {
+        size_t idx = (entry.nextVoiceIdx + offset) % totalVoices;
+        Sound& cand = (idx == 0) ? entry.baseSound : entry.aliases[idx - 1];
+        if (!IsSoundPlaying(cand)) {
+            chosenVoice = &cand;
+            entry.nextVoiceIdx = (idx + 1) % totalVoices;
+            break;
+        }
+    }
+    if (!chosenVoice) {
+        size_t idx = entry.nextVoiceIdx % totalVoices;
+        chosenVoice = (idx == 0) ? &entry.baseSound : &entry.aliases[idx - 1];
+        entry.nextVoiceIdx = (idx + 1) % totalVoices;
+        StopSound(*chosenVoice);
+    }
+
+    float vol = std::clamp(m_sfxVolume * entry.baseVolume * volumeScale, 0.0f, 1.0f);
+    float pitch = entry.pitchMin;
+    if (entry.pitchMax > entry.pitchMin + 0.0001f) {
+        float u = static_cast<float>(GetRandomValue(0, 1000)) * 0.001f;
+        pitch = entry.pitchMin + (entry.pitchMax - entry.pitchMin) * u;
+    }
+    SetSoundVolume(*chosenVoice, vol);
+    SetSoundPitch(*chosenVoice, pitch);
+    PlaySound(*chosenVoice);
+    return true;
 }
