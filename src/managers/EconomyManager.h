@@ -37,6 +37,7 @@ public:
     // Freely assignable consumable quick-slot bar (slots 0..3, right-click cycle, 0.4s global CD)
     const std::string& GetQuickItemSlot(int slotIdx) const;
     bool SetQuickItemSlot(int slotIdx, const std::string& itemId, bool showToast = false);
+    bool AssignConsumableToSlot(int slotIdx, const std::string& itemId, bool showToast = true);
     int FindQuickItemSlot(const std::string& itemId) const;
     bool AssignConsumableToNextSlot(const std::string& itemId);
     bool CycleQuickItemSlot(int slotIdx);

@@ -560,6 +560,13 @@
     "patch.modal_btn_continue": "닫고 계속하기",
     "patch.modal_btn_quit": "게임 종료",
     "patch.toast_browser_opened": "다운로드 페이지를 브라우저에서 열었습니다.",
-    "patch.toast_browser_failed": "브라우저를 열 수 없습니다. 배포 페이지를 직접 방문해 주세요."
+    "patch.toast_browser_failed": "브라우저를 열 수 없습니다. 배포 페이지를 직접 방문해 주세요.",
+    "sysmenu.save_hint_lobby_dyn": "원하는 서첩 슬롯(1~{0})을 선택해 여정을 이어서 시작할 수 있습니다.",
+    "sysmenu.slot_range_fmt": "표시: 슬롯 {0}~{1} / 전체 {2}",
+    "ui.inv_quickbar_header": "소비 아이템 슬롯 (좌클릭: 선택 · 우클릭: 비우기 · 아래 단축키 버튼으로 원하는 슬롯에 등록)",
+    "ui.inv_quickslot_badge_fmt": "{0} [{1}]",
+    "ui.inv_quickslot_empty": "비어 있음",
+    "toast.quick_item_cleared": "소비 슬롯 {0}을(를) 비웠습니다.",
+    "toast.quick_item_swapped": "소비 슬롯 {0} ↔ {1} 위치를 교체했습니다. ([{2}])"
   }
 }

@@ -373,8 +373,7 @@ void GameManager::UpdateFrame(float dt) {
                 if (IsKeyPressed(KEY_SPACE)) {
                     StartNewGame();
                 } else if (IsKeyPressed(KEY_C) && m_saveManager->HasAnySaveFile()) {
-                    int recent = m_saveManager->GetMostRecentSlot();
-                    if (recent > 0) ContinueSavedGame(recent);
+                    m_uiManager->OpenSystemMenu(0);
                 }
             }
         }

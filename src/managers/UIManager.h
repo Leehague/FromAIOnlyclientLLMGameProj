@@ -179,6 +179,8 @@ private:
     bool m_worldMapShowTerrainPins = true;
 
     int m_selectedSkillSlot = 0;
+    int m_selectedQuickItemSlot = 0;
+    int m_inventoryScroll = 0;
     int m_skillFilterTab = 0; // 0=All (2-col Martial|Dosul), 1=Martial, 2=Dosul, 3=Passive
     int m_skillBookScroll = 0;
     int m_questLogTab = 0; // 0=Accepted (Active/ReadyToTurnIn), 1=Completed

@@ -1290,20 +1290,8 @@ void UIManager::RenderTitleScreen() {
                 if (elem.action == "start_game") {
                     gm.StartNewGame();
                 } else if (elem.action == "continue_game") {
-                    int existingCount = 0;
-                    int singleSlot = 1;
-                    int totalSlots = gm.Save().GetVisibleSlotCount();
-                    for (int s = 1; s <= totalSlots; ++s) {
-                        if (gm.Save().HasSaveFile(s)) {
-                            ++existingCount;
-                            singleSlot = s;
-                        }
-                    }
-                    if (existingCount == 1) {
-                        gm.ContinueSavedGame(singleSlot);
-                    } else {
-                        OpenSystemMenu(0);
-                    }
+                    // Always open the full Save/Load slot selector so the player can inspect & choose any slot
+                    OpenSystemMenu(0);
                 } else if (elem.action == "open_settings") {
                     OpenSystemMenu(1);
                 }
@@ -2562,10 +2550,11 @@ void UIManager::RenderInventoryPanel() {
     auto& gm = GameManager::Get();
     const auto& res = gm.Resources();
     const auto& data = gm.Data();
+    const auto& input = gm.Input();
     auto& eco = gm.Economy();
 
     const HudWidgetSpec* spec = data.GetHudWidget("inventory_panel");
-    Rectangle panel = ApplyDraggablePanelRect("inventory_panel", WidgetRect(spec, Rectangle{336.0f, 128.0f, 608.0f, 462.0f}), 40.0f);
+    Rectangle panel = ApplyDraggablePanelRect("inventory_panel", WidgetRect(spec, Rectangle{336.0f, 112.0f, 608.0f, 494.0f}), 40.0f);
     Color bg = spec ? spec->bgColor : HanjiTheme::kPaperBg;
     Color border = spec ? spec->borderColor : HanjiTheme::kBorder;
     Color accent = spec ? spec->accentColor : HanjiTheme::kJade;
@@ -2587,18 +2576,99 @@ void UIManager::RenderInventoryPanel() {
     }
     res.DrawTextKRFit(data.FormatText("ui.inv_equip_status_fmt", {eqW, eqA}),
                       panel.x + 22, panel.y + 44, std::max(100.0f, panel.width - 44.0f), 14.5f, HanjiTheme::kBronze, 11.0f, 0);
-    DrawLineEx(Vector2{panel.x + 20, panel.y + 68}, Vector2{panel.x + panel.width - 20, panel.y + 68}, 1.0f, HanjiTheme::kCardBorder);
+    DrawLineEx(Vector2{panel.x + 20, panel.y + 66}, Vector2{panel.x + panel.width - 20, panel.y + 66}, 1.0f, HanjiTheme::kCardBorder);
 
-    float y = panel.y + 76.0f;
+    // --- Interactive 4-Slot Consumable Quick-Item Selector Strip ---
+    const bool interactive = IsPanelInteractive("inventory_panel") && m_draggingPanelId.empty();
+    const Vector2 mp = GetMousePosition();
+    const int kQuickCount = EconomyManager::kQuickItemSlotCount;
+    m_selectedQuickItemSlot = std::clamp(m_selectedQuickItemSlot, 0, kQuickCount - 1);
+
+    std::array<std::string, EconomyManager::kQuickItemSlotCount> quickKeyLabels;
+    for (int i = 0; i < kQuickCount; ++i) {
+        quickKeyLabels[static_cast<size_t>(i)] = InputManager::GetKeyDisplayName(input.GetPrimaryKey(QuickItemSlotToInputAction(i)));
+    }
+
+    res.DrawTextKRFit(data.GetText("ui.inv_quickbar_header"), panel.x + 22.0f, panel.y + 72.0f,
+                      panel.width - 44.0f, 12.0f, HanjiTheme::kInkSub, 9.5f, 0);
+
+    const float qGap = 6.0f;
+    const float qCardW = (panel.width - 44.0f - qGap * (kQuickCount - 1)) / static_cast<float>(kQuickCount);
+    const float qCardH = 44.0f;
+    const float qCardY = panel.y + 89.0f;
+    for (int i = 0; i < kQuickCount; ++i) {
+        Rectangle qr{panel.x + 22.0f + i * (qCardW + qGap), qCardY, qCardW, qCardH};
+        const std::string& qId = eco.GetQuickItemSlot(i);
+        const ItemSpec* qItem = qId.empty() ? nullptr : data.GetItemSpec(qId);
+        int qCnt = qItem ? eco.GetItemCount(qId) : 0;
+        bool selected = (i == m_selectedQuickItemSlot);
+        bool hover = interactive && CheckCollisionPointRec(mp, qr);
+
+        Color cardBorder = selected ? HanjiTheme::kSealRed : (hover ? HanjiTheme::kBronze : (qItem ? HanjiTheme::kJade : HanjiTheme::kCardBorder));
+        DrawHanjiCard(qr, selected || qItem != nullptr, cardBorder);
+        if (selected) {
+            DrawRectangleRoundedLinesEx(qr, 0.14f, 4, 2.0f, HanjiTheme::kSealRed);
+        }
+
+        std::string slotBadge = data.FormatText("ui.inv_quickslot_badge_fmt", {std::to_string(i + 1), quickKeyLabels[static_cast<size_t>(i)]});
+        res.DrawTextKRFit(slotBadge, qr.x + 6.0f, qr.y + 3.0f, qr.width - 12.0f, 11.5f,
+                          selected ? HanjiTheme::kSealRed : HanjiTheme::kJade, 9.0f, 0);
+
+        float textX = qr.x + 6.0f;
+        if (qItem && qItem->artId > 0) {
+            const Texture2D& qTex = res.GetTexture(qItem->artId);
+            if (qTex.id != 0) {
+                DrawTexturePro(qTex, Rectangle{0, 0, static_cast<float>(qTex.width), static_cast<float>(qTex.height)},
+                               Rectangle{qr.x + 6.0f, qr.y + 19.0f, 20.0f, 20.0f}, Vector2{0, 0}, 0.0f,
+                               (qCnt > 0) ? WHITE : Color{180, 180, 180, 150});
+                textX = qr.x + 30.0f;
+            }
+        }
+        std::string itemLbl = qItem
+            ? (qItem->name + " " + data.FormatText("ui.count_fmt", {std::to_string(qCnt)}))
+            : data.GetText("ui.inv_quickslot_empty");
+        res.DrawTextKRFit(itemLbl, textX, qr.y + 22.0f, std::max(30.0f, qr.x + qr.width - textX - 5.0f), 11.5f,
+                          qItem ? ((qCnt > 0) ? HanjiTheme::kInkDark : HanjiTheme::kInkMuted) : HanjiTheme::kInkMuted, 9.0f, 0);
+
+        if (hover) {
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                m_selectedQuickItemSlot = i;
+            } else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+                eco.AssignConsumableToSlot(i, "", true);
+            }
+        }
+    }
+
+    DrawLineEx(Vector2{panel.x + 20.0f, qCardY + qCardH + 7.0f},
+               Vector2{panel.x + panel.width - 20.0f, qCardY + qCardH + 7.0f}, 1.0f, HanjiTheme::kCardBorder);
+
+    // --- Inventory Item List (with scroll support & direct 1..4 target slot buttons) ---
+    const float listTop = qCardY + qCardH + 13.0f;
+    const float listBottom = panel.y + panel.height - 52.0f;
+    const float rowH = 44.0f;
+    const float rowStep = 49.0f;
+    const int visibleRows = std::max(1, static_cast<int>((listBottom - listTop + 5.0f) / rowStep));
+
     auto invCopy = eco.GetInventory();
+    const int invCount = static_cast<int>(invCopy.size());
+    const int maxScroll = std::max(0, invCount - visibleRows);
+    if (maxScroll > 0 && interactive && CheckCollisionPointRec(mp, panel)) {
+        float wheel = GetMouseWheelMove();
+        if (wheel > 0.1f) m_inventoryScroll = std::max(0, m_inventoryScroll - 1);
+        else if (wheel < -0.1f) m_inventoryScroll = std::min(maxScroll, m_inventoryScroll + 1);
+    }
+    m_inventoryScroll = std::clamp(m_inventoryScroll, 0, maxScroll);
+
+    float y = listTop;
     if (invCopy.empty()) {
         res.DrawTextKR(data.GetText("ui.inv_empty"), panel.x + 24, y, 16.0f, HanjiTheme::kInkSub);
     } else {
-        for (const auto& slot : invCopy) {
+        for (int idx = m_inventoryScroll; idx < invCount && (idx - m_inventoryScroll) < visibleRows; ++idx) {
+            const auto& slot = invCopy[static_cast<size_t>(idx)];
             const ItemSpec* item = data.GetItemSpec(slot.itemId);
             if (!item) continue;
             bool equipped = (slot.itemId == eco.GetEquippedWeaponId() || slot.itemId == eco.GetEquippedArmorId());
-            Rectangle row{panel.x + 20, y, panel.width - 40, 44};
+            Rectangle row{panel.x + 20, y, panel.width - 40, rowH};
             DrawHanjiCard(row, equipped, equipped ? HanjiTheme::kBronze : HanjiTheme::kCardBorder);
 
             const Texture2D& icon = res.GetTexture(item->artId);
@@ -2608,24 +2678,37 @@ void UIManager::RenderInventoryPanel() {
             int qSlot = (item->type == ItemType::Consumable) ? eco.FindQuickItemSlot(slot.itemId) : -1;
             std::string qTag;
             if (qSlot >= 0) {
-                std::string qk = InputManager::GetKeyDisplayName(gm.Input().GetPrimaryKey(QuickItemSlotToInputAction(qSlot)));
-                qTag = " [" + qk + "]";
+                qTag = " [" + quickKeyLabels[static_cast<size_t>(qSlot)] + "]";
             }
             std::string title = item->name + " " + data.FormatText("ui.count_fmt", {std::to_string(slot.count)}) +
                                 (equipped ? data.GetText("ui.inv_equipped_tag") : "") + qTag;
-            float btnReserve = (item->type == ItemType::Consumable) ? 216.0f : 152.0f;
+            float btnReserve = (item->type == ItemType::Consumable) ? 222.0f : 152.0f;
             float textMaxW = std::max(80.0f, row.width - btnReserve);
             res.DrawTextKRFit(title, row.x + 48, row.y + 4, textMaxW, 15.5f,
                               equipped ? HanjiTheme::kSealRed : HanjiTheme::kInkDark, 11.5f, 0);
             res.DrawTextKRFit(item->description, row.x + 48, row.y + 24, textMaxW, 12.5f, HanjiTheme::kInkSub, 10.0f, 0);
 
             if (item->type == ItemType::Consumable) {
-                if (DrawButton(Rectangle{row.x + row.width - 178, row.y + 6, 82, 32}, data.GetText("ui.inv_quickslot"),
-                               HanjiTheme::kJade, HanjiTheme::kJadeHover)) {
-                    eco.AssignConsumableToNextSlot(slot.itemId);
+                // Direct 1-click slot assignment buttons for all 4 quick-item slots ([R][T][G][V])
+                const float slotBtnW = 30.0f;
+                const float slotBtnGap = 4.0f;
+                const float useBtnW = 64.0f;
+                const float slotsStartX = row.x + row.width - (slotBtnW * kQuickCount + slotBtnGap * (kQuickCount - 1) + 8.0f + useBtnW + 8.0f);
+                for (int sIdx = 0; sIdx < kQuickCount; ++sIdx) {
+                    Rectangle sb{slotsStartX + sIdx * (slotBtnW + slotBtnGap), row.y + 7.0f, slotBtnW, 30.0f};
+                    bool assignedHere = (eco.GetQuickItemSlot(sIdx) == slot.itemId);
+                    bool isSelSlot = (sIdx == m_selectedQuickItemSlot);
+                    Color sBg = assignedHere ? HanjiTheme::kJade
+                                             : (isSelSlot ? HanjiTheme::kBronze : HanjiTheme::kWood);
+                    Color sHv = assignedHere ? HanjiTheme::kJadeHover
+                                             : (isSelSlot ? HanjiTheme::kBronzeHover : HanjiTheme::kWoodHover);
+                    if (DrawButton(sb, quickKeyLabels[static_cast<size_t>(sIdx)], sBg, sHv)) {
+                        m_selectedQuickItemSlot = sIdx;
+                        eco.AssignConsumableToSlot(sIdx, slot.itemId, true);
+                    }
                 }
-                if (DrawButton(Rectangle{row.x + row.width - 90, row.y + 6, 80, 32}, data.GetText("ui.inv_use"),
-                               HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
+                if (DrawButton(Rectangle{row.x + row.width - useBtnW - 8.0f, row.y + 7.0f, useBtnW, 30.0f},
+                               data.GetText("ui.inv_use"), HanjiTheme::kIndigo, HanjiTheme::kIndigoHover)) {
                     eco.UseOrEquipItem(slot.itemId);
                 }
             } else if (item->type != ItemType::Quest && !equipped) {
@@ -2634,9 +2717,23 @@ void UIManager::RenderInventoryPanel() {
                     eco.UseOrEquipItem(slot.itemId);
                 }
             }
-            y += 49.0f;
-            if (y > panel.y + panel.height - 65.0f) break;
+            y += rowStep;
         }
+    }
+
+    if (maxScroll > 0) {
+        if (DrawButton(Rectangle{panel.x + 20.0f, panel.y + panel.height - 44.0f, 36.0f, 32.0f},
+                       "▲", HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+            m_inventoryScroll = std::max(0, m_inventoryScroll - 1);
+        }
+        if (DrawButton(Rectangle{panel.x + 62.0f, panel.y + panel.height - 44.0f, 36.0f, 32.0f},
+                       "▼", HanjiTheme::kWood, HanjiTheme::kWoodHover)) {
+            m_inventoryScroll = std::min(maxScroll, m_inventoryScroll + 1);
+        }
+        std::string pageTxt = std::to_string(m_inventoryScroll + 1) + "-" +
+                              std::to_string(std::min(invCount, m_inventoryScroll + visibleRows)) +
+                              " / " + std::to_string(invCount);
+        res.DrawTextKRFit(pageTxt, panel.x + 106.0f, panel.y + panel.height - 36.0f, 140.0f, 13.0f, HanjiTheme::kInkSub, 10.0f, 0);
     }
 
     if (DrawButton(Rectangle{panel.x + panel.width - 130, panel.y + panel.height - 44, 110, 32},
@@ -3563,11 +3660,39 @@ void UIManager::RenderExitDialog() {
     const float footerTop = panel.y + panel.height - 84.0f;
 
     if (m_systemMenuTab == 0) {
-        // Tab 0: Multi-Slot Save / Load (Dynamic Slots 1..N with scroll when > 3)
+        // Tab 0: Multi-Slot Save / Load (Dynamic Slots 1..N with mouse-wheel & button scroll when > 3)
+        const int visibleRows = SaveManager::kMaxManualSlots;
+        const int slotCount = static_cast<int>(m_saveSlotCache.size());
+        const int maxScroll = std::max(0, slotCount - visibleRows);
+        if (maxScroll > 0 && IsPanelInteractive("exit_panel") && CheckCollisionPointRec(GetMousePosition(), panel)) {
+            float wheel = GetMouseWheelMove();
+            if (wheel > 0.1f) m_saveSlotScrollOffset = std::max(0, m_saveSlotScrollOffset - 1);
+            else if (wheel < -0.1f) m_saveSlotScrollOffset = std::min(maxScroll, m_saveSlotScrollOffset + 1);
+        }
+        m_saveSlotScrollOffset = std::clamp(m_saveSlotScrollOffset, 0, maxScroll);
+
         std::string subHint = inGame
             ? data.FormatText("sysmenu.save_hint_playing_dyn", {std::to_string(save.GetActiveSlot())})
-            : data.GetText("sysmenu.save_hint_lobby");
-        res.DrawTextKRFit(subHint, panel.x + 24.0f, bodyTop, panel.width - 48.0f, 14.0f, HanjiTheme::kInkSub, 10.5f, 0);
+            : data.FormatText("sysmenu.save_hint_lobby_dyn", {std::to_string(totalSlots)});
+        float hintMaxW = (maxScroll > 0) ? (panel.width - 280.0f) : (panel.width - 48.0f);
+        res.DrawTextKRFit(subHint, panel.x + 24.0f, bodyTop + 2.0f, std::max(120.0f, hintMaxW), 14.0f, HanjiTheme::kInkSub, 10.5f, 0);
+
+        if (maxScroll > 0) {
+            int firstShown = m_saveSlotScrollOffset + 1;
+            int lastShown = std::min(slotCount, m_saveSlotScrollOffset + visibleRows);
+            std::string rangeTxt = data.FormatText("sysmenu.slot_range_fmt", {
+                std::to_string(firstShown), std::to_string(lastShown), std::to_string(slotCount)
+            });
+            res.DrawTextKRFit(rangeTxt, panel.x + panel.width - 246.0f, bodyTop + 2.0f, 148.0f, 12.5f, HanjiTheme::kIndigo, 9.5f, 2);
+            if (DrawButton(Rectangle{panel.x + panel.width - 92.0f, bodyTop - 3.0f, 30.0f, 24.0f},
+                           "▲", HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
+                m_saveSlotScrollOffset = std::max(0, m_saveSlotScrollOffset - 1);
+            }
+            if (DrawButton(Rectangle{panel.x + panel.width - 56.0f, bodyTop - 3.0f, 30.0f, 24.0f},
+                           "▼", HanjiTheme::kWood, HanjiTheme::kWoodHover, true)) {
+                m_saveSlotScrollOffset = std::min(maxScroll, m_saveSlotScrollOffset + 1);
+            }
+        }
 
         auto formatPlayTime = [](float sec) -> std::string {
             int total = std::max(0, static_cast<int>(sec));
@@ -3578,16 +3703,6 @@ void UIManager::RenderExitDialog() {
             std::snprintf(buf, sizeof(buf), "%02d:%02d:%02d", h, m, s);
             return std::string(buf);
         };
-
-        const int visibleRows = SaveManager::kMaxManualSlots;
-        const int slotCount = static_cast<int>(m_saveSlotCache.size());
-        const int maxScroll = std::max(0, slotCount - visibleRows);
-        if (maxScroll > 0 && IsPanelInteractive("exit_panel") && CheckCollisionPointRec(GetMousePosition(), panel)) {
-            float wheel = GetMouseWheelMove();
-            if (wheel > 0.1f) m_saveSlotScrollOffset = std::max(0, m_saveSlotScrollOffset - 1);
-            else if (wheel < -0.1f) m_saveSlotScrollOffset = std::min(maxScroll, m_saveSlotScrollOffset + 1);
-        }
-        m_saveSlotScrollOffset = std::clamp(m_saveSlotScrollOffset, 0, maxScroll);
 
         float cardY = bodyTop + 28.0f;
         float availBodyH = std::max(240.0f, footerTop - cardY - 12.0f);

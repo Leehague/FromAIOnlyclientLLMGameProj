@@ -647,6 +647,18 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
             std::cerr << "[SmokeTest] FAIL: Quick item slot assignment failed\n";
             return 25;
         }
+        // Verify direct target-slot assignment (1..4) with swap & clear semantics
+        eco.SetQuickItemSlot(3, "", false);
+        if (!eco.AssignConsumableToSlot(3, "rice_cake", false) ||
+            eco.GetQuickItemSlot(3) != "rice_cake" || !eco.GetQuickItemSlot(0).empty() ||
+            !eco.AssignConsumableToSlot(3, "", false) || !eco.GetQuickItemSlot(3).empty()) {
+            std::cerr << "[SmokeTest] FAIL: AssignConsumableToSlot direct assign/swap/clear failed\n";
+            return 25;
+        }
+        eco.SetQuickItemSlot(0, "rice_cake", false);
+        gm.UI().OpenUtilityPanelFromSystemMenu("inventory_panel");
+        gm.RenderFrame();
+        gm.UI().CloseAllPanels();
         std::string beforeCycle = eco.GetQuickItemSlot(0);
         if (!eco.CycleQuickItemSlot(0) || eco.GetQuickItemSlot(0) == beforeCycle) {
             std::cerr << "[SmokeTest] FAIL: Quick item right-click cycle failed\n";

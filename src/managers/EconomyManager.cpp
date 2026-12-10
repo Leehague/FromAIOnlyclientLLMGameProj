@@ -208,6 +208,56 @@ bool EconomyManager::SetQuickItemSlot(int slotIdx, const std::string& itemId, bo
     return true;
 }
 
+bool EconomyManager::AssignConsumableToSlot(int slotIdx, const std::string& itemId, bool showToast) {
+    if (slotIdx < 0 || slotIdx >= kQuickItemSlotCount) return false;
+    const auto& data = GameManager::Get().Data();
+
+    if (itemId.empty()) {
+        if (m_quickItemSlots[static_cast<size_t>(slotIdx)].empty()) return false;
+        m_quickItemSlots[static_cast<size_t>(slotIdx)].clear();
+        if (showToast) {
+            GameManager::Get().AddToast(
+                data.FormatText("toast.quick_item_cleared", {std::to_string(slotIdx + 1)}),
+                LIGHTGRAY, 1.6f);
+        }
+        return true;
+    }
+
+    const ItemSpec* spec = data.GetItemSpec(itemId);
+    if (!spec || spec->type != ItemType::Consumable) return false;
+
+    int existingIdx = FindQuickItemSlot(itemId);
+    if (existingIdx == slotIdx) {
+        if (showToast) {
+            GameManager::Get().AddToast(
+                data.FormatText("toast.quick_item_assigned", {std::to_string(slotIdx + 1), spec->name}),
+                GOLD, 1.6f);
+        }
+        return true;
+    }
+
+    if (existingIdx >= 0) {
+        // Swap positions so moving an item between slots never duplicates or drops another bound item
+        std::swap(m_quickItemSlots[static_cast<size_t>(existingIdx)], m_quickItemSlots[static_cast<size_t>(slotIdx)]);
+        if (showToast) {
+            GameManager::Get().AddToast(
+                data.FormatText("toast.quick_item_swapped", {
+                    std::to_string(existingIdx + 1), std::to_string(slotIdx + 1), spec->name
+                }),
+                GOLD, 1.8f);
+        }
+        return true;
+    }
+
+    m_quickItemSlots[static_cast<size_t>(slotIdx)] = itemId;
+    if (showToast) {
+        GameManager::Get().AddToast(
+            data.FormatText("toast.quick_item_assigned", {std::to_string(slotIdx + 1), spec->name}),
+            GOLD, 1.8f);
+    }
+    return true;
+}
+
 int EconomyManager::FindQuickItemSlot(const std::string& itemId) const {
     if (itemId.empty()) return -1;
     for (int i = 0; i < kQuickItemSlotCount; ++i) {
