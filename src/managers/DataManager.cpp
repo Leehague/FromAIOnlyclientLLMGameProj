@@ -58,6 +58,7 @@ bool DataManager::Init() {
            LoadQuests() &&
            LoadMaps() &&
            LoadSkills() &&
+           LoadDosulChants() &&
            LoadWeaponSockets() &&
            LoadAudioConfig();
 }
@@ -84,6 +85,8 @@ void DataManager::Shutdown() {
     m_skillMap.clear();
     m_audioConfig = AudioConfigSpec{};
     m_audioTrackMap.clear();
+    m_dosulChants.clear();
+    m_dosulChantMap.clear();
     m_combinedJsonText.clear();
 }
 
@@ -907,6 +910,21 @@ static SkillEffectSpec ParseSkillEffect(const json& e) {
     ef.scale = e.value("scale", 1.6f);
     ef.tint = ParseColorRGBA(e, "tint", WHITE);
 
+    ef.splitDamageByTargets = e.value("split_damage_by_targets", false);
+    ef.minSplitRatio = std::clamp(e.value("min_split_ratio", 0.25f), 0.05f, 1.0f);
+    ef.goodKarmaScalePerPoint = std::clamp(e.value("good_karma_scale_per_point", 0.0f), 0.0f, 0.1f);
+    ef.goodKarmaMaxBonus = std::clamp(e.value("good_karma_max_bonus", 0.60f), 0.0f, 3.0f);
+    ef.stunDuration = std::clamp(e.value("stun_duration", 1.8f), 0.0f, 8.0f);
+    ef.boltPillarArtId = e.value("bolt_pillar_art_id", 607);
+    ef.impactRingArtId = e.value("impact_ring_art_id", 608);
+    ef.shieldAuraArtId = e.value("shield_aura_art_id", 609);
+    ef.geukseongShieldHp = std::max(0, e.value("geukseong_shield_hp", 90));
+    ef.geukseongBuffDuration = std::clamp(e.value("geukseong_buff_duration", 6.5f), 0.5f, 30.0f);
+    ef.geukseongAtkMult = std::clamp(e.value("geukseong_atk_mult", 1.25f), 1.0f, 3.0f);
+    ef.geukseongSpeedMult = std::clamp(e.value("geukseong_speed_mult", 1.15f), 1.0f, 2.0f);
+    ef.branchOffset = std::clamp(e.value("branch_offset", 52.0f), 16.0f, 180.0f);
+    ef.screenFlashSec = std::clamp(e.value("screen_flash_sec", 0.11f), 0.0f, 0.5f);
+
     if (e.contains("on_hit") && e.at("on_hit").is_array()) {
         for (const auto& sub : e.at("on_hit")) {
             ef.onHitEffects.push_back(ParseSkillEffect(sub));
@@ -1020,6 +1038,11 @@ static SkillSpec ParseSkillSpecJson(const json& s) {
     spec.cooldown = std::max(0.0f, s.value("cooldown", spec.kind == SkillKind::Passive ? 0.0f : 3.0f));
     spec.unlockLevel = std::max(1, s.value("unlock_level", 1));
     spec.castGlyph = s.value("cast_glyph", "");
+    spec.castChantId = s.value("cast_chant_id", "");
+    spec.castTalismanArtId = std::max(0, s.value("cast_talisman_art_id", 0));
+    spec.castSfxId = s.value("cast_sfx_id", "");
+    spec.sealSfxId = s.value("seal_sfx_id", "");
+    spec.execSfxId = s.value("exec_sfx_id", "");
     spec.castHaloColor = ParseColorRGBA(s, "cast_halo_color", Color{218, 176, 78, 255});
     spec.castGlyphColor = ParseColorRGBA(s, "cast_glyph_color", Color{238, 66, 44, 255});
     spec.castHaloDuration = std::clamp(s.value("cast_halo_duration", 0.75f), 0.15f, 4.0f);
@@ -1035,8 +1058,48 @@ static SkillSpec ParseSkillSpecJson(const json& s) {
 }
 
 bool DataManager::ReloadBalanceSpecs() {
-    bool ok = LoadPlayer() && LoadMonsters() && LoadBosses() && LoadSkills() && LoadMaps() && LoadAudioConfig();
+    bool ok = LoadPlayer() && LoadMonsters() && LoadBosses() && LoadSkills() && LoadDosulChants() && LoadMaps() && LoadAudioConfig();
     return ok;
+}
+
+bool DataManager::LoadDosulChants() {
+    m_dosulChants.clear();
+    m_dosulChantMap.clear();
+
+    std::string text;
+    if (!ReadFileText("data/dosul_chants.json", text)) {
+        // Optional file graceful fallback
+        return true;
+    }
+    try {
+        json root = json::parse(text);
+        if (root.contains("chants") && root.at("chants").is_array()) {
+            for (const auto& c : root.at("chants")) {
+                if (!c.is_object()) continue;
+                DosulChantSpec spec;
+                spec.id = c.value("id", "");
+                if (spec.id.empty()) continue;
+                spec.name = c.value("name", spec.id);
+                spec.ringHanja = c.value("ring_hanja", "");
+                spec.verticalLeftHanja = c.value("vertical_left_hanja", "");
+                spec.verticalRightHanja = c.value("vertical_right_hanja", "");
+                spec.sealHanja = c.value("seal_hanja", "");
+                spec.hangulSubtitle = c.value("hangul_subtitle", "");
+                m_dosulChantMap[spec.id] = m_dosulChants.size();
+                m_dosulChants.push_back(std::move(spec));
+            }
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "[DataManager] LoadDosulChants error: " << e.what() << "\n";
+        return false;
+    }
+    return true;
+}
+
+const DosulChantSpec* DataManager::GetDosulChant(const std::string& chantId) const {
+    auto it = m_dosulChantMap.find(chantId);
+    if (it == m_dosulChantMap.end()) return nullptr;
+    return &m_dosulChants[it->second];
 }
 
 bool DataManager::RegisterTransientSkillFromJson(const nlohmann::json& j, std::string* outSkillId) {

@@ -2178,6 +2178,156 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
         std::cout << "[SmokeTest] 4-Channel Audio Volume (Master/BGM/Combat SFX/UI SFX), Mute & JSON Persistence verified\n";
     }
 
+    // Test Separated data/dosul_chants.json + Gucheon Thunder Rite (Target Split, Good Karma Bonus, Mastery 1->2->4 Branches & Geukseong Electric Shield)
+    {
+        const DosulChantSpec* chant = gm.Data().GetDosulChant("thunder_rite_gucheon");
+        if (!chant || chant->ringHanja.empty() || chant->verticalLeftHanja.empty() ||
+            chant->verticalRightHanja.empty() || chant->sealHanja.empty()) {
+            std::cerr << "[SmokeTest] FAIL: data/dosul_chants.json missing thunder_rite_gucheon chant\n";
+            return 191;
+        }
+        if (gm.Resources().HasDosulFont()) {
+            if (!gm.Resources().HasDosulGlyphs(chant->ringHanja) ||
+                !gm.Resources().HasDosulGlyphs(chant->verticalLeftHanja) ||
+                !gm.Resources().HasDosulGlyphs(chant->verticalRightHanja) ||
+                !gm.Resources().HasDosulGlyphs(chant->sealHanja)) {
+                std::cerr << "[SmokeTest] FAIL: Dosul font missing real Hanja glyphs for thunder_rite_gucheon\n";
+                return 191;
+            }
+        }
+        const SkillSpec* trSpec = gm.Data().GetSkillSpec("dosul_thunder_rite");
+        const SkillSpec* trPass = gm.Data().GetSkillSpec("gucheon_thunder_mind");
+        if (!trSpec || !trPass || trSpec->basePassiveId != "gucheon_thunder_mind" ||
+            trSpec->castChantId != "thunder_rite_gucheon" || trSpec->castAnim != "thunder_rite") {
+            std::cerr << "[SmokeTest] FAIL: dosul_thunder_rite / gucheon_thunder_mind spec mismatch\n";
+            return 191;
+        }
+
+        gm.ChangeMap("field", 10, 10, false);
+        auto& player = gm.Entities().GetPlayerMutable();
+        player.facingVec = Vector2{1.0f, 0.0f};
+        player.dir = Direction8::Right;
+        player.mp = static_cast<float>(player.maxMp);
+        player.energy = static_cast<float>(player.maxEnergy);
+        player.status = StatusEffectState{};
+        gm.Skills().UnlockSkill("gucheon_thunder_mind", false);
+        gm.Skills().UnlockSkill("dosul_thunder_rite", false);
+
+        auto& mons = gm.Entities().GetMonsters();
+        if (mons.size() < 3) {
+            std::cerr << "[SmokeTest] FAIL: Need >=3 field monsters for Thunder Rite split-damage test\n";
+            return 191;
+        }
+        Vector2 aimPos{player.pos.x + 96.0f, player.pos.y};
+        for (size_t i = 0; i < mons.size(); ++i) {
+            mons[i].alive = false;
+        }
+
+        // Helper to execute dosul_thunder_rite cast immediately through Skills::Update
+        auto castThunderRiteNow = [&](int tier, int goodKarmaVal) -> bool {
+            gm.Combat().ClearTransientEffects();
+            player.mp = static_cast<float>(player.maxMp);
+            player.energy = static_cast<float>(player.maxEnergy);
+            player.goodKarma = goodKarmaVal;
+            player.status = StatusEffectState{};
+            gm.Skills().SetSkillMastery("dosul_thunder_rite", tier, 0.0f, 0);
+            if (!gm.Skills().TryCastSkillById("dosul_thunder_rite", true)) return false;
+            if (!gm.Skills().IsCasting()) return false;
+            gm.Skills().Update(1.7f); // Completes 1.6s cast
+            return !gm.Skills().IsCasting();
+        };
+
+        // 1) Single-target vs 3-target damage splitting & lightning arcs (Tier 1 = 1 bolt)
+        mons[0].alive = true; mons[0].maxHp = 50000; mons[0].hp = 50000; mons[0].pos = aimPos;
+        int strikesBefore = gm.Combat().GetTotalThunderStrikesExecuted();
+        if (!castThunderRiteNow(1, 0)) {
+            std::cerr << "[SmokeTest] FAIL: dosul_thunder_rite Tier 1 cast failed\n";
+            return 191;
+        }
+        int singleDmg0Karma = gm.Combat().GetLastThunderSplitDamage();
+        if (gm.Combat().GetTotalThunderStrikesExecuted() - strikesBefore != 1 ||
+            gm.Combat().GetPendingThunderStrikeCount() != 0 ||
+            gm.Combat().GetLastThunderTargetCount() != 1 ||
+            singleDmg0Karma <= 0) {
+            std::cerr << "[SmokeTest] FAIL: Tier 1 single-target Thunder Rite strike count/damage mismatch\n";
+            return 191;
+        }
+
+        // 2) Good Karma (+60) scales single-target damage upward
+        mons[0].alive = true; mons[0].hp = 50000; mons[0].pos = aimPos;
+        if (!castThunderRiteNow(1, 60)) {
+            std::cerr << "[SmokeTest] FAIL: dosul_thunder_rite Good Karma cast failed\n";
+            return 191;
+        }
+        int singleDmg60Karma = gm.Combat().GetLastThunderSplitDamage();
+        if (singleDmg60Karma <= singleDmg0Karma) {
+            std::cerr << "[SmokeTest] FAIL: Expected goodKarma=60 dmg (" << singleDmg60Karma
+                      << ") > goodKarma=0 dmg (" << singleDmg0Karma << ")\n";
+            return 191;
+        }
+
+        // 3) 3 targets in radius share damage (each takes strictly less than single-target burst) + arcs spawned
+        for (int k = 0; k < 3; ++k) {
+            mons[k].alive = true;
+            mons[k].maxHp = 50000;
+            mons[k].hp = 50000;
+            mons[k].pos = Vector2{aimPos.x + static_cast<float>(k - 1) * 14.0f, aimPos.y};
+        }
+        if (!castThunderRiteNow(1, 0)) {
+            std::cerr << "[SmokeTest] FAIL: dosul_thunder_rite 3-target cast failed\n";
+            return 191;
+        }
+        int split3Dmg = gm.Combat().GetLastThunderSplitDamage();
+        if (gm.Combat().GetLastThunderTargetCount() != 3 ||
+            split3Dmg >= singleDmg0Karma ||
+            gm.Combat().GetActiveLightningArcCount() < 3) {
+            std::cerr << "[SmokeTest] FAIL: 3-target split damage/arcs mismatch (targets="
+                      << gm.Combat().GetLastThunderTargetCount() << " splitDmg=" << split3Dmg
+                      << " singleDmg=" << singleDmg0Karma << " arcs=" << gm.Combat().GetActiveLightningArcCount() << ")\n";
+            return 191;
+        }
+
+        // 4) Tier 6 -> 2-direction twin bolts (1 immediate + 1 pending)
+        strikesBefore = gm.Combat().GetTotalThunderStrikesExecuted();
+        if (!castThunderRiteNow(6, 0)) {
+            std::cerr << "[SmokeTest] FAIL: dosul_thunder_rite Tier 6 cast failed\n";
+            return 191;
+        }
+        if (gm.Combat().GetPendingThunderStrikeCount() != 1) {
+            std::cerr << "[SmokeTest] FAIL: Tier 6 expected 1 pending branch bolt, got "
+                      << gm.Combat().GetPendingThunderStrikeCount() << "\n";
+            return 191;
+        }
+        gm.Combat().Update(0.25f);
+        if (gm.Combat().GetTotalThunderStrikesExecuted() - strikesBefore != 2) {
+            std::cerr << "[SmokeTest] FAIL: Tier 6 expected 2 total bolts executed\n";
+            return 191;
+        }
+
+        // 5) Tier 13 (Geukseong) -> 4-direction bolts + Electric Shield + Combat Buff
+        strikesBefore = gm.Combat().GetTotalThunderStrikesExecuted();
+        if (!castThunderRiteNow(13, 50)) {
+            std::cerr << "[SmokeTest] FAIL: dosul_thunder_rite Tier 13 Geukseong cast failed\n";
+            return 191;
+        }
+        if (gm.Combat().GetPendingThunderStrikeCount() != 3 ||
+            player.status.electricShieldTimer < 5.0f ||
+            player.status.shieldHp < 90 ||
+            player.status.atkBuffMult < 1.24f) {
+            std::cerr << "[SmokeTest] FAIL: Tier 13 Geukseong 4-bolt / electric shield / buff mismatch\n";
+            return 191;
+        }
+        gm.Combat().Update(0.30f);
+        if (gm.Combat().GetTotalThunderStrikesExecuted() - strikesBefore != 4) {
+            std::cerr << "[SmokeTest] FAIL: Tier 13 expected 4 total bolts executed\n";
+            return 191;
+        }
+        gm.Combat().ClearTransientEffects();
+        std::cout << "[SmokeTest] Separated data/dosul_chants.json & Gucheon Thunder Rite (split=" << singleDmg0Karma
+                  << "->" << split3Dmg << ", karma=" << singleDmg60Karma
+                  << ", mastery 1->2->4 bolts, Geukseong electric shield) verified\n";
+    }
+
     // Test New-Journey Automatic Save Slot Allocation (never clobbers occupied slots) + Ground Loot Auto/Manual Modes
     {
         // 1. Isolated slot allocation test using slots 91..93

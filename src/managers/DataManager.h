@@ -71,6 +71,11 @@ public:
     size_t GetAudioTrackCount() const { return m_audioConfig.tracks.size(); }
     size_t GetAudioRoutingRuleCount() const { return m_audioConfig.routing.size(); }
 
+    // Data-driven Dosul Hanja Chant table (separated in data/dosul_chants.json)
+    const DosulChantSpec* GetDosulChant(const std::string& chantId) const;
+    const std::vector<DosulChantSpec>& GetAllDosulChants() const { return m_dosulChants; }
+    size_t GetDosulChantCount() const { return m_dosulChants.size(); }
+
     const std::string& GetAllLoadedJsonText() const { return m_combinedJsonText; }
 
 private:
@@ -86,6 +91,7 @@ private:
     bool LoadQuests();
     bool LoadMaps();
     bool LoadSkills();
+    bool LoadDosulChants();
     bool LoadAudioConfig();
 
     bool ReadFileText(const std::string& relPath, std::string& outText);
@@ -116,5 +122,7 @@ private:
     std::unordered_map<int, WeaponSocketSheet> m_weaponSocketSheets;
     AudioConfigSpec m_audioConfig;
     std::unordered_map<std::string, size_t> m_audioTrackMap;
+    std::vector<DosulChantSpec> m_dosulChants;
+    std::unordered_map<std::string, size_t> m_dosulChantMap;
     std::string m_combinedJsonText;
 };

@@ -179,6 +179,7 @@ DESIGN_DOCS: Dict[str, Dict[str, Any]] = {
     "skills":   {"file": "data/skills.json",   "label": "스킬 조합 스펙 (skills.json)", "mode": "list", "collection": "skills",   "id_field": "id",  "name_field": "name"},
     "keybindings": {"file": "data/keybindings.json", "label": "기본 조작키 (keybindings.json)", "mode": "list", "collection": "bindings", "id_field": "action", "name_field": "action"},
     "audio":    {"file": "data/audio.json",    "label": "오디오·BGM 리소스 (audio.json)", "mode": "list", "collection": "tracks",   "id_field": "id",  "name_field": "korean_name"},
+    "dosul_chants": {"file": "data/dosul_chants.json", "label": "도술 진언·한자 테이블 (dosul_chants.json)", "mode": "list", "collection": "chants", "id_field": "id", "name_field": "name"},
 }
 
 SKILL_COST_TYPES: Tuple[str, ...] = ("mp", "energy", "hp", "cast", "none")
@@ -369,6 +370,45 @@ SKILL_EFFECT_CATALOG: Dict[str, Dict[str, Any]] = {
             ("duration", "둔갑 지속시간 (초)", "float"),
             ("radius", "주변 대상 탐색 반경 (px)", "float"),
             ("speed", "고정 사물/NPC 기본 이동속도 (px/s)", "float"),
+        ],
+    },
+    "thunder_rite_strike": {
+        "label": "신성 천뢰 강림 (thunder_rite_strike)",
+        "color": "#60c8ff",
+        "description": "조준 반경 내 모든 적에게 전류를 연결해 피해를 균등 분배(단일 극대화)하고, 선업 비례 추가 피해 및 성취 단계별 1→2→4줄기·극성 전류 보호막을 발동합니다.",
+        "child_branch": None,
+        "defaults": {
+            "type": "thunder_rite_strike",
+            "target": "aim_point",
+            "distance": 96.0,
+            "radius": 72.0,
+            "atk_multiplier": 2.6,
+            "knockback": 220.0,
+            "stun_duration": 2.0,
+            "split_damage_by_targets": True,
+            "min_split_ratio": 0.25,
+            "good_karma_scale_per_point": 0.008,
+            "good_karma_max_bonus": 0.60,
+            "bolt_pillar_art_id": 607,
+            "impact_ring_art_id": 608,
+            "shield_aura_art_id": 609,
+            "geukseong_shield_hp": 90,
+            "geukseong_buff_duration": 6.5,
+            "geukseong_atk_mult": 1.25,
+            "geukseong_speed_mult": 1.15,
+            "branch_offset": 52.0,
+            "screen_flash_sec": 0.11,
+        },
+        "fields": [
+            ("distance", "전방 조준 거리 (px)", "float"),
+            ("radius", "낙뢰 감전 반경 (px)", "float"),
+            ("atk_multiplier", "총 천뢰 공격력 계수", "float"),
+            ("stun_duration", "감전 기절 시간 (초)", "float"),
+            ("split_damage_by_targets", "범위 적 수로 피해 분배", "bool"),
+            ("good_karma_scale_per_point", "선업 1당 추가 피해 비율", "float"),
+            ("good_karma_max_bonus", "선업 추가 피해 상한", "float"),
+            ("geukseong_shield_hp", "극성 전류 보호막 흡수량", "int"),
+            ("geukseong_buff_duration", "극성 보호막·버프 지속(초)", "float"),
         ],
     },
 }
@@ -3370,6 +3410,16 @@ class DesignerCore:
         valid_schools = set(SKILL_SCHOOLS)
         valid_kinds = set(SKILL_KINDS)
         valid_triggers = set(PASSIVE_TRIGGERS)
+        chant_ids: set[str] = set()
+        chants_path = self.data_dir / "dosul_chants.json"
+        if chants_path.exists():
+            try:
+                cdata = self._read_json(chants_path)
+                for ch in cdata.get("chants", []):
+                    if isinstance(ch, dict) and ch.get("id"):
+                        chant_ids.add(str(ch["id"]))
+            except Exception as exc:
+                issues.append(f"[dosul_chants.json] Failed to parse: {exc}")
 
         def _check_effects(sid: str, ef_list: List[Dict[str, Any]]) -> None:
             for ef in ef_list:
@@ -3413,6 +3463,9 @@ class DesignerCore:
                 issues.append(f"[skills.json] Skill '{sid}' invalid kind '{sk.get('kind')}'")
             if sk.get("passive_trigger", "none") not in valid_triggers:
                 issues.append(f"[skills.json] Skill '{sid}' invalid passive_trigger '{sk.get('passive_trigger')}'")
+            cid = str(sk.get("cast_chant_id", "")).strip()
+            if cid and chant_ids and cid not in chant_ids:
+                issues.append(f"[skills.json] Skill '{sid}' references unknown cast_chant_id '{cid}' in data/dosul_chants.json")
             _check_effects(sid, sk.get("effects", []))
         for dsid in sdata.get("default_equipped", []):
             if dsid not in skill_map:

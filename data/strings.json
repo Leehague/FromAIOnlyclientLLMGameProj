@@ -584,6 +584,7 @@
     "settings.audio_test_sfx": "전투 효과음 테스트",
     "settings.audio_test_ui": "UI 효과음 테스트",
     "settings.audio_reset_btn": "음량 기본값 복원",
-    "toast.audio_reset": "음향 설정을 기본값으로 복원했습니다."
+    "toast.audio_reset": "음향 설정을 기본값으로 복원했습니다.",
+    "skill.tag.thunder_rite_strike": "신성 천뢰(분배·선업·성취)"
   }
 }

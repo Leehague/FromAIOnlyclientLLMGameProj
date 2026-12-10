@@ -41,11 +41,20 @@ static bool IsInsideCone(Vector2 origin, Vector2 dir, Vector2 targetPos, float r
 static void PlaySkillExecutionSfx(const SkillSpec& spec) {
     bool hasProjectile = false;
     bool hasShield = false;
+    bool hasThunderRite = false;
     for (const auto& ef : spec.effects) {
         if (ef.type == "spawn_projectile") hasProjectile = true;
         else if (ef.type == "shield") hasShield = true;
+        else if (ef.type == "thunder_rite_strike") hasThunderRite = true;
+    }
+    if (hasThunderRite) {
+        // HandleThunderRiteStrike triggers execSfxId directly per bolt impact
+        return;
     }
     auto& audio = GameManager::Get().Audio();
+    if (!spec.execSfxId.empty()) {
+        if (audio.PlaySfx(spec.execSfxId)) return;
+    }
     if (hasProjectile) {
         audio.PlaySfx("sfx_fireball_cast");
     } else if (hasShield) {
@@ -98,6 +107,7 @@ void SkillManager::RegisterBuiltinEffects() {
     RegisterEffectHandler("vfx",              [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleVfx(e, c); });
     RegisterEffectHandler("restore_resource", [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleRestoreResource(e, c); });
     RegisterEffectHandler("disguise",         [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleDisguise(e, c); });
+    RegisterEffectHandler("thunder_rite_strike", [this](const SkillEffectSpec& e, const SkillExecContext& c) { HandleThunderRiteStrike(e, c); });
 }
 
 void SkillManager::Reset() {
@@ -479,6 +489,10 @@ static SkillExecContext BuildSkillExecContext(const SkillSpec& spec, const Entit
     ctx.fromPlayer = true;
     ctx.hitMonsterId = hitMonsterId;
     ctx.hitBoss = hitBoss;
+    ctx.skillId = spec.id;
+    ctx.masteryTier = skills.GetSkillMastery(spec.id).tier;
+    ctx.casterGoodKarma = player.goodKarma;
+    ctx.execSfxId = spec.execSfxId;
     return ctx;
 }
 
@@ -676,7 +690,9 @@ bool SkillManager::CancelActiveCast(bool dueToStun, bool showFeedback) {
 
     m_activeCast = ActiveSkillCastState{};
     auto& player = gm.Entities().GetPlayerMutable();
-    if (player.animState == AnimState::Meditate || player.animState == AnimState::DosulCast) {
+    if (player.animState == AnimState::Meditate ||
+        player.animState == AnimState::DosulCast ||
+        player.animState == AnimState::ThunderRite) {
         player.animState = AnimState::Idle;
         player.animFrame = 0;
         player.animTimer = 0.0f;
@@ -723,15 +739,28 @@ bool SkillManager::StartSkillCast(const SkillSpec& spec, int slotIdx, bool ignor
     m_activeCast.elapsed = 0.0f;
     m_activeCast.duration = std::max(0.05f, spec.GetEffectiveCastTime());
     m_activeCast.ignoreCooldown = ignoreCooldown;
+    m_activeCast.sealSfxPlayed = false;
 
     player.attackTimer = 0.0f;
     player.dashTimer = 0.0f;
     player.dashIsRoll = false;
     player.dosulCastTimer = 0.0f;
-    player.animState = (spec.castAnim == "meditate") ? AnimState::Meditate : AnimState::DosulCast;
+    if (spec.castAnim == "meditate") {
+        player.animState = AnimState::Meditate;
+    } else if (spec.castAnim == "thunder_rite") {
+        player.animState = AnimState::ThunderRite;
+    } else {
+        player.animState = AnimState::DosulCast;
+    }
     player.animFrame = 0;
     player.animTimer = 0.0f;
-    GameManager::Get().Audio().PlaySfx((spec.castAnim == "meditate") ? "sfx_meditate_cast" : "sfx_dosul_cast");
+    if (!spec.castSfxId.empty()) {
+        if (!GameManager::Get().Audio().PlaySfx(spec.castSfxId)) {
+            GameManager::Get().Audio().PlaySfx((spec.castAnim == "meditate") ? "sfx_meditate_cast" : "sfx_dosul_cast");
+        }
+    } else {
+        GameManager::Get().Audio().PlaySfx((spec.castAnim == "meditate") ? "sfx_meditate_cast" : "sfx_dosul_cast");
+    }
     return true;
 }
 
@@ -1004,6 +1033,13 @@ void SkillManager::Update(float dt) {
             CancelActiveCast(true, true);
         } else {
             m_activeCast.elapsed += dt;
+            if (!m_activeCast.sealSfxPlayed && m_activeCast.duration > 0.05f &&
+                (m_activeCast.elapsed / m_activeCast.duration) >= 0.84f) {
+                m_activeCast.sealSfxPlayed = true;
+                if (!spec->sealSfxId.empty()) {
+                    gm.Audio().PlaySfx(spec->sealSfxId);
+                }
+            }
             if (m_activeCast.elapsed >= m_activeCast.duration) {
                 std::string finishedId = m_activeCast.skillId;
                 int finishedSlot = m_activeCast.slotIndex;
@@ -1376,6 +1412,86 @@ void SkillManager::HandleDisguise(const SkillEffectSpec& ef, const SkillExecCont
     float rad = (ef.radius > 10.0f) ? ef.radius : 240.0f;
     float fallbackSpeed = (ef.speed > 5.0f) ? ef.speed : 62.0f;
     GameManager::Get().Entities().ActivatePlayerDisguise(dur, rad, fallbackSpeed);
+}
+
+void SkillManager::HandleThunderRiteStrike(const SkillEffectSpec& ef, const SkillExecContext& ctx) {
+    auto& gm = GameManager::Get();
+    auto& combat = gm.Combat();
+    const auto& cfg = gm.Data().GetSkillConfig();
+
+    Vector2 dir = SafeNorm(ctx.direction);
+    Vector2 perp{-dir.y, dir.x};
+    Vector2 aimPos{ctx.origin.x + dir.x * ef.distance, ctx.origin.y + dir.y * ef.distance};
+
+    // Good Karma bonus scaling (선업 비례 신성 천뢰 추가 피해)
+    float karmaBonus = 0.0f;
+    if (ef.goodKarmaScalePerPoint > 0.0f && ctx.casterGoodKarma > 0) {
+        karmaBonus = std::min(ef.goodKarmaMaxBonus,
+                              static_cast<float>(ctx.casterGoodKarma) * ef.goodKarmaScalePerPoint);
+    }
+    int baseTotalDmg = std::max(1, static_cast<int>(std::round(
+        static_cast<float>(ctx.casterAtk) * ef.atkMultiplier * (1.0f + karmaBonus)))) + ef.flatAmount;
+
+    const int tier = std::max(1, ctx.masteryTier);
+    const std::string strikeSfx = ctx.execSfxId.empty() ? std::string("sfx_thunder_rite_strike") : ctx.execSfxId;
+
+    // Mastery-tier branching:
+    //  1성..4성: 1 central sacred thunderbolt directly ahead
+    //  5성..8성: 2-direction (left & right) twin thunderbolts
+    //  9성..12성(대성) & 13(극성): 4-direction (cardinal 4-way) thunderbolts
+    if (tier <= 4) {
+        combat.SpawnThunderRiteStrike(
+            aimPos, ef.radius, 0.0f, baseTotalDmg, ef.stunDuration, ef.knockback,
+            ef.boltPillarArtId, ef.impactRingArtId, ef.screenFlashSec, strikeSfx,
+            ctx.fromPlayer, ef.splitDamageByTargets, ef.minSplitRatio);
+    } else if (tier <= 8) {
+        float off = ef.branchOffset * 0.65f;
+        int branchDmg = std::max(1, static_cast<int>(std::round(static_cast<float>(baseTotalDmg) * 0.85f)));
+        combat.SpawnThunderRiteStrike(
+            Vector2{aimPos.x + perp.x * off, aimPos.y + perp.y * off}, ef.radius, 0.0f, branchDmg,
+            ef.stunDuration, ef.knockback, ef.boltPillarArtId, ef.impactRingArtId,
+            ef.screenFlashSec, strikeSfx, ctx.fromPlayer, ef.splitDamageByTargets, ef.minSplitRatio);
+        combat.SpawnThunderRiteStrike(
+            Vector2{aimPos.x - perp.x * off, aimPos.y - perp.y * off}, ef.radius, 0.09f, branchDmg,
+            ef.stunDuration, ef.knockback, ef.boltPillarArtId, ef.impactRingArtId,
+            0.0f, strikeSfx, ctx.fromPlayer, ef.splitDamageByTargets, ef.minSplitRatio);
+    } else {
+        float offFwd = ef.branchOffset * 0.55f;
+        float offSide = ef.branchOffset * 0.72f;
+        int branchDmg = std::max(1, static_cast<int>(std::round(static_cast<float>(baseTotalDmg) * 0.75f)));
+        const Vector2 pts[4] = {
+            Vector2{aimPos.x + dir.x * offFwd,   aimPos.y + dir.y * offFwd},
+            Vector2{aimPos.x - dir.x * offFwd,   aimPos.y - dir.y * offFwd},
+            Vector2{aimPos.x + perp.x * offSide, aimPos.y + perp.y * offSide},
+            Vector2{aimPos.x - perp.x * offSide, aimPos.y - perp.y * offSide}
+        };
+        const float delays[4] = {0.0f, 0.06f, 0.12f, 0.18f};
+        for (int i = 0; i < 4; ++i) {
+            combat.SpawnThunderRiteStrike(
+                pts[i], ef.radius, delays[i], branchDmg, ef.stunDuration, ef.knockback,
+                ef.boltPillarArtId, ef.impactRingArtId, (i == 0 ? ef.screenFlashSec : 0.0f), strikeSfx,
+                ctx.fromPlayer, ef.splitDamageByTargets, ef.minSplitRatio);
+        }
+    }
+
+    // Geukseong (극성) bonus: electrified sacred barrier shield + combat buff aura for duration
+    if (ctx.fromPlayer && tier >= cfg.geukseongTier) {
+        auto& p = gm.Entities().GetPlayerMutable();
+        int shieldAmt = std::max(1, static_cast<int>(std::round(
+            static_cast<float>(ef.geukseongShieldHp) * std::max(1.0f, ctx.dosulEffectMult))));
+        p.status.shieldHp = std::max(p.status.shieldHp, shieldAmt);
+        p.status.shieldMaxHp = std::max(p.status.shieldMaxHp, p.status.shieldHp);
+        p.status.shieldTimer = std::max(p.status.shieldTimer, ef.geukseongBuffDuration);
+        p.status.electricShieldTimer = std::max(p.status.electricShieldTimer, ef.geukseongBuffDuration);
+        p.status.electricShieldArtId = ef.shieldAuraArtId;
+        p.status.atkBuffMult = std::max(p.status.atkBuffMult, ef.geukseongAtkMult);
+        p.status.speedBuffMult = std::max(p.status.speedBuffMult, ef.geukseongSpeedMult);
+        p.status.buffTimer = std::max(p.status.buffTimer, ef.geukseongBuffDuration);
+        combat.SpawnFloatingText(
+            Vector2{p.pos.x, p.pos.y - 36.0f},
+            gm.Data().FormatText("combat.shield_gain_float", {std::to_string(shieldAmt)}),
+            Color{140, 238, 255, 255}, 15.0f);
+    }
 }
 
 nlohmann::json SkillManager::Serialize() const {

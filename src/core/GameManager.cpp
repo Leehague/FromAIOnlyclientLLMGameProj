@@ -442,6 +442,7 @@ void GameManager::RenderFrame() {
         m_mapManager->RenderWarpLabels();
         m_combatManager->Render();
         EndMode2D();
+        m_combatManager->RenderScreenFlash();
     }
 
     // Screen-space UI manager

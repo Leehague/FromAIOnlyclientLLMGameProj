@@ -114,6 +114,7 @@ private:
     void HandleVfx(const SkillEffectSpec& ef, const SkillExecContext& ctx);
     void HandleRestoreResource(const SkillEffectSpec& ef, const SkillExecContext& ctx);
     void HandleDisguise(const SkillEffectSpec& ef, const SkillExecContext& ctx);
+    void HandleThunderRiteStrike(const SkillEffectSpec& ef, const SkillExecContext& ctx);
 
     std::unordered_map<std::string, SkillEffectHandler> m_effectRegistry;
     int m_unlockedSlotCount = 3;

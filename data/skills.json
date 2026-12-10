@@ -970,38 +970,26 @@
       "unlock_level": 6,
       "effects": [
         {
-          "type": "spawn_zone",
+          "type": "thunder_rite_strike",
           "target": "aim_point",
           "distance": 96.0,
           "radius": 72.0,
-          "telegraph_sec": 0.35,
-          "on_explode": [
-            {
-              "type": "vfx",
-              "art_id": 602,
-              "scale": 4.2,
-              "duration": 0.42,
-              "tint": [
-                165,
-                235,
-                255,
-                245
-              ]
-            },
-            {
-              "type": "damage_aoe",
-              "target": "caster_aoe",
-              "radius": 72.0,
-              "atk_multiplier": 2.6,
-              "knockback": 240.0
-            },
-            {
-              "type": "stun",
-              "target": "caster_aoe",
-              "radius": 72.0,
-              "duration": 2.0
-            }
-          ]
+          "atk_multiplier": 2.6,
+          "knockback": 220.0,
+          "stun_duration": 2.0,
+          "split_damage_by_targets": true,
+          "min_split_ratio": 0.25,
+          "good_karma_scale_per_point": 0.008,
+          "good_karma_max_bonus": 0.60,
+          "bolt_pillar_art_id": 607,
+          "impact_ring_art_id": 608,
+          "shield_aura_art_id": 609,
+          "geukseong_shield_hp": 90,
+          "geukseong_buff_duration": 6.5,
+          "geukseong_atk_mult": 1.25,
+          "geukseong_speed_mult": 1.15,
+          "branch_offset": 52.0,
+          "screen_flash_sec": 0.11
         }
       ],
       "costs": [
@@ -1019,9 +1007,14 @@
         }
       ],
       "cast_time": 1.6,
-      "cast_anim": "dosul",
+      "cast_anim": "thunder_rite",
       "cast_fx_style": "dosul_circle",
       "cast_glyph": "雷",
+      "cast_chant_id": "thunder_rite_gucheon",
+      "cast_talisman_art_id": 606,
+      "cast_sfx_id": "sfx_thunder_rite_cast",
+      "seal_sfx_id": "sfx_thunder_rite_seal",
+      "exec_sfx_id": "sfx_thunder_rite_strike",
       "cast_halo_color": [
         235,
         196,

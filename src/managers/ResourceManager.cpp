@@ -155,7 +155,10 @@ void ResourceManager::LoadUIFont() {
         m_font = defaultFont;
     }
 
-    // Collect every Hanja/Hangul codepoint used in skills.json cast_glyph to verify real glyph rasterization
+    // Collect every Hanja/Hangul codepoint used in skills.json cast_glyph AND separated data/dosul_chants.json
+    // into a lean, dedicated Dosul calligraphy codepoint set + verification probe!
+    std::set<int> dosulCpSet;
+    for (int c = 32; c <= 126; ++c) dosulCpSet.insert(c);
     std::vector<int> dosulProbe;
     {
         std::set<int> probeSet;
@@ -164,15 +167,27 @@ void ResourceManager::LoadUIFont() {
                 CollectUtf8Codepoints(sk.castGlyph, probeSet);
             }
         }
-        dosulProbe.assign(probeSet.begin(), probeSet.end());
+        for (const auto& ch : data.GetAllDosulChants()) {
+            if (!ch.ringHanja.empty())          CollectUtf8Codepoints(ch.ringHanja, probeSet);
+            if (!ch.verticalLeftHanja.empty())  CollectUtf8Codepoints(ch.verticalLeftHanja, probeSet);
+            if (!ch.verticalRightHanja.empty()) CollectUtf8Codepoints(ch.verticalRightHanja, probeSet);
+            if (!ch.sealHanja.empty())          CollectUtf8Codepoints(ch.sealHanja, probeSet);
+        }
+        for (int cp : probeSet) {
+            if (cp > 32) {
+                dosulCpSet.insert(cp);
+                if (cp > 127) dosulProbe.push_back(cp);
+            }
+        }
     }
+    std::vector<int> dosulCodepoints(dosulCpSet.begin(), dosulCpSet.end());
 
-    // Load dedicated serif/calligraphy TTF/OTF font for dynamic Hanja/Hangul Dosul cast halo glyphs
+    // Load dedicated serif/calligraphy TTF/OTF font for dynamic Hanja/Hangul Dosul glyphs & chants
     m_dosulFontLoaded = false;
     m_loadedDosulFontSize = std::max(24, data.GetDosulFontSize());
     for (const auto& candidate : data.GetDosulFontCandidates()) {
         if (!fs::exists(candidate)) continue;
-        Font f = LoadFontEx(candidate.c_str(), m_loadedDosulFontSize, codepoints.data(), static_cast<int>(codepoints.size()));
+        Font f = LoadFontEx(candidate.c_str(), m_loadedDosulFontSize, dosulCodepoints.data(), static_cast<int>(dosulCodepoints.size()));
         if (IsLoadedCustomFontValid(f, dosulProbe)) {
             m_dosulFont = f;
             GenTextureMipmaps(&m_dosulFont.texture);
@@ -180,8 +195,8 @@ void ResourceManager::LoadUIFont() {
             m_dosulFontLoaded = true;
             m_loadedDosulFontPath = candidate;
             std::cout << "[ResourceManager] Loaded Dosul glyph font: " << candidate
-                      << " (" << codepoints.size() << " glyphs, verified " << dosulProbe.size()
-                      << " skill glyphs, size " << m_loadedDosulFontSize << "px)\n";
+                      << " (" << dosulCodepoints.size() << " dedicated glyphs, verified " << dosulProbe.size()
+                      << " Hanja/Dosul glyphs, size " << m_loadedDosulFontSize << "px)\n";
             break;
         } else {
             std::cerr << "[ResourceManager] Skipped incompatible Dosul font candidate: " << candidate << "\n";

@@ -1157,10 +1157,16 @@ void EntityManager::UpdatePlayer(float dt) {
         }
     }
 
-    // Action timers & AnimState priority: ActiveCast(Meditate/DosulCast) > Roll > DosulCast > Attack > Walk/Idle
+    // Action timers & AnimState priority: ActiveCast(Meditate/ThunderRite/DosulCast) > Roll > DosulCast > Attack > Walk/Idle
     if (skillsMgr.IsCasting()) {
         const SkillSpec* castSpec = GameManager::Get().Data().GetSkillSpec(skillsMgr.GetActiveCast().skillId);
-        m_player.animState = (castSpec && castSpec->castAnim == "meditate") ? AnimState::Meditate : AnimState::DosulCast;
+        if (castSpec && castSpec->castAnim == "meditate") {
+            m_player.animState = AnimState::Meditate;
+        } else if (castSpec && castSpec->castAnim == "thunder_rite") {
+            m_player.animState = AnimState::ThunderRite;
+        } else {
+            m_player.animState = AnimState::DosulCast;
+        }
     } else if (m_player.dashTimer > 0.0f && m_player.dashIsRoll) {
         m_player.animState = AnimState::Roll;
     } else if (m_player.dosulCastTimer > 0.0f) {
@@ -1178,7 +1184,14 @@ void EntityManager::UpdatePlayer(float dt) {
     }
 
     // 8-Direction Sprite Frame Advancement
-    if (m_player.animState == AnimState::Meditate) {
+    if (m_player.animState == AnimState::ThunderRite && skillsMgr.IsCasting()) {
+        // Sync 4 ritual frames directly to cast progress: 0=Jonsang, 1=ThunderGods, 2=Noegukgyeol, 3=Release
+        float prog = skillsMgr.GetCastProgress();
+        if (prog < 0.28f)      m_player.animFrame = 0;
+        else if (prog < 0.58f) m_player.animFrame = 1;
+        else if (prog < 0.84f) m_player.animFrame = 2;
+        else                   m_player.animFrame = 3;
+    } else if (m_player.animState == AnimState::Meditate) {
         float fps = std::max(1.0f, spec.anim.meditateFps);
         m_player.animTimer += dt * fps;
         if (m_player.animTimer >= 1.0f) {
@@ -3289,6 +3302,107 @@ void EntityManager::RenderPlayerCastingFx(bool foregroundPass) const {
         float wavePhase = std::fmod(timeSec * 1.35f, 1.0f);
         float wRx = 10.0f + wavePhase * 28.0f;
         DrawEllipseLines(static_cast<int>(feet.x), static_cast<int>(feet.y), wRx, wRx * 0.48f, withA(fx, (1.0f - wavePhase) * 0.75f));
+
+        // Sacred Taoist Thunder Rite background ritual visuals: Jonsang dantian sun + 3-stage talisman + rotating ring chant
+        const DosulChantSpec* chant = spec->castChantId.empty()
+                                          ? nullptr
+                                          : GameManager::Get().Data().GetDosulChant(spec->castChantId);
+        if (chant || spec->castTalismanArtId > 0) {
+            const auto& res = GameManager::Get().Resources();
+
+            // 1) Jonsang (존상): Crimson dantian sun + faint golden Noegong/Jeonmo twin halo arcs behind shoulders
+            float jonsangVis = std::clamp(1.15f - prog * 0.55f, 0.25f, 1.0f);
+            DrawCircleGradient(static_cast<int>(m_player.pos.x), static_cast<int>(m_player.pos.y + 1.0f),
+                               12.0f + 6.0f * prog,
+                               withA(Color{255, 92, 52, 215}, jonsangVis * 0.72f),
+                               Color{255, 196, 86, 0});
+            if (prog >= 0.22f) {
+                float deityA = std::min(1.0f, (prog - 0.22f) / 0.25f) * (0.65f + 0.25f * pulse);
+                DrawRing(Vector2{m_player.pos.x, m_player.pos.y - 16.0f}, 23.0f, 25.5f, 200.0f, 340.0f, 24,
+                         withA(Color{245, 210, 108, 220}, deityA));
+                DrawRing(Vector2{m_player.pos.x, m_player.pos.y - 16.0f}, 27.5f, 29.0f, 215.0f, 325.0f, 20,
+                         withA(Color{150, 232, 255, 200}, deityA * 0.85f));
+            }
+
+            // 2) 3-Stage Vertical Thunder Talisman (부두 -> 부신 -> 부각 -> 파열)
+            Vector2 talCenter{m_player.pos.x, m_player.pos.y - 36.0f - 4.0f * std::sin(timeSec * 4.5f)};
+            int talFrame = (prog < 0.28f) ? 0 : (prog < 0.65f ? 1 : (prog < 0.90f ? 2 : 3));
+            if (spec->castTalismanArtId > 0 && res.HasTexture(spec->castTalismanArtId)) {
+                const Texture2D& tTex = res.GetTexture(spec->castTalismanArtId);
+                float tfw = static_cast<float>(tTex.width) / 4.0f;
+                float tfh = static_cast<float>(tTex.height);
+                Rectangle tSrc{talFrame * tfw, 0.0f, tfw, tfh};
+                Rectangle tDst{talCenter.x - 16.0f, talCenter.y - 30.0f, 32.0f, 60.0f};
+                DrawTexturePro(tTex, tSrc, tDst, Vector2{0.0f, 0.0f}, 0.0f, Color{255, 255, 255, 235});
+            } else {
+                // High-craft procedural yellow hanji talisman revealing Budu -> Busin -> Bugak top-to-bottom
+                Rectangle tr{talCenter.x - 10.0f, talCenter.y - 23.0f, 20.0f, 46.0f};
+                DrawRectangleRounded(tr, 0.12f, 4, Color{242, 206, 104, 218});
+                DrawRectangleRoundedLinesEx(tr, 0.12f, 4, 1.2f, Color{192, 52, 38, 230});
+                // Stage 1: Budu (부두 - 삼구 ✓✓✓)
+                for (int h = 0; h < 3; ++h) {
+                    float hx = tr.x + 4.5f + h * 5.2f;
+                    DrawLineEx(Vector2{hx - 1.8f, tr.y + 5.0f}, Vector2{hx, tr.y + 8.5f}, 1.4f, Color{208, 38, 30, 245});
+                    DrawLineEx(Vector2{hx, tr.y + 8.5f}, Vector2{hx + 2.2f, tr.y + 3.5f}, 1.4f, Color{208, 38, 30, 245});
+                }
+                // Stage 2: Busin (부신 - 운전 & 북두칠성 7점)
+                if (talFrame >= 1) {
+                    for (int s = 0; s < 5; ++s) {
+                        float sy = tr.y + 13.0f + s * 4.2f;
+                        float sxOff = (s % 2 == 0) ? -4.5f : 4.5f;
+                        DrawLineEx(Vector2{talCenter.x - sxOff, sy}, Vector2{talCenter.x + sxOff, sy + 2.0f},
+                                   1.5f, Color{216, 44, 34, 240});
+                    }
+                    static constexpr Vector2 kDipper[7] = {
+                        {-3.5f, -5.0f}, {-1.0f, -3.5f}, {1.5f, -2.0f}, {3.5f, 0.5f},
+                        {1.5f, 3.5f}, {-2.0f, 4.0f}, {-3.0f, 1.5f}
+                    };
+                    for (int d = 0; d < 7; ++d) {
+                        DrawCircleV(Vector2{talCenter.x + kDipper[d].x, talCenter.y + kDipper[d].y}, 1.15f,
+                                    Color{255, 245, 165, 245});
+                    }
+                }
+                // Stage 3: Bugak (부각 - 뇌국 나선 + 봉인)
+                if (talFrame >= 2) {
+                    DrawRing(Vector2{talCenter.x, tr.y + tr.height - 9.0f}, 3.0f, 5.2f, 0.0f, 320.0f, 14,
+                             Color{208, 36, 32, 245});
+                    DrawCircleV(Vector2{talCenter.x, tr.y + tr.height - 9.0f}, 1.8f, Color{255, 224, 110, 250});
+                }
+                // Stage 4: Pre-discharge cyan-gold lightning crackle
+                if (talFrame >= 3) {
+                    DrawRectangleRoundedLinesEx(Rectangle{tr.x - 2.0f, tr.y - 2.0f, tr.width + 4.0f, tr.height + 4.0f},
+                                                0.16f, 4, 1.8f, Color{150, 240, 255, 245});
+                }
+            }
+
+            // 3) Rotating Ring Hanja Chant (九天應元雷聲普化天尊) from separated data/dosul_chants.json
+            if (chant && !chant->ringHanja.empty()) {
+                std::vector<std::string> chars;
+                const std::string& s = chant->ringHanja;
+                for (size_t i = 0; i < s.size();) {
+                    unsigned char c = static_cast<unsigned char>(s[i]);
+                    size_t len = (c < 0x80) ? 1 : ((c & 0xE0) == 0xC0 ? 2 : ((c & 0xF0) == 0xE0 ? 3 : 4));
+                    if (i + len > s.size()) len = s.size() - i;
+                    std::string chStr = s.substr(i, len);
+                    if (chStr != " ") chars.push_back(std::move(chStr));
+                    i += len;
+                }
+                if (!chars.empty()) {
+                    const float ringRx = 35.0f + 4.0f * prog;
+                    const float ringRy = ringRx * 0.56f;
+                    const float baseRot = -PI * 0.5f + timeSec * 0.85f;
+                    const int litCount = std::clamp(static_cast<int>(std::ceil((prog / 0.65f) * static_cast<float>(chars.size()))),
+                                                    1, static_cast<int>(chars.size()));
+                    for (int i = 0; i < litCount; ++i) {
+                        float ang = baseRot + static_cast<float>(i) * (2.0f * PI / static_cast<float>(chars.size()));
+                        Vector2 cp{feet.x + std::cos(ang) * ringRx, feet.y - 4.0f + std::sin(ang) * ringRy};
+                        res.DrawDosulGlyphCentered(chars[static_cast<size_t>(i)], cp, 11.5f,
+                                                   Color{252, 232, 148, 240}, Color{24, 18, 12, 210},
+                                                   Color{120, 224, 255, 165});
+                    }
+                }
+            }
+        }
     } else {
         // Foreground pass: 8 inward-spiraling spirit qi orbs flowing into dantian + rising lotus wisps
         for (int k = 0; k < 8; ++k) {
@@ -3304,6 +3418,64 @@ void EntityManager::RenderPlayerCastingFx(bool foregroundPass) const {
             Color orbCol = (k % 2 == 0) ? fx : Color{250, 242, 200, 255};
             DrawCircleV(orb, 2.8f + 1.4f * (1.0f - inv), withA(orbCol, orbAlpha * 0.40f));
             DrawCircleV(orb, 1.4f + 0.7f * (1.0f - inv), withA(Color{255, 255, 255, 255}, orbAlpha * 0.92f));
+        }
+
+        // Vertical flanking Hanja Command Chants (五方萬雷使者 / 急急如律令 + 敕 seal) over forward target zone
+        const DosulChantSpec* chant = spec->castChantId.empty()
+                                          ? nullptr
+                                          : GameManager::Get().Data().GetDosulChant(spec->castChantId);
+        if (chant && prog >= 0.38f) {
+            const auto& res = GameManager::Get().Resources();
+            float aimDist = 96.0f;
+            float aimRad = 72.0f;
+            for (const auto& ef : spec->effects) {
+                if (ef.type == "thunder_rite_strike" || ef.type == "spawn_zone") {
+                    if (ef.distance > 1.0f) aimDist = ef.distance;
+                    if (ef.radius > 10.0f) aimRad = ef.radius;
+                    break;
+                }
+            }
+            Vector2 aimPos{
+                m_player.pos.x + m_player.facingVec.x * aimDist,
+                m_player.pos.y + m_player.facingVec.y * aimDist
+            };
+            float vProg = std::clamp((prog - 0.38f) / 0.55f, 0.0f, 1.0f);
+            DrawEllipseLines(static_cast<int>(aimPos.x), static_cast<int>(aimPos.y),
+                             aimRad * (0.65f + 0.35f * vProg), aimRad * 0.52f * (0.65f + 0.35f * vProg),
+                             withA(Color{242, 212, 110, 220}, vProg));
+
+            auto drawVerticalColumn = [&](const std::string& text, float colX, float startY) {
+                if (text.empty()) return;
+                std::vector<std::string> cols;
+                for (size_t i = 0; i < text.size();) {
+                    unsigned char c = static_cast<unsigned char>(text[i]);
+                    size_t len = (c < 0x80) ? 1 : ((c & 0xE0) == 0xC0 ? 2 : ((c & 0xF0) == 0xE0 ? 3 : 4));
+                    if (i + len > text.size()) len = text.size() - i;
+                    std::string chStr = text.substr(i, len);
+                    if (chStr != " ") cols.push_back(std::move(chStr));
+                    i += len;
+                }
+                int shown = std::clamp(static_cast<int>(std::ceil(vProg * static_cast<float>(cols.size()))),
+                                       0, static_cast<int>(cols.size()));
+                for (int i = 0; i < shown; ++i) {
+                    res.DrawDosulGlyphCentered(cols[static_cast<size_t>(i)],
+                                               Vector2{colX, startY + static_cast<float>(i) * 13.5f},
+                                               13.0f, Color{250, 246, 226, 245}, Color{24, 18, 12, 220},
+                                               Color{130, 232, 255, 190});
+                }
+            };
+            drawVerticalColumn(chant->verticalLeftHanja, aimPos.x - 42.0f, aimPos.y - 44.0f);
+            drawVerticalColumn(chant->verticalRightHanja, aimPos.x + 42.0f, aimPos.y - 40.0f);
+            if (!chant->sealHanja.empty() && prog >= 0.84f) {
+                Vector2 sealPos{aimPos.x + 42.0f, aimPos.y + 34.0f};
+                DrawRectangleRounded(Rectangle{sealPos.x - 9.0f, sealPos.y - 9.0f, 18.0f, 18.0f},
+                                     0.18f, 4, Color{186, 36, 30, 235});
+                DrawRectangleRoundedLinesEx(Rectangle{sealPos.x - 9.0f, sealPos.y - 9.0f, 18.0f, 18.0f},
+                                            0.18f, 4, 1.2f, Color{252, 222, 130, 245});
+                res.DrawDosulGlyphCentered(chant->sealHanja, sealPos, 13.0f,
+                                           Color{255, 246, 220, 255}, Color{80, 12, 10, 220},
+                                           Color{255, 120, 90, 180});
+            }
         }
     }
 }
@@ -3632,6 +3804,8 @@ void EntityManager::RenderPlayer() const {
     int artId = spec.anim.idleArtId;
     if (m_player.animState == AnimState::Meditate) {
         artId = ResolvePlayerMeditateArtId();
+    } else if (m_player.animState == AnimState::ThunderRite) {
+        artId = res.HasTexture(spec.anim.thunderRiteArtId) ? spec.anim.thunderRiteArtId : spec.anim.dosulArtId;
     } else if (m_player.animState == AnimState::Roll) artId = spec.anim.rollArtId;
     else if (m_player.animState == AnimState::DosulCast) artId = spec.anim.dosulArtId;
     else if (m_player.animState == AnimState::Walk) artId = spec.anim.walkArtId;
@@ -3742,7 +3916,8 @@ void EntityManager::RenderPlayer() const {
                              weaponVis->weaponArtId > 0 &&
                              m_player.animState != AnimState::Roll &&
                              m_player.animState != AnimState::DosulCast &&
-                             m_player.animState != AnimState::Meditate);
+                             m_player.animState != AnimState::Meditate &&
+                             m_player.animState != AnimState::ThunderRite);
     WeaponSocketPose weaponPose = showSocketWeapon ? computeWeaponSocket() : WeaponSocketPose{};
 
     auto drawSocketWeapon = [&](Color bodyTint) {
@@ -3822,6 +3997,38 @@ void EntityManager::RenderPlayer() const {
     // Subtle pass-2 ethereal rim glow so any lower glyph strokes behind the hat brim remain legible
     if (m_player.dosulHaloTimer > 0.0f && !m_player.dosulHaloGlyph.empty()) {
         RenderPlayerDosulGlyphOverlay();
+    }
+
+    // Geukseong Thunder Rite crackling electric barrier shield aura (Art ID 609 if promoted, plus live electric arcs)
+    if (m_player.status.electricShieldTimer > 0.0f && m_player.status.shieldHp > 0) {
+        float tNow = static_cast<float>(GetTime());
+        Vector2 sc{m_player.pos.x, m_player.pos.y - 6.0f};
+        if (m_player.status.electricShieldArtId > 0 && res.HasTexture(m_player.status.electricShieldArtId)) {
+            const Texture2D& sTex = res.GetTexture(m_player.status.electricShieldArtId);
+            int sFrame = static_cast<int>(tNow * 8.0f) % 4;
+            float sfw = static_cast<float>(sTex.width) / 4.0f;
+            float sfh = static_cast<float>(sTex.height);
+            Rectangle sSrc{sFrame * sfw, 0.0f, sfw, sfh};
+            Rectangle sDst{sc.x - 28.0f, sc.y - 28.0f, 56.0f, 56.0f};
+            DrawTexturePro(sTex, sSrc, sDst, Vector2{0.0f, 0.0f}, 0.0f, Color{255, 255, 255, 225});
+        } else {
+            float pulse = 0.5f + 0.5f * std::sin(tNow * 9.0f);
+            DrawCircleGradient(static_cast<int>(sc.x), static_cast<int>(sc.y), 25.0f + 2.5f * pulse,
+                               Color{120, 232, 255, 42}, Color{245, 215, 110, 0});
+            DrawRing(sc, 21.0f, 23.0f, 0.0f, 360.0f, 24, Color{242, 212, 108, 185});
+            DrawRing(sc, 19.0f, 20.5f, 0.0f, 360.0f, 24, Color{135, 236, 255, 215});
+        }
+        // Always layer 3 live crackling cyan-white electric filaments orbiting the shield
+        for (int a = 0; a < 3; ++a) {
+            float ang0 = tNow * 3.8f + static_cast<float>(a) * (2.0f * PI / 3.0f);
+            float ang1 = ang0 + 0.65f;
+            Vector2 p0{sc.x + std::cos(ang0) * 22.0f, sc.y + std::sin(ang0) * 19.0f};
+            Vector2 pm{sc.x + std::cos((ang0 + ang1) * 0.5f) * (25.5f + 2.0f * std::sin(tNow * 24.0f + a)),
+                       sc.y + std::sin((ang0 + ang1) * 0.5f) * 22.0f};
+            Vector2 p1{sc.x + std::cos(ang1) * 22.0f, sc.y + std::sin(ang1) * 19.0f};
+            DrawLineEx(p0, pm, 1.8f, Color{140, 242, 255, 235});
+            DrawLineEx(pm, p1, 1.5f, Color{255, 248, 200, 235});
+        }
     }
 
     // Foreground casting particles + overhead casting progress bar

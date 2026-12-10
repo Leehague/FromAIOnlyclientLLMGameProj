@@ -24,7 +24,8 @@ enum class AnimState {
     Attack,
     Roll,
     DosulCast,
-    Meditate
+    Meditate,
+    ThunderRite
 };
 
 enum class GameScreen {
@@ -124,8 +125,18 @@ enum class PassiveTrigger {
     OnLowHp    // 생명력 위기 시 ("on_low_hp")
 };
 
+struct DosulChantSpec {
+    std::string id;
+    std::string name;
+    std::string ringHanja;          // Rotating circular chant around caster (e.g. 九天應元雷聲普化天尊)
+    std::string verticalLeftHanja;  // Left vertical calligraphy chant (e.g. 五方萬雷使者)
+    std::string verticalRightHanja; // Right vertical calligraphy chant (e.g. 急急如律令)
+    std::string sealHanja;          // Vermilion stamp seal character (e.g. 敕)
+    std::string hangulSubtitle;     // Optional Korean reading subtitle
+};
+
 struct SkillEffectSpec {
-    std::string type;          // e.g. "damage_aoe", "stun", "heal", "shield", "spawn_projectile", "spawn_zone", ...
+    std::string type;          // e.g. "damage_aoe", "damage_target", "stun", "heal", "shield", "thunder_rite_strike", ...
     std::string target;        // "self", "caster_aoe", "front_cone", "aim_point", "hit_target", "hit_point"
     std::string resourceType;  // "mp", "energy", "hp" (used by restore_resource)
     float radius = 64.0f;
@@ -146,6 +157,23 @@ struct SkillEffectSpec {
     int artId = 602;
     float scale = 1.6f;
     Color tint = WHITE;
+
+    // Thunder Rite / Split-Target / Karma-Scaling / Mastery-Branching parameters
+    bool splitDamageByTargets = false;      // Divides total damage across all targets in radius (1 target = max burst)
+    float minSplitRatio = 0.25f;            // Minimum damage floor per target when hitting many enemies
+    float goodKarmaScalePerPoint = 0.0f;    // Bonus damage multiplier per 1 goodKarma (e.g. 0.008 = +0.8%/pt)
+    float goodKarmaMaxBonus = 0.60f;        // Cap on goodKarma bonus multiplier (e.g. 0.60 = +60%)
+    float stunDuration = 1.8f;              // Shock stun duration applied to struck targets
+    int boltPillarArtId = 607;              // Vertical holy thunder pillar sprite Art ID (fallback procedural)
+    int impactRingArtId = 608;              // Ground Bagua thunder impact ring Art ID (fallback procedural)
+    int shieldAuraArtId = 609;              // Geukseong electric shield aura Art ID (fallback procedural)
+    int geukseongShieldHp = 90;             // Geukseong mastery bonus shield HP
+    float geukseongBuffDuration = 6.5f;     // Geukseong electric shield + buff duration
+    float geukseongAtkMult = 1.25f;         // Geukseong bonus ATK multiplier
+    float geukseongSpeedMult = 1.15f;       // Geukseong bonus speed multiplier
+    float branchOffset = 52.0f;             // Spatial offset for 2-direction / 4-direction mastery thunder branches
+    float screenFlashSec = 0.11f;           // Brief sumi-e lightning screen flash duration on main bolt impact
+
     std::vector<SkillEffectSpec> onHitEffects;
     std::vector<SkillEffectSpec> onExplodeEffects;
 };
@@ -174,6 +202,11 @@ struct SkillSpec {
     float cooldown = 3.0f;
     int unlockLevel = 1;
     std::string castGlyph; // Optional Hanja/Hangul glyph shown inside circular Dosul halo behind player
+    std::string castChantId;       // Optional ID in data/dosul_chants.json (ring & vertical Hanja chants)
+    int castTalismanArtId = 0;     // Optional 4-frame vertical talisman scroll Art ID (e.g. 606 Budu/Busin/Bugak)
+    std::string castSfxId;         // Optional explicit SFX on cast start (e.g. sfx_thunder_rite_cast)
+    std::string sealSfxId;         // Optional explicit SFX near cast release (e.g. sfx_thunder_rite_seal)
+    std::string execSfxId;         // Optional explicit SFX on skill execution (e.g. sfx_thunder_rite_strike)
     Color castHaloColor{218, 176, 78, 255};
     Color castGlyphColor{238, 66, 44, 255};
     float castHaloDuration = 0.75f;
@@ -230,6 +263,7 @@ struct ActiveSkillCastState {
     float elapsed = 0.0f;
     float duration = 0.0f;
     bool ignoreCooldown = false;
+    bool sealSfxPlayed = false;
 };
 
 struct SkillMasteryState {
@@ -271,6 +305,10 @@ struct SkillExecContext {
     bool fromPlayer = true;
     int hitMonsterId = -1;
     bool hitBoss = false;
+    std::string skillId;          // Source skill ID (for mastery-tier branching like Thunder Rite)
+    int masteryTier = 1;          // 1..12 normal, 13 = Geukseong
+    int casterGoodKarma = 0;      // Player goodKarma for karma-scaled sacred Dosul effects
+    std::string execSfxId;        // Optional per-skill execution SFX override
 };
 
 struct StatusEffectState {
@@ -278,6 +316,8 @@ struct StatusEffectState {
     int shieldHp = 0;
     int shieldMaxHp = 0;
     float shieldTimer = 0.0f;
+    float electricShieldTimer = 0.0f; // Geukseong Thunder Rite crackling electric shield aura timer
+    int electricShieldArtId = 609;
     float atkBuffMult = 1.0f;
     float speedBuffMult = 1.0f;
     float buffTimer = 0.0f;
@@ -288,12 +328,16 @@ struct StatusEffectState {
         if (stunTimer > 0.0f) {
             stunTimer = (stunTimer > dt) ? (stunTimer - dt) : 0.0f;
         }
+        if (electricShieldTimer > 0.0f) {
+            electricShieldTimer = (electricShieldTimer > dt) ? (electricShieldTimer - dt) : 0.0f;
+        }
         if (shieldTimer > 0.0f) {
             shieldTimer -= dt;
             if (shieldTimer <= 0.0f) {
                 shieldTimer = 0.0f;
                 shieldHp = 0;
                 shieldMaxHp = 0;
+                electricShieldTimer = 0.0f;
             }
         }
         if (buffTimer > 0.0f) {
@@ -311,6 +355,7 @@ struct StatusEffectState {
         shieldHp = 0;
         shieldMaxHp = 0;
         shieldTimer = 0.0f;
+        electricShieldTimer = 0.0f;
         atkBuffMult = 1.0f;
         speedBuffMult = 1.0f;
         buffTimer = 0.0f;
@@ -411,6 +456,7 @@ struct PlayerAnimSpec {
     int meditateArtId = 108;             // 운기조식 기본 가부좌 명상 (v1_A)
     int meditateBreakthroughArtId = 109; // 운기조식 10할 돌파 대기 상태 (v1_B)
     int meditateGeukseongArtId = 110;    // 운기조식 대성->극성 도달 상태 (v1_C)
+    int thunderRiteArtId = 111;          // 구천뇌법 존상·뇌국결 시전 8방향 시트 (fallback -> dosulArtId 107)
     int frameWidth = 48;
     int frameHeight = 48;
     float renderWidth = 48.0f;  // World-space display size (decoupled from source texture pixel resolution)
