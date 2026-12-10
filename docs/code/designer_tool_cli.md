@@ -435,7 +435,10 @@ Windows `raylib` 경로 호환성을 위해 **실제 저장 파일명은 엄격�
 | **상태별 BGM 교체 / 분기 규칙 생성·수정** | 서브탭 2 `재생할 BGM 선택` 드롭다운 또는 `+ 새 음원 업로드 후 바로 적용` → `상태 BGM 규칙 저장` | `audio rule-set --id <rule_id> [--track <track_id\|"">] [--label "..."] [--condition captain_alerted\|guard_chasing\|world_flag\|world_flag_absent\|boss_active\|map_default\|screen] [--priority N] [--maps id1,id2] [--world-flag <flag>] [--target-monster <id>] [--transition 0.0] [--enable\|--disable] [--desc "..."] [--json]` |
 | **상태별 BGM 분기 규칙 삭제** | 서브탭 2 `규칙 삭제` 버튼 | `audio rule-delete --id <rule_id> [--json]` |
 | **외부 음원 프로젝트용 계약 컨텍스트 내보내기** | — (`contracts/audio/audio_context.json` 갱신) | `audio export-contract [--out-dir contracts/audio] [--json]` |
-| **외부 음원 프로젝트 납품 번들 일괄 검증·반입** | — (`export_tracks.json` + 음원 파일 일괄 병합) | `audio import-bundle --dir <번들폴더> [--manifest export_tracks.json] [--overwrite] [--dry-run] [--no-refresh-contract] [--json]` |
+| **GameAudioForge 브릿지 경로 설정 / 조회** | — (`.audio_bridge.json`, `.gitignore`) | `audio bridge-set --peer-dir <GAF수신폴더> [--local-inbox audio_inbox] [--model-id ...] [--json]` / `audio bridge-show [--json]` |
+| **음원 제작 요청 등록 / 목록 / `gaf_batch_v1` 발송** | — (`data/audio_requests.json`) | `audio req-add --id <ID> --name "<한글명>" --category bgm\|sfx\|ui\|ambience --prompt "<영문>" [...] [--json]` / `audio req-list [--status ...]` / `audio req-export-gaf [--out <경로>] [--mark-sent] [--json]` |
+| **수신함(`audio_inbox/`) 대기 목록 조회 · 일괄 반입** | — (`jangbaek_audio_v1`/`gaf_batch_v1`/`export_tracks.json` 자동 감지 + `_imported/` 보관) | `audio inbox-list [--json]` / `audio inbox-import [--batch <이름>] [--overwrite] [--dry-run] [--no-archive] [--json]` |
+| **임의 폴더 납품 번들 일괄 검증·반입** | — (`data/audio.json`·`export_tracks.json` 자동 감지) | `audio import-bundle --dir <번들폴더> [--manifest auto\|<파일>] [--overwrite] [--dry-run] [--no-refresh-contract] [--json]` |
 
 ### CLI 예시
 ```powershell
@@ -444,9 +447,12 @@ python tools/designer_tool.py audio rule-list
 # 포졸 추격 상태와 포두 대장 전파 상태의 BGM을 각각 별도 트랙으로 즉시 교체 (0.0초 무지연 전환)
 python tools/designer_tool.py audio rule-set --id hanyang_guard_chase --track bgm_chase_custom --transition 0.0 --json
 python tools/designer_tool.py audio rule-set --id hanyang_captain_alert --track bgm_captain_duel --transition 0.0 --json
-# 외부 음원 생성 프로젝트와 계약 동기화 및 납품 번들 사전검증 / 일괄 반입
-python tools/designer_tool.py audio export-contract --json
-python tools/designer_tool.py audio import-bundle --dir C:\path\to\exports\batch_01 --dry-run --json
-python tools/designer_tool.py audio import-bundle --dir C:\path\to\exports\batch_01 --json
+# GameAudioForge 브릿지 연동: 요청 등록 -> gaf_batch_v1 발송 -> audio_inbox/ 수신 반입
+python tools/designer_tool.py audio bridge-set --peer-dir C:\Users\...\GameAudioForge\inbox\jangbaek --json
+python tools/designer_tool.py audio req-add --id bgm_pocheon_ridge --name "축석령의 바람" --category bgm --prompt "Korean mountain pass daegeum flute" --target-type map --targets map_pocheon --json
+python tools/designer_tool.py audio req-export-gaf --mark-sent --json
+python tools/designer_tool.py audio inbox-list --json
+python tools/designer_tool.py audio inbox-import --dry-run --json
+python tools/designer_tool.py audio inbox-import --json
 python tools/designer_tool.py audio verify --json
 ```

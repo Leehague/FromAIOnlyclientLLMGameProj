@@ -391,8 +391,8 @@ def build_data_pack(root: Path, out_pak: Path, key: bytes) -> Dict[str, Any]:
         if not p.is_file():
             continue
         rel = p.relative_to(root).as_posix()
-        # Exclude designer-only art request prompt queue from shipping data.pak
-        if rel == "data/art_requests.json":
+        # Exclude designer-only art/audio request prompt queues from shipping data.pak
+        if rel in ("data/art_requests.json", "data/audio_requests.json"):
             continue
         orig_bytes = p.read_bytes()
         total_orig += len(orig_bytes)

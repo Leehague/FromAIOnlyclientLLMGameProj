@@ -30,4 +30,10 @@ musicsrc/
 # Packaged shipping release bundles (JangbaekRPG.exe + data.pak + assets.pak)
 dist/
 
+# Local GameAudioForge peer path config & incoming audio handoff inbox (keep README.md tracked)
+.audio_bridge.json
+audio_inbox/*
+!audio_inbox/README.md
+
+
 

@@ -1,0 +1,5 @@
+{
+  "schema_version": "jangbaek_audio_requests_v1",
+  "default_model_id": "stabilityai/stable-audio-open-1.0",
+  "requests": []
+}

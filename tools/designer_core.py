@@ -396,6 +396,9 @@ class DesignerCore:
         self.skills_path = self.data_dir / "skills.json"
         self.weapon_sockets_path = self.data_dir / "weapon_sockets.json"
         self.audio_path = self.data_dir / "audio.json"
+        self.audio_requests_path = self.data_dir / "audio_requests.json"
+        self.audio_bridge_path = self.root / ".audio_bridge.json"
+        self.audio_inbox_dir = self.root / "audio_inbox"
         self.music_dir = self.assets_dir / "music"
         self.art_doc_path = self.docs_dir / "art" / "art_resources.md"
 
@@ -5768,6 +5771,7 @@ class DesignerCore:
         volume: float = 0.8,
         loop: Optional[bool] = None,
         overwrite: bool = False,
+        extra_fields: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         if category not in AUDIO_CATEGORIES:
             raise ValueError(f"Unknown audio category '{category}'. Valid: {list(AUDIO_CATEGORIES.keys())}")
@@ -5824,6 +5828,10 @@ class DesignerCore:
             "target_ids": tids,
             "description": str(description or "").strip(),
         }
+        if extra_fields:
+            for ek, ev in extra_fields.items():
+                if ek not in rec and ev is not None and ev != "" and ev != {}:
+                    rec[ek] = copy.deepcopy(ev)
         if existing is not None:
             existing.clear()
             existing.update(rec)
@@ -5846,6 +5854,7 @@ class DesignerCore:
         volume: float = 0.8,
         loop: Optional[bool] = None,
         overwrite: bool = False,
+        extra_fields: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         norm_rel = str(rel_path).replace("\\", "/").lstrip("./")
         src = (self.root / norm_rel).resolve()
@@ -6372,11 +6381,276 @@ class DesignerCore:
             "existing_track_count": len(context_doc["existing_track_ids"]),
         }
 
+    # --- GameAudioForge Bridge Config, Request Queue (gaf_batch_v1) & Inbox ---
+
+    def get_audio_bridge_config(self) -> Dict[str, Any]:
+        default_cfg = {
+            "peer_name": "GameAudioForge",
+            "peer_inbox_dir": "",
+            "local_inbox_dir": "audio_inbox",
+            "default_model_id": "stabilityai/stable-audio-open-1.0",
+        }
+        if not self.audio_bridge_path.exists():
+            return default_cfg
+        try:
+            raw = self._read_json(self.audio_bridge_path)
+            if isinstance(raw, dict):
+                default_cfg.update(raw)
+        except Exception:
+            pass
+        return default_cfg
+
+    def set_audio_bridge_config(
+        self,
+        *,
+        peer_inbox_dir: Optional[str] = None,
+        local_inbox_dir: Optional[str] = None,
+        peer_name: Optional[str] = None,
+        default_model_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        cfg = self.get_audio_bridge_config()
+        if peer_inbox_dir is not None:
+            cfg["peer_inbox_dir"] = str(peer_inbox_dir).strip()
+        if local_inbox_dir is not None:
+            cfg["local_inbox_dir"] = str(local_inbox_dir).strip() or "audio_inbox"
+        if peer_name is not None:
+            cfg["peer_name"] = str(peer_name).strip() or "GameAudioForge"
+        if default_model_id is not None:
+            cfg["default_model_id"] = str(default_model_id).strip() or "stabilityai/stable-audio-open-1.0"
+        self._write_json(self.audio_bridge_path, cfg)
+        return {"saved": str(self.audio_bridge_path), "bridge": cfg}
+
+    def load_audio_requests(self) -> Dict[str, Any]:
+        if not self.audio_requests_path.exists():
+            return {
+                "schema_version": "jangbaek_audio_requests_v1",
+                "default_model_id": "stabilityai/stable-audio-open-1.0",
+                "requests": [],
+            }
+        raw = self._read_json(self.audio_requests_path)
+        if not isinstance(raw, dict):
+            raw = {}
+        raw.setdefault("schema_version", "jangbaek_audio_requests_v1")
+        raw.setdefault("default_model_id", "stabilityai/stable-audio-open-1.0")
+        raw.setdefault("requests", [])
+        return raw
+
+    def save_audio_requests(self, doc: Dict[str, Any]) -> Dict[str, Any]:
+        self._write_json(self.audio_requests_path, doc)
+        return {"saved": "data/audio_requests.json", "request_count": len(doc.get("requests", []))}
+
+    def list_audio_requests(self, status: str = "all") -> List[Dict[str, Any]]:
+        doc = self.load_audio_requests()
+        rows = doc.get("requests", [])
+        if status and status != "all":
+            rows = [r for r in rows if r.get("status", "pending") == status]
+        return rows
+
+    def _next_audio_request_id(self, requests: List[Dict[str, Any]]) -> str:
+        max_num = 0
+        for r in requests:
+            m = re.match(r"^AUD-(\d+)$", str(r.get("request_id", "")).strip())
+            if m:
+                max_num = max(max_num, int(m.group(1)))
+        return f"AUD-{max_num + 1:03d}"
+
+    def add_audio_request(
+        self,
+        *,
+        job_id: str,
+        name: str,
+        category: str,
+        prompt: str,
+        duration_sec: Optional[float] = None,
+        bpm: Optional[int] = None,
+        volume: Optional[float] = None,
+        loop: Optional[bool] = None,
+        crossfade_sec: Optional[float] = None,
+        variant_of: Optional[str] = None,
+        pitch_min: Optional[float] = None,
+        pitch_max: Optional[float] = None,
+        cooldown_sec: Optional[float] = None,
+        max_voices: Optional[int] = None,
+        target_lufs: Optional[float] = None,
+        seed: Optional[int] = None,
+        steps: Optional[int] = None,
+        cfg_scale: Optional[float] = None,
+        target_type: str = "unassigned",
+        target_ids: Any = None,
+        notes: str = "",
+        overwrite: bool = False,
+    ) -> Dict[str, Any]:
+        gaf_cat = str(category or "bgm").strip().lower()
+        if gaf_cat not in ("bgm", "sfx", "ui", "ambience", "ambient"):
+            raise ValueError(f"Invalid GameAudioForge category '{gaf_cat}'. Valid: bgm, sfx, ui, ambience")
+        if gaf_cat == "ambient":
+            gaf_cat = "ambience"
+
+        aid = self.normalize_audio_id(job_id)
+        kname = str(name or "").strip()
+        if not kname:
+            raise ValueError("한글 곡명/효과음명(name)을 입력하세요.")
+        prompt_str = str(prompt or "").strip()
+        if not prompt_str:
+            raise ValueError("생성 프롬프트(prompt)를 입력하세요.")
+
+        tt = str(target_type or ("ui" if gaf_cat == "ui" else "unassigned")).strip().lower()
+        tids = self.parse_target_ids(target_ids)
+        if tt == "unassigned":
+            tids = []
+        self._validate_audio_targets(tt, tids)
+
+        doc = self.load_audio_requests()
+        reqs = doc.setdefault("requests", [])
+        existing = next((r for r in reqs if r.get("id") == aid and r.get("status") != "completed"), None)
+        if existing is not None and not overwrite:
+            raise ValueError(f"Active audio request for id '{aid}' already exists ({existing.get('request_id')}). Use --overwrite.")
+
+        is_bgm_like = gaf_cat in ("bgm", "ambience")
+        rec: Dict[str, Any] = {
+            "request_id": existing["request_id"] if existing else self._next_audio_request_id(reqs),
+            "status": "pending",
+            "created_at": now_iso(),
+            "id": aid,
+            "name": kname,
+            "category": gaf_cat,
+            "prompt": prompt_str,
+            "duration_sec": float(duration_sec if duration_sec is not None else (30.0 if is_bgm_like else 1.2)),
+            "volume": round(max(0.0, min(1.0, float(volume if volume is not None else 0.85))), 3),
+            "target_lufs": float(target_lufs if target_lufs is not None else (-16.0 if is_bgm_like else -14.0)),
+            "seed": int(seed if seed is not None else (1000 + len(reqs) + 1)),
+            "steps": int(steps if steps is not None else (100 if is_bgm_like else 85)),
+            "cfg_scale": float(cfg_scale if cfg_scale is not None else 7.0),
+            "target_type": tt,
+            "target_ids": tids,
+            "notes": str(notes or "").strip(),
+        }
+        if is_bgm_like:
+            rec["loop"] = True if loop is None else bool(loop)
+            rec["crossfade_sec"] = float(crossfade_sec if crossfade_sec is not None else 1.5)
+            if bpm is not None:
+                rec["bpm"] = int(bpm)
+        else:
+            if variant_of:
+                rec["variant_of"] = self.normalize_audio_id(variant_of)
+            rec["pitch_min"] = float(pitch_min if pitch_min is not None else 0.94)
+            rec["pitch_max"] = float(pitch_max if pitch_max is not None else 1.06)
+            rec["cooldown_sec"] = float(cooldown_sec if cooldown_sec is not None else 0.06)
+            rec["max_voices"] = int(max_voices if max_voices is not None else 4)
+
+        if existing is not None:
+            existing.clear()
+            existing.update(rec)
+        else:
+            reqs.append(rec)
+        self.save_audio_requests(doc)
+        return {"added": True, "request": rec}
+
+    def export_gaf_batch(
+        self,
+        *,
+        out_path: Optional[Union[str, Path]] = None,
+        model_id: Optional[str] = None,
+        status: str = "pending",
+        request_ids: Any = None,
+        mark_sent: bool = False,
+    ) -> Dict[str, Any]:
+        """Export queued audio requests in exact GameAudioForge `gaf_batch_v1` JSON format."""
+        doc = self.load_audio_requests()
+        bridge = self.get_audio_bridge_config()
+        all_reqs = doc.get("requests", [])
+
+        filter_ids = set(self.parse_target_ids(request_ids)) if request_ids else None
+        selected: List[Dict[str, Any]] = []
+        for r in all_reqs:
+            if filter_ids is not None:
+                if r.get("request_id") not in filter_ids and r.get("id") not in filter_ids:
+                    continue
+            elif status and status != "all" and r.get("status", "pending") != status:
+                continue
+            selected.append(r)
+
+        if not selected:
+            raise ValueError(f"No audio requests matched export filter (status='{status}', ids={sorted(filter_ids) if filter_ids else None}).")
+
+        # Determine destination path: explicit --out > bridge peer_inbox_dir > contracts/audio/gaf_batch_pending.json
+        if out_path:
+            dst = Path(out_path)
+            if not dst.is_absolute():
+                dst = (self.root / dst).resolve()
+            if dst.exists() and dst.is_dir():
+                dst = dst / "jangbaek_gaf_batch.json"
+            elif not dst.suffix:
+                dst.mkdir(parents=True, exist_ok=True)
+                dst = dst / "jangbaek_gaf_batch.json"
+        elif bridge.get("peer_inbox_dir"):
+            pdir = Path(bridge["peer_inbox_dir"])
+            pdir.mkdir(parents=True, exist_ok=True)
+            dst = pdir / "jangbaek_gaf_batch.json"
+        else:
+            dst = (self.root / "contracts" / "audio" / "jangbaek_gaf_batch.json").resolve()
+
+        gaf_jobs: List[Dict[str, Any]] = []
+        gaf_allowed_keys = (
+            "id", "name", "category", "variant_of", "prompt", "duration_sec",
+            "bpm", "volume", "loop", "crossfade_sec", "pitch_min", "pitch_max",
+            "cooldown_sec", "max_voices", "target_lufs", "seed", "steps", "cfg_scale",
+        )
+        for r in selected:
+            job = {k: r[k] for k in gaf_allowed_keys if k in r and r[k] is not None and r[k] != ""}
+            gaf_jobs.append(job)
+
+        batch_doc = {
+            "schema_version": "gaf_batch_v1",
+            "model_id": model_id or doc.get("default_model_id") or bridge.get("default_model_id") or "stabilityai/stable-audio-open-1.0",
+            "jobs": gaf_jobs,
+        }
+        self._write_json(dst, batch_doc)
+
+        if mark_sent:
+            ts = now_iso()
+            for r in selected:
+                if r.get("status") == "pending":
+                    r["status"] = "sent"
+                    r["sent_at"] = ts
+            self.save_audio_requests(doc)
+
+        return {
+            "ok": True,
+            "schema_version": "gaf_batch_v1",
+            "out_path": str(dst),
+            "job_count": len(gaf_jobs),
+            "request_ids": [r.get("request_id") for r in selected],
+            "marked_sent": bool(mark_sent),
+        }
+
+    def _discover_bundle_manifest(self, bundle_dir: Path, manifest_file: Optional[str]) -> Path:
+        if manifest_file and manifest_file != "auto":
+            mpath = Path(manifest_file)
+            if not mpath.is_absolute():
+                mpath = bundle_dir / manifest_file
+            if not mpath.exists() or not mpath.is_file():
+                raise FileNotFoundError(f"Bundle manifest not found: '{mpath}'")
+            return mpath
+        for rel_cand in ("data/audio.json", "export_tracks.json", "audio.json"):
+            cand = bundle_dir / rel_cand
+            if cand.exists() and cand.is_file():
+                return cand
+        raise FileNotFoundError(
+            f"No bundle manifest found in '{bundle_dir}' (checked data/audio.json, export_tracks.json, audio.json)."
+        )
+
     def _resolve_bundle_audio_file(self, bundle_dir: Path, category: str, filename: str, rel_path: str = "") -> Optional[Path]:
         candidates: List[Path] = []
         if rel_path:
-            candidates.append(bundle_dir / rel_path)
+            norm_rp = str(rel_path).replace("\\", "/").lstrip("./")
+            candidates.append(bundle_dir / norm_rp)
+        # Native GameAudioForge layout: assets/audio/{bgm,sfx}/<filename>
+        gaf_sub = "bgm" if category in ("bgm", "ambient") else "sfx"
+        candidates.append(bundle_dir / "assets" / "audio" / gaf_sub / filename)
+        candidates.append(bundle_dir / "assets" / "audio" / category / filename)
         candidates.append(bundle_dir / category / filename)
+        candidates.append(bundle_dir / gaf_sub / filename)
         candidates.append(bundle_dir / filename)
         subdir, _ = AUDIO_CATEGORIES[category]
         candidates.append(bundle_dir / subdir / filename)
@@ -6385,49 +6659,252 @@ class DesignerCore:
                 return cand
         return None
 
+    def _find_bundle_audio_by_stem(self, bundle_dir: Path, category: str, stem: str) -> Optional[Path]:
+        for ext in AUDIO_ALLOWED_EXTS:
+            hit = self._resolve_bundle_audio_file(bundle_dir, category, f"{stem}{ext}")
+            if hit is not None:
+                return hit
+        return None
+
+    def _adapt_external_audio_manifest(
+        self,
+        raw: Any,
+        bundle_dir: Path,
+        req_by_id: Dict[str, Dict[str, Any]],
+    ) -> Tuple[str, str, List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """Adapt jangbaek_audio_v1 (GameAudioForge export), gaf_batch_v1, or export_tracks.json into unified records."""
+        if isinstance(raw, list):
+            return ("export_tracks_array", AUDIO_CONTRACT_VERSION, raw, [])
+        if not isinstance(raw, dict):
+            raise ValueError("Bundle manifest must be a JSON object or JSON array of tracks.")
+
+        sv = str(raw.get("schema_version", "") or "").strip()
+
+        # --- Format A: Native GameAudioForge Export (`jangbaek_audio_v1`) ---
+        if sv == "jangbaek_audio_v1":
+            tracks_out: List[Dict[str, Any]] = []
+            bindings = raw.get("bindings") or {}
+            map_bind_rev: Dict[str, List[str]] = {}
+            for mid, tid in (bindings.get("maps") or {}).items():
+                map_bind_rev.setdefault(str(tid), []).append(str(mid))
+            state_bind_rev: Dict[str, List[str]] = {}
+            for sid, tid in (bindings.get("states") or {}).items():
+                state_bind_rev.setdefault(str(tid), []).append(str(sid))
+
+            # 1) BGM / Ambience entries
+            for item in (raw.get("bgm") or []):
+                if not isinstance(item, dict):
+                    continue
+                tid = str(item.get("id", "")).strip()
+                bus = str(item.get("bus", item.get("category", "bgm")) or "bgm").strip().lower()
+                cat = "ambient" if bus in ("ambience", "ambient") else "bgm"
+                rel_p = str(item.get("path", item.get("file", "")) or "").strip().replace("\\", "/")
+                if not rel_p and isinstance(item.get("variants"), list) and item["variants"]:
+                    rel_p = str(item["variants"][0]).strip().replace("\\", "/")
+                fname = Path(rel_p).name if rel_p else ""
+                if not fname and tid:
+                    found = self._find_bundle_audio_by_stem(bundle_dir, cat, tid)
+                    fname = found.name if found else f"{tid}.ogg"
+
+                req = req_by_id.get(tid, {})
+                tt = str(req.get("target_type", "unassigned") or "unassigned")
+                tids = list(req.get("target_ids", []) or [])
+                if tid in map_bind_rev:
+                    tt, tids = "map", map_bind_rev[tid]
+                elif tid in state_bind_rev:
+                    tt, tids = "state", state_bind_rev[tid]
+
+                extra: Dict[str, Any] = {}
+                for k in ("bus", "bpm", "crossfade_sec", "meta"):
+                    if k in item and item[k] is not None:
+                        extra[k] = item[k]
+                desc = str(item.get("description", "") or req.get("notes", "") or "").strip()
+                if not desc and isinstance(item.get("meta"), dict):
+                    src_tag = item["meta"].get("source", "")
+                    if src_tag:
+                        desc = f"GameAudioForge 생성 ({src_tag})"
+
+                tracks_out.append({
+                    "id": tid,
+                    "category": cat,
+                    "korean_name": str(item.get("name", item.get("korean_name", tid)) or tid).strip(),
+                    "filename": fname,
+                    "path": rel_p,
+                    "volume": float(item.get("volume", 0.8)),
+                    "loop": bool(item.get("loop", True)),
+                    "target_type": tt,
+                    "target_ids": tids,
+                    "description": desc,
+                    "extra_fields": extra,
+                    "matched_request_ids": [req["request_id"]] if req.get("request_id") else [],
+                })
+
+            # 2) SFX / UI entries (supports multi-variant expansion, preserving variant_of & playback params)
+            for item in (raw.get("sfx") or []):
+                if not isinstance(item, dict):
+                    continue
+                group_id = str(item.get("id", "")).strip()
+                bus = str(item.get("bus", "sfx") or "sfx").strip().lower()
+                variants = item.get("variants") or []
+                if isinstance(variants, str):
+                    variants = [variants]
+                if not variants:
+                    rel_p = str(item.get("path", item.get("file", "")) or "").strip()
+                    if rel_p:
+                        variants = [rel_p]
+                    elif group_id:
+                        found = self._find_bundle_audio_by_stem(bundle_dir, "sfx", group_id)
+                        if found:
+                            variants = [found.name]
+
+                for v_idx, v_path in enumerate(variants):
+                    rel_p = str(v_path).strip().replace("\\", "/")
+                    fname = Path(rel_p).name
+                    stem = Path(fname).stem
+                    tid = group_id if (len(variants) == 1 and group_id) else stem
+
+                    req = req_by_id.get(tid) or req_by_id.get(group_id) or {}
+                    default_tt = "ui" if bus == "ui" else "combat"
+                    tt = str(req.get("target_type", "") or "").strip() or default_tt
+                    if tt == "unassigned":
+                        tt = default_tt
+                    tids = list(req.get("target_ids", []) or [])
+                    if not tids and group_id:
+                        tids = [group_id]
+
+                    kname = str(item.get("name", item.get("korean_name", tid)) or tid).strip()
+                    if len(variants) > 1 and not re.search(r"\d+$", kname):
+                        kname = f"{kname} #{v_idx + 1}"
+
+                    extra = {
+                        "bus": bus,
+                        "variant_of": group_id if (group_id and group_id != tid) else (group_id if len(variants) > 1 else ""),
+                        "pitch_min": item.get("pitch_min"),
+                        "pitch_max": item.get("pitch_max"),
+                        "cooldown_sec": item.get("cooldown_sec"),
+                        "max_voices": item.get("max_voices"),
+                        "meta": item.get("meta"),
+                    }
+                    desc = str(item.get("description", "") or req.get("notes", "") or "").strip()
+                    if not desc and isinstance(item.get("meta"), dict):
+                        src_tag = item["meta"].get("source", "")
+                        lufs = item["meta"].get("lufs")
+                        desc = f"GameAudioForge 생성 ({src_tag}, {lufs} LUFS)" if lufs is not None else f"GameAudioForge 생성 ({src_tag})"
+
+                    tracks_out.append({
+                        "id": tid,
+                        "category": "sfx",
+                        "korean_name": kname,
+                        "filename": fname,
+                        "path": rel_p,
+                        "volume": float(item.get("volume", 0.85)),
+                        "loop": False,
+                        "target_type": tt,
+                        "target_ids": tids,
+                        "description": desc,
+                        "extra_fields": extra,
+                        "matched_request_ids": [req["request_id"]] if req.get("request_id") else [],
+                    })
+
+            return ("jangbaek_audio_v1", sv, tracks_out, [])
+
+        # --- Format B: Direct GameAudioForge Batch Spec (`gaf_batch_v1`) ---
+        if sv == "gaf_batch_v1":
+            tracks_out = []
+            for job in (raw.get("jobs") or []):
+                if not isinstance(job, dict):
+                    continue
+                tid = str(job.get("id", "")).strip()
+                raw_cat = str(job.get("category", "bgm") or "bgm").strip().lower()
+                if raw_cat == "ui":
+                    cat, bus, default_tt = "sfx", "ui", "ui"
+                elif raw_cat in ("ambience", "ambient"):
+                    cat, bus, default_tt = "ambient", "ambience", "unassigned"
+                elif raw_cat == "sfx":
+                    cat, bus, default_tt = "sfx", "sfx", "combat"
+                else:
+                    cat, bus, default_tt = "bgm", "bgm", "unassigned"
+
+                found = self._find_bundle_audio_by_stem(bundle_dir, cat, tid)
+                fname = found.name if found else f"{tid}.{'ogg' if cat in ('bgm', 'ambient') else 'wav'}"
+                req = req_by_id.get(tid, {})
+                tt = str(req.get("target_type", "") or "").strip() or default_tt
+                tids = list(req.get("target_ids", []) or [])
+                if not tids and tt in ("ui", "combat") and tid:
+                    tids = [str(job.get("variant_of") or tid)]
+
+                extra = {
+                    "bus": bus,
+                    "variant_of": job.get("variant_of"),
+                    "pitch_min": job.get("pitch_min"),
+                    "pitch_max": job.get("pitch_max"),
+                    "cooldown_sec": job.get("cooldown_sec"),
+                    "max_voices": job.get("max_voices"),
+                    "bpm": job.get("bpm"),
+                    "crossfade_sec": job.get("crossfade_sec"),
+                    "meta": {"source": raw.get("model_id", "gaf_batch_v1"), "lufs": job.get("target_lufs")},
+                }
+                tracks_out.append({
+                    "id": tid,
+                    "category": cat,
+                    "korean_name": str(job.get("name", tid) or tid).strip(),
+                    "filename": fname,
+                    "path": "",
+                    "volume": float(job.get("volume", 0.8)),
+                    "loop": bool(job.get("loop", cat in ("bgm", "ambient"))),
+                    "target_type": tt,
+                    "target_ids": tids,
+                    "description": str(req.get("notes", "") or job.get("prompt", "") or "").strip()[:160],
+                    "extra_fields": extra,
+                    "matched_request_ids": [req["request_id"]] if req.get("request_id") else [],
+                })
+            return ("gaf_batch_v1", sv, tracks_out, [])
+
+        # --- Format C: Standard `export_tracks.json` (Contract v1.0) ---
+        cver = AUDIO_CONTRACT_VERSION
+        if "contract_version" in raw and raw["contract_version"]:
+            cver = str(raw["contract_version"]).strip()
+            major = cver.split(".")[0]
+            expected_major = AUDIO_CONTRACT_VERSION.split(".")[0]
+            if major != expected_major:
+                raise ValueError(
+                    f"Incompatible contract_version '{cver}' (expected {expected_major}.x)"
+                )
+        in_tracks = raw.get("tracks", [])
+        in_rules = raw.get("routing", [])
+        if not isinstance(in_tracks, list) or not isinstance(in_rules, list):
+            raise ValueError("Bundle 'tracks' and 'routing' must be JSON arrays.")
+        return ("export_tracks_v1", cver, in_tracks, in_rules)
+
     def import_audio_bundle(
         self,
         bundle_dir: Union[str, Path],
         *,
-        manifest_file: str = "export_tracks.json",
+        manifest_file: Optional[str] = None,
         overwrite: bool = False,
         dry_run: bool = False,
         refresh_contract: bool = True,
     ) -> Dict[str, Any]:
-        """Validate and batch-import an external audio-generator handoff bundle into assets/music/ & data/audio.json."""
+        """Validate and batch-import GameAudioForge (`jangbaek_audio_v1` / `gaf_batch_v1`) or `export_tracks.json` bundles."""
         bdir = Path(bundle_dir).resolve()
         if not bdir.exists() or not bdir.is_dir():
             raise FileNotFoundError(f"Audio bundle directory not found: '{bundle_dir}'")
 
-        mpath = Path(manifest_file)
-        if not mpath.is_absolute():
-            mpath = bdir / manifest_file
-        if not mpath.exists() or not mpath.is_file():
-            raise FileNotFoundError(f"Bundle manifest not found: '{mpath}'")
-
+        mpath = self._discover_bundle_manifest(bdir, manifest_file)
         raw = json.loads(mpath.read_text(encoding="utf-8"))
-        bundle_contract_ver = AUDIO_CONTRACT_VERSION
-        if isinstance(raw, list):
-            in_tracks = raw
-            in_rules: List[Dict[str, Any]] = []
-        elif isinstance(raw, dict):
-            if "contract_version" in raw and raw["contract_version"]:
-                bundle_contract_ver = str(raw["contract_version"]).strip()
-                major = bundle_contract_ver.split(".")[0]
-                expected_major = AUDIO_CONTRACT_VERSION.split(".")[0]
-                if major != expected_major:
-                    raise ValueError(
-                        f"Incompatible contract_version '{bundle_contract_ver}' (expected {expected_major}.x)"
-                    )
-            in_tracks = raw.get("tracks", [])
-            in_rules = raw.get("routing", [])
-        else:
-            raise ValueError("Bundle manifest must be a JSON object with 'tracks' or a JSON array of track objects.")
 
-        if not isinstance(in_tracks, list) or not isinstance(in_rules, list):
-            raise ValueError("Bundle 'tracks' and 'routing' must be JSON arrays.")
+        req_doc = self.load_audio_requests()
+        req_by_id: Dict[str, Dict[str, Any]] = {}
+        for r in req_doc.get("requests", []):
+            if r.get("status") != "completed":
+                if r.get("id"):
+                    req_by_id[str(r["id"])] = r
+                if r.get("request_id"):
+                    req_by_id[str(r["request_id"])] = r
+
+        detected_format, bundle_contract_ver, in_tracks, in_rules = self._adapt_external_audio_manifest(raw, bdir, req_by_id)
         if not in_tracks and not in_rules:
-            raise ValueError("Bundle manifest contains no tracks or routing rules to import.")
+            raise ValueError(f"Bundle manifest '{mpath}' ({detected_format}) contains no tracks or routing rules to import.")
 
         # --- Atomic Pre-Flight Validation (zero disk mutation until all entries pass) ---
         existing_manifest = self.load_audio_manifest()
@@ -6440,6 +6917,7 @@ class DesignerCore:
         planned_tracks: List[Dict[str, Any]] = []
         planned_track_ids: set = set()
         planned_paths: set = set()
+        matched_req_ids: set = set()
 
         for idx, tr in enumerate(in_tracks):
             tag = f"tracks[{idx}]"
@@ -6448,11 +6926,15 @@ class DesignerCore:
                 continue
 
             cat = str(tr.get("category", "bgm")).strip().lower()
+            if cat == "ui":
+                cat = "sfx"
+            elif cat == "ambience":
+                cat = "ambient"
             if cat not in AUDIO_CATEGORIES:
                 errors.append(f"{tag}: invalid category '{cat}' (valid: {list(AUDIO_CATEGORIES.keys())})")
                 continue
 
-            kname = str(tr.get("korean_name", "")).strip()
+            kname = str(tr.get("korean_name", tr.get("name", ""))).strip()
             if not kname:
                 errors.append(f"{tag}: missing required non-empty 'korean_name'")
 
@@ -6487,8 +6969,6 @@ class DesignerCore:
             dst_rel = f"{subdir}/{clean_fname}"
             if dst_rel in planned_paths:
                 errors.append(f"{tag}: duplicate target path '{dst_rel}' inside bundle")
-            if (self.root / dst_rel).exists() and not overwrite:
-                errors.append(f"{tag}: target audio file '{dst_rel}' already exists on disk (use --overwrite)")
 
             src_file = self._resolve_bundle_audio_file(bdir, cat, raw_fname, raw_rel)
             if src_file is None:
@@ -6496,6 +6976,9 @@ class DesignerCore:
                 continue
             if src_file.suffix.lower() not in AUDIO_ALLOWED_EXTS:
                 errors.append(f"{tag} ('{aid}'): unsupported file extension '{src_file.suffix}'")
+            dst_full = (self.root / dst_rel).resolve()
+            if dst_full.exists() and dst_full != src_file.resolve() and not overwrite:
+                errors.append(f"{tag}: target audio file '{dst_rel}' already exists on disk (use --overwrite)")
 
             tt = str(tr.get("target_type", "unassigned") or "unassigned").strip().lower()
             tids = self.parse_target_ids(tr.get("target_ids", []))
@@ -6516,6 +6999,18 @@ class DesignerCore:
                 errors.append(f"{tag} ('{aid}'): 'loop' must be boolean")
                 loop_val = None
 
+            for mrid in (tr.get("matched_request_ids") or []):
+                matched_req_ids.add(str(mrid))
+            if tr.get("request_id"):
+                matched_req_ids.add(str(tr["request_id"]))
+            if aid in req_by_id and req_by_id[aid].get("request_id"):
+                matched_req_ids.add(str(req_by_id[aid]["request_id"]))
+
+            extra_fields = dict(tr.get("extra_fields") or {})
+            for ek in ("variant_of", "bus", "pitch_min", "pitch_max", "cooldown_sec", "max_voices", "bpm", "crossfade_sec", "meta"):
+                if ek in tr and tr[ek] is not None and ek not in extra_fields:
+                    extra_fields[ek] = tr[ek]
+
             planned_track_ids.add(aid)
             planned_paths.add(dst_rel)
             planned_tracks.append({
@@ -6530,6 +7025,7 @@ class DesignerCore:
                 "description": str(tr.get("description", "") or "").strip(),
                 "volume": float(vol),
                 "loop": loop_val,
+                "extra_fields": extra_fields,
                 "action": "overwrite" if aid in existing_track_ids else "create",
             })
 
@@ -6601,11 +7097,13 @@ class DesignerCore:
             return {
                 "ok": True,
                 "dry_run": True,
+                "detected_format": detected_format,
                 "contract_version": bundle_contract_ver,
                 "bundle_dir": str(bdir),
                 "manifest_file": str(mpath),
                 "tracks_count": len(planned_tracks),
                 "rules_count": len(planned_rules),
+                "matched_request_ids": sorted(matched_req_ids),
                 "tracks_planned": planned_tracks,
                 "rules_planned": planned_rules,
             }
@@ -6624,6 +7122,7 @@ class DesignerCore:
                 volume=pt["volume"],
                 loop=pt["loop"],
                 overwrite=overwrite,
+                extra_fields=pt.get("extra_fields"),
             )
             imported_tracks.append(res["track"])
 
@@ -6645,6 +7144,20 @@ class DesignerCore:
             )
             imported_rules.append(res["rule"])
 
+        # Mark fulfilled requests in data/audio_requests.json as completed
+        completed_req_ids: List[str] = []
+        if matched_req_ids:
+            ts = now_iso()
+            changed_req = False
+            for r in req_doc.get("requests", []):
+                if r.get("request_id") in matched_req_ids and r.get("status") != "completed":
+                    r["status"] = "completed"
+                    r["completed_at"] = ts
+                    completed_req_ids.append(r["request_id"])
+                    changed_req = True
+            if changed_req:
+                self.save_audio_requests(req_doc)
+
         verify_res = self.verify_audio_resources()
         contract_refreshed = False
         if refresh_contract and (self.root / "contracts" / "audio").exists():
@@ -6654,12 +7167,114 @@ class DesignerCore:
         return {
             "ok": verify_res["ok"],
             "dry_run": False,
+            "detected_format": detected_format,
             "contract_version": bundle_contract_ver,
             "bundle_dir": str(bdir),
+            "manifest_file": str(mpath),
             "imported_tracks_count": len(imported_tracks),
             "imported_rules_count": len(imported_rules),
+            "completed_request_ids": completed_req_ids,
             "imported_tracks": imported_tracks,
             "imported_rules": imported_rules,
             "contract_refreshed": contract_refreshed,
             "verify": verify_res,
+        }
+
+    def list_audio_inbox(self) -> List[Dict[str, Any]]:
+        """List pending GameAudioForge handoff bundles waiting under audio_inbox/."""
+        bridge = self.get_audio_bridge_config()
+        inbox = Path(bridge.get("local_inbox_dir") or "audio_inbox")
+        if not inbox.is_absolute():
+            inbox = (self.root / inbox).resolve()
+        if not inbox.exists():
+            return []
+
+        found: List[Dict[str, Any]] = []
+
+        def _probe(batch_name: str, folder: Path) -> None:
+            for rel_m in ("data/audio.json", "export_tracks.json", "audio.json"):
+                mp = folder / rel_m
+                if mp.exists() and mp.is_file():
+                    fmt = "unknown"
+                    try:
+                        d = json.loads(mp.read_text(encoding="utf-8"))
+                        if isinstance(d, dict):
+                            fmt = str(d.get("schema_version") or d.get("contract_version") or "export_tracks_v1")
+                        elif isinstance(d, list):
+                            fmt = "export_tracks_array"
+                    except Exception:
+                        fmt = "invalid_json"
+                    found.append({
+                        "batch": batch_name,
+                        "dir": str(folder),
+                        "manifest": str(mp),
+                        "format": fmt,
+                    })
+                    break
+
+        # 1) Check root audio_inbox/ itself (when GameAudioForge exports straight to audio_inbox/)
+        _probe("(root)", inbox)
+        # 2) Check sub-folders (ignoring _imported archive)
+        for child in sorted(inbox.iterdir()):
+            if not child.is_dir() or child.name.startswith("_") or child.name in ("data", "assets"):
+                continue
+            _probe(child.name, child)
+        return found
+
+    def import_audio_inbox(
+        self,
+        *,
+        batch: Optional[str] = None,
+        overwrite: bool = False,
+        dry_run: bool = False,
+        archive: bool = True,
+    ) -> Dict[str, Any]:
+        """Import one or all pending bundles from audio_inbox/ and archive processed folders into audio_inbox/_imported/."""
+        pending = self.list_audio_inbox()
+        if batch:
+            pending = [p for p in pending if p["batch"] == batch]
+        if not pending:
+            raise FileNotFoundError(
+                f"No pending audio bundles found in audio_inbox/ (batch={batch or 'all'})."
+            )
+
+        bridge = self.get_audio_bridge_config()
+        inbox_root = Path(bridge.get("local_inbox_dir") or "audio_inbox")
+        if not inbox_root.is_absolute():
+            inbox_root = (self.root / inbox_root).resolve()
+
+        results: List[Dict[str, Any]] = []
+        for entry in pending:
+            res = self.import_audio_bundle(
+                entry["dir"],
+                manifest_file=entry["manifest"],
+                overwrite=overwrite,
+                dry_run=dry_run,
+            )
+            archived_to = ""
+            if not dry_run and archive and res.get("ok"):
+                arch_root = inbox_root / "_imported"
+                arch_root.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+                if entry["batch"] == "(root)":
+                    dst = arch_root / f"root_{stamp}"
+                    dst.mkdir(parents=True, exist_ok=True)
+                    for subname in ("data", "assets", "export_tracks.json", "audio.json"):
+                        sp = inbox_root / subname
+                        if sp.exists():
+                            shutil.move(str(sp), str(dst / subname))
+                    archived_to = str(dst)
+                else:
+                    dst = arch_root / f"{entry['batch']}_{stamp}"
+                    shutil.move(entry["dir"], str(dst))
+                    archived_to = str(dst)
+            res["batch"] = entry["batch"]
+            res["archived_to"] = archived_to
+            results.append(res)
+
+        return {
+            "ok": all(r.get("ok", False) for r in results),
+            "dry_run": dry_run,
+            "processed_batches": len(results),
+            "results": results,
         }

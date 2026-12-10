@@ -87,75 +87,55 @@
 
 ---
 
-## 4. 외부 음원 생성 프로젝트 납품 번들 규격 (`export_tracks.json`)
+## 4. GameAudioForge 양방향 교환 규격 (`gaf_batch_v1` 발송 ↔ `jangbaek_audio_v1` 수신)
 
-음원 생성 프로젝트는 납품 디렉토리(예: `exports/batch_01/`)에 아래와 같이 음원 파일과 `export_tracks.json`을 함께 배치한다.
+### 4.1 게임 프로젝트 → GameAudioForge (요구사항 발송: `gaf_batch_v1`)
+- 게임 프로젝트의 요청 큐 `data/audio_requests.json`에서 `audio req-export-gaf` 명령으로 `GameAudioForge`가 바로 실행할 수 있는 `gaf_batch_v1` JSON을 생성해 지정된 `GameAudioForge` 수신 폴더(`.audio_bridge.json`의 `peer_inbox_dir` 또는 `--out`)로 내보낸다.
+- 게임 쪽 메타(`target_type`, `target_ids`, `notes`)는 `data/audio_requests.json`에 보관해 두고, 추후 음원이 돌아올 때 `id` 매칭으로 자동 재부착 + `completed` 처리한다.
+
+### 4.2 GameAudioForge → 게임 프로젝트 (결과물 납품: `jangbaek_audio_v1` / `export_tracks.json`)
+`GameAudioForge`의 내보내기 타깃 폴더를 `<장백비록 루트>/audio_inbox/<batch_name>/` (또는 `audio_inbox/`)로 지정하면 아래와 같은 구조로 납품된다:
 
 ```text
-exports/batch_01/
-├── export_tracks.json
-├── bgm/
-│   └── bgm_pocheon_ridge.ogg
-└── sfx/
-    └── sfx_sword_slash_01.wav
+audio_inbox/batch_01/
+├── data/
+│   └── audio.json                     # schema_version: "jangbaek_audio_v1"
+└── assets/audio/
+    ├── bgm/
+    │   └── bgm_title.ogg              # bgm / ambience 항목
+    └── sfx/
+        ├── sfx_sword_slash_01.wav     # sfx / ui 항목 (variants[] 다중 변주 지원)
+        ├── sfx_sword_slash_02.wav
+        └── sfx_ui_click.wav
 ```
 
-> `audio import-bundle`은 번들 폴더 내부에서 `<path>`, `<category>/<filename>`, `<filename>` 순서로 음원 파일을 자동 탐색하므로, 평탄 구조(`exports/batch_01/bgm_pocheon_ridge.ogg`)와 카테고리 하위 폴더 구조(`exports/batch_01/bgm/bgm_pocheon_ridge.ogg`)를 모두 지원한다.
-
-### `export_tracks.json` 예시
-```json
-{
-  "contract_version": "1.0",
-  "tracks": [
-    {
-      "id": "bgm_pocheon_ridge",
-      "category": "bgm",
-      "korean_name": "축석령의 바람",
-      "filename": "bgm_pocheon_ridge.ogg",
-      "volume": 0.8,
-      "loop": true,
-      "target_type": "map",
-      "target_ids": ["map_pocheon"],
-      "description": "포천 축석령 산길의 고즈넉하면서도 긴장감 있는 대금·거문고 필드 테마"
-    }
-  ],
-  "routing": [
-    {
-      "id": "pocheon_default",
-      "label": "포천 축석령 기본 BGM",
-      "priority": 45,
-      "condition": "map_default",
-      "screen": "playing",
-      "map_ids": ["map_pocheon"],
-      "world_flag": "",
-      "target_monster_id": "",
-      "track_id": "bgm_pocheon_ridge",
-      "transition_sec": 0.25,
-      "enabled": true,
-      "description": "포천 축석령 진입 시 기본 필드 BGM"
-    }
-  ]
-}
-```
+> `audio import-bundle` / `audio inbox-import`는 **`jangbaek_audio_v1`**, **`gaf_batch_v1`**, **`export_tracks.json`** 3종을 모두 자동 감지하며, `jangbaek_audio_v1`의 다중 `variants[]` 확장(`variant_of` 보존), `bus: "ui"` → `category: "sfx"` + `target_type: "ui"` 매핑, `pitch_min/max`·`cooldown_sec`·`max_voices`·`meta` 보존, `assets/music/{bgm,sfx,ambient}/` 정규 배치까지 일괄 처리한다.
 
 ---
 
 ## 5. 게임 프로젝트 CLI 연동 명령어
 
 ```powershell
-# 1. 게임 프로젝트의 최신 맵/보스/트랙/미배정 목록을 contracts/audio/audio_context.json으로 내보내기
+# 0. GameAudioForge 수신 폴더 경로 1회 등록 (.audio_bridge.json, .gitignore)
+python tools/designer_tool.py audio bridge-set --peer-dir C:\Users\...\GameAudioForge\inbox\jangbaek --json
+
+# 1. 게임 프로젝트 최신 맵/보스/미배정 목록을 contracts/audio/audio_context.json으로 내보내기
 python tools/designer_tool.py audio export-contract --json
 
-# 2. 외부 음원 생성 프로젝트의 납품 번들 사전 검증 (실제 복사/저장 없이 dry-run)
-python tools/designer_tool.py audio import-bundle --dir C:\path\to\exports\batch_01 --dry-run --json
+# 2. 제작 요청 등록 (data/audio_requests.json) 및 GameAudioForge용 gaf_batch_v1 발송
+python tools/designer_tool.py audio req-add --id bgm_pocheon_ridge --name "축석령의 바람" --category bgm --prompt "peaceful Korean mountain pass daegeum flute" --duration 30 --bpm 88 --target-type map --targets map_pocheon --json
+python tools/designer_tool.py audio req-export-gaf --mark-sent --json
 
-# 3. 납품 번들 일괄 반입 (assets/music/** 복사 + data/audio.json 병합 + audio verify + audio_context.json 자동 갱신)
-python tools/designer_tool.py audio import-bundle --dir C:\path\to\exports\batch_01 --json
+# 3. GameAudioForge 납품물(audio_inbox/) 확인 · 사전검증(dry-run) · 일괄 반입(완료 처리 + _imported/ 보관)
+python tools/designer_tool.py audio inbox-list --json
+python tools/designer_tool.py audio inbox-import --dry-run --json
+python tools/designer_tool.py audio inbox-import --json
 
-# 4. 덮어쓰기(기존 트랙/파일 교체) 필요 시
-python tools/designer_tool.py audio import-bundle --dir C:\path\to\exports\batch_01 --overwrite --json
+# (임의 폴더 직접 반입 시 — jangbaek_audio_v1 / gaf_batch_v1 / export_tracks.json 자동 감지)
+python tools/designer_tool.py audio import-bundle --dir C:\path\to\bundle --dry-run --json
+python tools/designer_tool.py audio import-bundle --dir C:\path\to\bundle --json
 
-# 5. 전체 무결성 검증
+# 4. 전체 무결성 검증
 python tools/designer_tool.py audio verify --json
 python tools/designer_tool.py validate --json
 ```

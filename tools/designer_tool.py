@@ -935,12 +935,69 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-dir", default="contracts/audio", dest="out_dir")
     p.add_argument("--json", action="store_true", dest="as_json")
 
-    p = aud_sub.add_parser("import-bundle", help="Validate and batch-import an external audio-generator handoff bundle (export_tracks.json + audio files)")
-    p.add_argument("--dir", required=True, dest="bundle_dir", help="Handoff bundle directory containing export_tracks.json and audio files")
-    p.add_argument("--manifest", default="export_tracks.json", dest="manifest_file")
+    p = aud_sub.add_parser("bridge-show", help="Show local GameAudioForge peer inbox/outbox bridge configuration (.audio_bridge.json)")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("bridge-set", help="Configure local GameAudioForge inbox folder path (.audio_bridge.json, .gitignore)")
+    p.add_argument("--peer-dir", default=None, dest="peer_inbox_dir", help="GameAudioForge folder where gaf_batch_v1 JSON files will be written")
+    p.add_argument("--local-inbox", default=None, dest="local_inbox_dir", help="Local inbox directory inside this game project (default: audio_inbox)")
+    p.add_argument("--model-id", default=None, dest="default_model_id")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("req-list", help="List queued audio generation requests (data/audio_requests.json)")
+    p.add_argument("--status", default="all", choices=["all", "pending", "sent", "completed"])
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("req-add", help="Queue an audio generation request for GameAudioForge (gaf_batch_v1 compatible)")
+    p.add_argument("--id", required=True, dest="job_id")
+    p.add_argument("--name", required=True, help="Korean title (한글 곡명/효과음명)")
+    p.add_argument("--category", default="bgm", choices=["bgm", "sfx", "ui", "ambience"])
+    p.add_argument("--prompt", required=True, help="English Stable Audio prompt")
+    p.add_argument("--duration", type=float, default=None, dest="duration_sec")
+    p.add_argument("--bpm", type=int, default=None)
+    p.add_argument("--volume", type=float, default=None)
+    p.add_argument("--loop", dest="loop", action="store_true", default=None)
+    p.add_argument("--no-loop", dest="loop", action="store_false")
+    p.add_argument("--crossfade", type=float, default=None, dest="crossfade_sec")
+    p.add_argument("--variant-of", default=None, dest="variant_of")
+    p.add_argument("--pitch-min", type=float, default=None, dest="pitch_min")
+    p.add_argument("--pitch-max", type=float, default=None, dest="pitch_max")
+    p.add_argument("--cooldown", type=float, default=None, dest="cooldown_sec")
+    p.add_argument("--max-voices", type=int, default=None, dest="max_voices")
+    p.add_argument("--lufs", type=float, default=None, dest="target_lufs")
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--steps", type=int, default=None)
+    p.add_argument("--cfg-scale", type=float, default=None, dest="cfg_scale")
+    p.add_argument("--target-type", default="unassigned", choices=list(AUDIO_TARGET_TYPES.keys()), dest="target_type")
+    p.add_argument("--targets", default="", dest="target_ids")
+    p.add_argument("--notes", default="")
+    p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("req-export-gaf", help="Export audio requests as GameAudioForge `gaf_batch_v1` JSON (to --out or configured peer_dir)")
+    p.add_argument("--out", default=None, dest="out_path", help="Output JSON file or GameAudioForge inbox directory")
+    p.add_argument("--model-id", default=None, dest="model_id")
+    p.add_argument("--status", default="pending", choices=["all", "pending", "sent"])
+    p.add_argument("--ids", default=None, dest="request_ids", help="Comma-separated AUD-XXX or job IDs")
+    p.add_argument("--mark-sent", action="store_true", dest="mark_sent")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("import-bundle", help="Validate & batch-import GameAudioForge (`jangbaek_audio_v1`/`gaf_batch_v1`) or `export_tracks.json` bundle")
+    p.add_argument("--dir", required=True, dest="bundle_dir", help="Bundle folder (auto-detects data/audio.json, export_tracks.json, or audio.json)")
+    p.add_argument("--manifest", default="auto", dest="manifest_file", help="Optional explicit manifest path (default: auto-detect)")
     p.add_argument("--overwrite", action="store_true")
     p.add_argument("--dry-run", action="store_true", dest="dry_run")
     p.add_argument("--no-refresh-contract", action="store_true", dest="no_refresh_contract")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("inbox-list", help="List pending GameAudioForge export bundles waiting in audio_inbox/")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("inbox-import", help="Import pending bundles from audio_inbox/ into assets/music/ & data/audio.json and archive them")
+    p.add_argument("--batch", default=None, help="Optional specific batch folder name in audio_inbox/")
+    p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--dry-run", action="store_true", dest="dry_run")
+    p.add_argument("--no-archive", action="store_true", dest="no_archive")
     p.add_argument("--json", action="store_true", dest="as_json")
 
     return parser
@@ -1856,6 +1913,61 @@ def main(argv=None) -> int:
                     f"bosses={d['boss_count']}, missing_boss_bgm={d['missing_boss_bgm_count']}, "
                     f"tracks={d['existing_track_count']})"
                 ))
+            elif sc == "bridge-show":
+                res = core.get_audio_bridge_config()
+                _emit(res, as_json)
+            elif sc == "bridge-set":
+                res = core.set_audio_bridge_config(
+                    peer_inbox_dir=args.peer_inbox_dir,
+                    local_inbox_dir=args.local_inbox_dir,
+                    default_model_id=args.default_model_id,
+                )
+                _emit(res, as_json)
+            elif sc == "req-list":
+                rows = core.list_audio_requests(status=args.status)
+                _emit(rows, as_json, lambda rs: (
+                    print("(등록된 오디오 제작 요청 없음)") if not rs else [
+                        print(f"{r['request_id']} | {r['status']:9s} | {r['category']:8s} | {r['id']:24s} | {r['name']}")
+                        for r in rs
+                    ]
+                ))
+            elif sc == "req-add":
+                res = core.add_audio_request(
+                    job_id=args.job_id,
+                    name=args.name,
+                    category=args.category,
+                    prompt=args.prompt,
+                    duration_sec=args.duration_sec,
+                    bpm=args.bpm,
+                    volume=args.volume,
+                    loop=args.loop,
+                    crossfade_sec=args.crossfade_sec,
+                    variant_of=args.variant_of,
+                    pitch_min=args.pitch_min,
+                    pitch_max=args.pitch_max,
+                    cooldown_sec=args.cooldown_sec,
+                    max_voices=args.max_voices,
+                    target_lufs=args.target_lufs,
+                    seed=args.seed,
+                    steps=args.steps,
+                    cfg_scale=args.cfg_scale,
+                    target_type=args.target_type,
+                    target_ids=args.target_ids,
+                    notes=args.notes,
+                    overwrite=args.overwrite,
+                )
+                _emit(res, as_json)
+            elif sc == "req-export-gaf":
+                res = core.export_gaf_batch(
+                    out_path=args.out_path,
+                    model_id=args.model_id,
+                    status=args.status,
+                    request_ids=args.request_ids,
+                    mark_sent=args.mark_sent,
+                )
+                _emit(res, as_json, lambda d: print(
+                    f"[GAF-Export] Exported {d['job_count']} job(s) ({d['schema_version']}) -> {d['out_path']} (marked_sent={d['marked_sent']})"
+                ))
             elif sc == "import-bundle":
                 res = core.import_audio_bundle(
                     args.bundle_dir,
@@ -1866,16 +1978,33 @@ def main(argv=None) -> int:
                 )
                 def _fmt_import(d):
                     if d.get("dry_run"):
-                        print(f"[AudioBundle] DRY-RUN PASS: {d['tracks_count']} tracks, {d['rules_count']} rules ready from {d['bundle_dir']}")
+                        print(f"[AudioBundle] DRY-RUN PASS ({d['detected_format']}): {d['tracks_count']} tracks, {d['rules_count']} rules ready from {d['bundle_dir']}")
                         for pt in d.get("tracks_planned", []):
                             print(f"  + [{pt['action']}] {pt['id']} -> {pt['target_path']} ({pt['korean_name']})")
                     else:
                         print(
-                            f"[AudioBundle] IMPORT {'PASS' if d['ok'] else 'WARN'}: "
+                            f"[AudioBundle] IMPORT {'PASS' if d['ok'] else 'WARN'} ({d['detected_format']}): "
                             f"tracks={d['imported_tracks_count']}, rules={d['imported_rules_count']}, "
+                            f"completed_requests={len(d.get('completed_request_ids', []))}, "
                             f"contract_refreshed={d['contract_refreshed']}"
                         )
                 _emit(res, as_json, _fmt_import)
+                return 0 if res.get("ok", True) else 1
+            elif sc == "inbox-list":
+                rows = core.list_audio_inbox()
+                _emit(rows, as_json, lambda rs: (
+                    print("audio_inbox/ 에 대기 중인 납품 번들이 없습니다.") if not rs else [
+                        print(f"  {r['batch']:18s} | {r['format']:20s} | {r['manifest']}") for r in rs
+                    ]
+                ))
+            elif sc == "inbox-import":
+                res = core.import_audio_inbox(
+                    batch=args.batch,
+                    overwrite=args.overwrite,
+                    dry_run=args.dry_run,
+                    archive=not args.no_archive,
+                )
+                _emit(res, as_json)
                 return 0 if res.get("ok", True) else 1
             return 0
 
