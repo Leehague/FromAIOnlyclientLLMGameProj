@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "next_seq": 52,
+  "next_seq": 57,
   "requests": [
     {
       "request_id": "REQ-001",
@@ -715,6 +715,76 @@
       "linked_art_id": 108,
       "created_at": "2026-12-08 21:52:04",
       "updated_at": "2026-12-08 22:20:14"
+    },
+    {
+      "request_id": "REQ-052",
+      "title": "주인공 구천뇌법 존상·뇌국결 8방향 시트",
+      "category": "characters",
+      "size": "384x768",
+      "suggested_art_id": 111,
+      "target_path": "assets/characters/player_thunder_rite.png",
+      "prompt": "HD-2D Joseon swordsman Taoist thunder rite 8-direction 4-frame sprite sheet (96x96 cells, unarmed bare-hands base, HSV blue robe & crimson sash palette-swap compatible, transparent RGBA). Frame 0: eyes closed, hands gathered at lower dantian belly with glowing red sun & golden spark aura (Jonsang visualization). Frame 1: eyes closed looking slightly upward channeling heavenly thunder gods (Noegong axe/chisel & Jeonmo mirror silhouette hint), right hand raising to fold fingers into twelve-earthly-branch mudra. Frame 2: forming Noegukgyeol thunder mudra (thumb pressing tip of ring finger tightly) at chest with crackling cyan-gold lightning orb gathered in palm, robe sleeves billowing. Frame 3: eyes snapping open with cyan-white glow, unleashing pointed index-middle fingers forward in each of the 8 directions emitting a sharp cyan-gold lightning spark.",
+      "notes": "구천뇌법(dosul_thunder_rite) 시전 전용 8방향 4프레임 HD-2D 스프라이트 시트. 무기 소켓 숨김, 시전 진행률 0~1에 맞춰 Frame 0->1->2->3 동기화",
+      "status": "pending",
+      "linked_art_id": null,
+      "created_at": "2026-12-10 23:21:51",
+      "updated_at": "2026-12-10 23:21:51"
+    },
+    {
+      "request_id": "REQ-053",
+      "title": "구천뇌법 3단 뇌부(부두·부신·부각) 부적 이펙트",
+      "category": "effects",
+      "size": "256x128",
+      "suggested_art_id": 606,
+      "target_path": "assets/effects/fx_talisman_thunder.png",
+      "prompt": "HD-2D Korean Taoist thunder talisman (Noebu) vertical scroll 4-frame pixel art sprite sheet (64x128 cells, transparent RGBA). Traditional warm yellow hanji paper with vermilion cinnabar ink calligraphy progressing top-to-bottom across 4 frames: Frame 0 Budu (talisman head) with three checkmark hooks (Samgu) and top seal '칙령/雷' igniting; Frame 1 Busin (talisman body) adding swirling cloud-seal calligraphy (Unjeon) and Big Dipper seven golden stars; Frame 2 Bugak (talisman foot) completing spiral thunder-bureau coil and bottom '罡' seal glowing crimson-gold; Frame 3 full completed talisman engulfed in sacred cyan-white-gold lightning arcs ready to discharge.",
+      "notes": "구천뇌법 시전 중 부두(0~0.45s)->부신(0.45~1.15s)->부각(1.15~1.55s)->파열(1.6s) 3단 전개 전용 부적 이펙트",
+      "status": "pending",
+      "linked_art_id": null,
+      "created_at": "2026-12-10 23:21:52",
+      "updated_at": "2026-12-10 23:21:52"
+    },
+    {
+      "request_id": "REQ-054",
+      "title": "구천뇌법 신성 천뢰 광기둥 이펙트",
+      "category": "effects",
+      "size": "384x160",
+      "suggested_art_id": 607,
+      "target_path": "assets/effects/fx_holy_thunder_pillar.png",
+      "prompt": "HD-2D sacred Korean Taoist heavenly thunderbolt pillar 4-frame pixel art sprite sheet (96x160 vertical cells, transparent RGBA). Pure white-pale-gold divine pillar of light striking straight down from heaven wrapped in double-helix cyan-white natural lightning bolts and golden Taoist cloud/talisman motes, clearly distinguished from ordinary wild lightning as controlled sacred divine thunder. Frame 0 thin sky-piercing divine guide beam, Frame 1 peak blinding white-gold core with branching cyan-blue arcs, Frame 2 wide electrified sacred shock column with floating gold sparks, Frame 3 dissipating sacred smoke and lingering cyan-gold static.",
+      "notes": "구천뇌법 발동 시 하늘에서 수직으로 내리꽂히는 신성한 천뢰 기둥 (중앙 대천뢰 및 성취별 2/4방위 연쇄 낙뢰 공용)",
+      "status": "pending",
+      "linked_art_id": null,
+      "created_at": "2026-12-10 23:21:52",
+      "updated_at": "2026-12-10 23:21:52"
+    },
+    {
+      "request_id": "REQ-055",
+      "title": "구천뇌법 오방 착탄 팔괘 감전 링 이펙트",
+      "category": "effects",
+      "size": "256x64",
+      "suggested_art_id": 608,
+      "target_path": "assets/effects/fx_thunder_impact_ring.png",
+      "prompt": "HD-2D top-down Taoist sacred thunder impact ring 4-frame pixel art sprite sheet (64x64 cells, transparent RGBA). Golden Bagua eight-trigram geometric shockwave ring interwoven with crisp cyan-white electric lightning arcs and ground-scorching static sparks expanding outward on impact, crisp pixel art.",
+      "notes": "구천뇌법 지면 착탄 파문 및 범위 내 대상별 전류 연결 감전 이펙트",
+      "status": "pending",
+      "linked_art_id": null,
+      "created_at": "2026-12-10 23:21:52",
+      "updated_at": "2026-12-10 23:21:52"
+    },
+    {
+      "request_id": "REQ-056",
+      "title": "구천뇌법 극성 전류 보호막 오라",
+      "category": "effects",
+      "size": "256x64",
+      "suggested_art_id": 609,
+      "target_path": "assets/effects/fx_thunder_shield_aura.png",
+      "prompt": "HD-2D top-down sacred Taoist lightning barrier shield aura 4-frame seamless looping pixel art sprite sheet (64x64 cells, transparent RGBA). Translucent pale-gold and cyan-white hexagonal/Bagua protective dome outline around character with lively crackling electric currents and tiny golden talisman sparks orbiting smoothly.",
+      "notes": "구천뇌법 극성(Geukseong) 도달 시 발동되는 일정 시간 버프 + 전류가 흐르는 신성 보호막 전용 오라 이펙트",
+      "status": "pending",
+      "linked_art_id": null,
+      "created_at": "2026-12-10 23:21:53",
+      "updated_at": "2026-12-10 23:21:53"
     }
   ]
 }

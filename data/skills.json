@@ -936,6 +936,110 @@
       "base_passive_id": "blue_cloud_breath",
       "mastery_gain_per_cast": 10.0,
       "passive_mastery_gain_per_cast": 2.5
+    },
+    {
+      "id": "gucheon_thunder_mind",
+      "name": "구천뇌심법",
+      "school": "dosul",
+      "kind": "passive",
+      "passive_trigger": "always",
+      "description": "구천응원뇌성보화천존의 법리를 마음에 새겨 상시 영력·도술 위력·치명타 확률을 높이는 구천뇌법 전용 기반 심법입니다.",
+      "icon_art_id": 505,
+      "cost_type": "none",
+      "cost_amount": 0,
+      "cooldown": 0.0,
+      "unlock_level": 5,
+      "effects": [],
+      "passive_bonus_stats": {
+        "int": 4.0,
+        "skill_power": 15.0,
+        "crit_chance": 3.0
+      }
+    },
+    {
+      "id": "dosul_thunder_rite",
+      "name": "구천뇌법",
+      "school": "dosul",
+      "kind": "active",
+      "passive_trigger": "none",
+      "description": "1.6초간 존상과 뇌국결 수결·부두/부신/부각 뇌부·진언으로 신성한 천뢰를 부릅니다. 범위 내 적에게 전류가 연결되어 피해를 나누어 입히며(단일 대상 시 극대화), 선업에 비례한 추가 피해가 붙습니다. 성취에 따라 1→2→4줄기로 늘어나며 극성 시 전류 보호막과 버프를 얻습니다.",
+      "icon_art_id": 505,
+      "cost_type": "energy",
+      "cost_amount": 45,
+      "cooldown": 12.0,
+      "unlock_level": 6,
+      "effects": [
+        {
+          "type": "spawn_zone",
+          "target": "aim_point",
+          "distance": 96.0,
+          "radius": 72.0,
+          "telegraph_sec": 0.35,
+          "on_explode": [
+            {
+              "type": "vfx",
+              "art_id": 602,
+              "scale": 4.2,
+              "duration": 0.42,
+              "tint": [
+                165,
+                235,
+                255,
+                245
+              ]
+            },
+            {
+              "type": "damage_aoe",
+              "target": "caster_aoe",
+              "radius": 72.0,
+              "atk_multiplier": 2.6,
+              "knockback": 240.0
+            },
+            {
+              "type": "stun",
+              "target": "caster_aoe",
+              "radius": 72.0,
+              "duration": 2.0
+            }
+          ]
+        }
+      ],
+      "costs": [
+        {
+          "type": "energy",
+          "amount": 45
+        },
+        {
+          "type": "mp",
+          "amount": 20
+        },
+        {
+          "type": "cast",
+          "amount": 1.6
+        }
+      ],
+      "cast_time": 1.6,
+      "cast_anim": "dosul",
+      "cast_fx_style": "dosul_circle",
+      "cast_glyph": "雷",
+      "cast_halo_color": [
+        235,
+        196,
+        88,
+        255
+      ],
+      "cast_glyph_color": [
+        150,
+        235,
+        255,
+        255
+      ],
+      "cast_halo_duration": 1.6,
+      "base_passive_id": "gucheon_thunder_mind",
+      "mastery_gain_per_cast": 10.0,
+      "passive_mastery_gain_per_cast": 2.5,
+      "cast_cancel_on_stun": true,
+      "cast_move_locked": true
     }
   ]
 }

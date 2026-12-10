@@ -266,7 +266,7 @@
     },
     {
       "request_id": "AUD-011",
-      "status": "sent",
+      "status": "completed",
       "created_at": "2026-12-10 17:07:25",
       "id": "sfx_shield_up",
       "name": "호신 보호막 전개",
@@ -287,7 +287,8 @@
       "pitch_max": 1.03,
       "cooldown_sec": 0.2,
       "max_voices": 2,
-      "sent_at": "2026-12-10 17:12:59"
+      "sent_at": "2026-12-10 17:12:59",
+      "completed_at": "2026-12-10 22:13:58"
     },
     {
       "request_id": "AUD-012",
@@ -369,7 +370,7 @@
     },
     {
       "request_id": "AUD-015",
-      "status": "sent",
+      "status": "completed",
       "created_at": "2026-12-10 17:07:27",
       "id": "sfx_coin",
       "name": "엽전 획득·거래",
@@ -390,11 +391,12 @@
       "pitch_max": 1.08,
       "cooldown_sec": 0.05,
       "max_voices": 4,
-      "sent_at": "2026-12-10 17:12:59"
+      "sent_at": "2026-12-10 17:12:59",
+      "completed_at": "2026-12-10 22:13:58"
     },
     {
       "request_id": "AUD-016",
-      "status": "sent",
+      "status": "completed",
       "created_at": "2026-12-10 17:07:27",
       "id": "sfx_enhance_success",
       "name": "대장간 무구 연마 성공",
@@ -415,11 +417,12 @@
       "pitch_max": 1.02,
       "cooldown_sec": 0.3,
       "max_voices": 2,
-      "sent_at": "2026-12-10 17:12:59"
+      "sent_at": "2026-12-10 17:12:59",
+      "completed_at": "2026-12-10 22:13:58"
     },
     {
       "request_id": "AUD-017",
-      "status": "sent",
+      "status": "completed",
       "created_at": "2026-12-10 17:07:27",
       "id": "sfx_quest_complete",
       "name": "의뢰 완료",
@@ -440,11 +443,12 @@
       "pitch_max": 1.01,
       "cooldown_sec": 0.25,
       "max_voices": 2,
-      "sent_at": "2026-12-10 17:12:59"
+      "sent_at": "2026-12-10 17:12:59",
+      "completed_at": "2026-12-10 22:13:58"
     },
     {
       "request_id": "AUD-018",
-      "status": "sent",
+      "status": "completed",
       "created_at": "2026-12-10 17:07:28",
       "id": "sfx_level_up",
       "name": "경지 돌파 레벨업",
@@ -465,11 +469,12 @@
       "pitch_max": 1.01,
       "cooldown_sec": 0.3,
       "max_voices": 2,
-      "sent_at": "2026-12-10 17:12:59"
+      "sent_at": "2026-12-10 17:12:59",
+      "completed_at": "2026-12-10 22:13:58"
     },
     {
       "request_id": "AUD-019",
-      "status": "pending",
+      "status": "completed",
       "created_at": "2026-12-10 22:00:29",
       "id": "sfx_sword_slash_01",
       "name": "조선 환도 가로 검격 #1",
@@ -490,11 +495,12 @@
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_sec": 0.06,
-      "max_voices": 4
+      "max_voices": 4,
+      "completed_at": "2026-12-10 22:13:58"
     },
     {
       "request_id": "AUD-020",
-      "status": "pending",
+      "status": "completed",
       "created_at": "2026-12-10 22:00:30",
       "id": "sfx_sword_slash_02",
       "name": "조선 환도 역베기 검격 #2",
@@ -515,7 +521,8 @@
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_sec": 0.06,
-      "max_voices": 4
+      "max_voices": 4,
+      "completed_at": "2026-12-10 22:13:58"
     },
     {
       "request_id": "AUD-021",
@@ -1020,6 +1027,78 @@
       "pitch_max": 1.02,
       "cooldown_sec": 0.5,
       "max_voices": 2
+    },
+    {
+      "request_id": "AUD-042",
+      "status": "pending",
+      "created_at": "2026-12-10 23:21:55",
+      "id": "sfx_thunder_rite_cast",
+      "name": "구천뇌법 영창·부적 기운 응집",
+      "category": "sfx",
+      "prompt": "mystical Korean Taoist thunder ritual casting sound effect, clear ceremonial brass ritual bell and temple wind chime resonance layered with crisp calligraphy brush strokes on hanji paper, deep dantian humming energy swell, and rising controlled electrical static crackle, conveying deliberate human ritual summoning heaven thunder, clean dry RPG magic casting SFX, no music",
+      "duration_sec": 1.7,
+      "volume": 0.85,
+      "target_lufs": -14.5,
+      "seed": 2141,
+      "steps": 95,
+      "cfg_scale": 7.2,
+      "target_type": "combat",
+      "target_ids": [
+        "dosul_thunder_rite"
+      ],
+      "notes": "구천뇌법(1.6초) 시전 중 존상·부두/부신/부각 뇌부 전개 사운드 — 사람이 의식으로 하늘의 뇌기를 불러들이는 인위적·주술적 긴장감",
+      "pitch_min": 0.98,
+      "pitch_max": 1.02,
+      "cooldown_sec": 0.25,
+      "max_voices": 2
+    },
+    {
+      "request_id": "AUD-043",
+      "status": "pending",
+      "created_at": "2026-12-10 23:21:55",
+      "id": "sfx_thunder_rite_seal",
+      "name": "구천뇌법 뇌국결 발령 탄지",
+      "category": "sfx",
+      "prompt": "sharp Korean Taoist hand mudra thunder seal release sound effect, crisp finger snap and jade-bronze ritual bell single strike fused with high-voltage electric charge compression snap, decisive sacred command trigger before thunderbolt strike, clean dry RPG skill SFX, no music",
+      "duration_sec": 0.65,
+      "volume": 0.88,
+      "target_lufs": -13.5,
+      "seed": 2142,
+      "steps": 90,
+      "cfg_scale": 7.2,
+      "target_type": "combat",
+      "target_ids": [
+        "dosul_thunder_rite"
+      ],
+      "notes": "구천뇌법 시전 완료 직전 엄지-약지 뇌국결 발사 및 급급여율령 법령 집행 스위치 사운드",
+      "pitch_min": 0.97,
+      "pitch_max": 1.03,
+      "cooldown_sec": 0.15,
+      "max_voices": 2
+    },
+    {
+      "request_id": "AUD-044",
+      "status": "pending",
+      "created_at": "2026-12-10 23:21:55",
+      "id": "sfx_thunder_rite_strike",
+      "name": "구천뇌법 신성 천뢰 낙하",
+      "category": "sfx",
+      "prompt": "sacred Taoist heavenly thunderbolt strike sound effect, authentic sky-splitting natural lightning crack and deep rolling thunder rumble seamlessly fused with a resonant bronze temple gong harmonic shimmer and structured high-voltage arc hum, conveying natural thunder harnessed and directed by sacred human Taoist law, epic clean dry action RPG SFX, no music",
+      "duration_sec": 2.4,
+      "volume": 0.94,
+      "target_lufs": -12.5,
+      "seed": 2143,
+      "steps": 100,
+      "cfg_scale": 7.5,
+      "target_type": "combat",
+      "target_ids": [
+        "dosul_thunder_rite"
+      ],
+      "notes": "구천뇌법 천뢰 착탄음 — 자연 번개의 파열·천둥 여진(70%) + 도술 법종/징의 신성하고 제어된 배음(30%). 성취별 2/4방위 연쇄 낙뢰 및 대상별 전류 감전에도 피치 변주로 활용",
+      "pitch_min": 0.95,
+      "pitch_max": 1.05,
+      "cooldown_sec": 0.08,
+      "max_voices": 5
     }
   ]
 }
