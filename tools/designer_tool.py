@@ -974,6 +974,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--overwrite", action="store_true")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    p = aud_sub.add_parser("req-delete", help="Delete a queued audio request from data/audio_requests.json")
+    p.add_argument("--id", required=True, dest="req_id", help="AUD-XXX or job ID")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     p = aud_sub.add_parser("req-export-gaf", help="Export audio requests as GameAudioForge `gaf_batch_v1` JSON (to --out or configured peer_dir)")
     p.add_argument("--out", default=None, dest="out_path", help="Output JSON file or GameAudioForge inbox directory")
     p.add_argument("--model-id", default=None, dest="model_id")
@@ -1956,6 +1960,9 @@ def main(argv=None) -> int:
                     notes=args.notes,
                     overwrite=args.overwrite,
                 )
+                _emit(res, as_json)
+            elif sc == "req-delete":
+                res = core.delete_audio_request(args.req_id)
                 _emit(res, as_json)
             elif sc == "req-export-gaf":
                 res = core.export_gaf_batch(

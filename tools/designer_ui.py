@@ -5335,8 +5335,10 @@ class AudioResourceTab(ttk.Frame):
         self.core = app.core
         self._selected_id: Optional[str] = None
         self._selected_rule_id: Optional[str] = None
+        self._selected_req_id: Optional[str] = None
         self._candidate_ids: List[str] = []
         self._rule_track_choices: List[Tuple[str, str]] = []
+        self._missing_bgm_templates: List[Dict[str, Any]] = []
         self._build_ui()
         self.reload_all()
 
@@ -5586,6 +5588,184 @@ class AudioResourceTab(ttk.Frame):
         ttk.Button(rbtns, text="상태 BGM 규칙 저장", style="Accent.TButton", command=self._save_selected_rule).pack(side="left", fill="x", expand=True, padx=(0, 4))
         ttk.Button(rbtns, text="규칙 삭제", command=self._delete_selected_rule).pack(side="right")
 
+        # --- SUB-TAB 3: GAMEAUDIOFORGE REQUEST CONTRACT BUILDER & INBOX ---
+        tab_gaf = ttk.Frame(self.sub_nb)
+        self.sub_nb.add(tab_gaf, text="  3. GameAudioForge 계약·요청서 & 수신함 (gaf_batch_v1)  ")
+
+        # Top bar: Bridge peer folder + model ID + Export actions
+        gtop1 = ttk.Frame(tab_gaf, padding=(6, 6, 6, 2))
+        gtop1.pack(fill="x")
+        ttk.Label(gtop1, text="GameAudioForge 수신 폴더:").pack(side="left", padx=(0, 4))
+        self.vg_peer_dir = tk.StringVar()
+        ttk.Entry(gtop1, textvariable=self.vg_peer_dir, width=42).pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ttk.Button(gtop1, text="찾아보기...", command=self._browse_peer_dir).pack(side="left", padx=2)
+        ttk.Button(gtop1, text="경로 저장", command=self._save_bridge_config).pack(side="left", padx=(2, 10))
+        ttk.Label(gtop1, text="모델:").pack(side="left", padx=(0, 4))
+        self.vg_model_id = tk.StringVar(value="stabilityai/stable-audio-open-1.0")
+        ttk.Entry(gtop1, textvariable=self.vg_model_id, width=30).pack(side="left")
+
+        gtop2 = ttk.Frame(tab_gaf, padding=(6, 2, 6, 6))
+        gtop2.pack(fill="x")
+        ttk.Label(gtop2, text="요청 상태:").pack(side="left", padx=(0, 4))
+        self.vg_status_filter = tk.StringVar(value="all")
+        cb_gs = ttk.Combobox(
+            gtop2, textvariable=self.vg_status_filter,
+            values=["all", "pending", "sent", "completed"], state="readonly", width=10
+        )
+        cb_gs.pack(side="left", padx=(0, 8))
+        cb_gs.bind("<<ComboboxSelected>>", lambda _e: self._reload_requests_and_inbox())
+
+        ttk.Label(gtop2, text="미배정 BGM 빠른 채우기:").pack(side="left", padx=(4, 4))
+        self.vg_missing_pick = tk.StringVar()
+        self.cb_missing_bgm = ttk.Combobox(gtop2, textvariable=self.vg_missing_pick, state="readonly", width=28)
+        self.cb_missing_bgm.pack(side="left", padx=(0, 4))
+        ttk.Button(gtop2, text="템플릿 채우기", command=self._fill_request_from_missing).pack(side="left", padx=(0, 8))
+
+        ttk.Button(gtop2, text="GameAudioForge로 발송", style="Accent.TButton", command=lambda: self._export_gaf_dialog(use_peer=True)).pack(side="right", padx=2)
+        ttk.Button(gtop2, text="gaf_batch_v1 저장...", command=lambda: self._export_gaf_dialog(use_peer=False)).pack(side="right", padx=2)
+        ttk.Button(gtop2, text="JSON 미리보기", command=self._preview_gaf_json).pack(side="right", padx=2)
+        ttk.Button(gtop2, text="계약 컨텍스트 갱신", command=self._export_contract_now).pack(side="right", padx=2)
+
+        gbody = ttk.PanedWindow(tab_gaf, orient="horizontal")
+        gbody.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+
+        # Left pane: Top Request Queue + Bottom audio_inbox/ Receiver
+        gleft = ttk.PanedWindow(gbody, orient="vertical")
+        gbody.add(gleft, weight=3)
+
+        req_box = ttk.LabelFrame(gleft, text="제작 요청 큐 (data/audio_requests.json -> gaf_batch_v1)", padding=4)
+        gleft.add(req_box, weight=3)
+
+        qcols = ("req_id", "status", "cat", "id", "name", "dur", "target")
+        self.req_tree = ttk.Treeview(req_box, columns=qcols, show="headings", height=11)
+        qspecs = [
+            ("req_id", "요청 ID", 68),
+            ("status", "상태", 72),
+            ("cat", "분류", 58),
+            ("id", "작업 ID", 150),
+            ("name", "한글명", 145),
+            ("dur", "길이", 50),
+            ("target", "타겟", 130),
+        ]
+        for c, title, w in qspecs:
+            self.req_tree.heading(c, text=title)
+            self.req_tree.column(c, width=w, anchor="w" if c in ("id", "name", "target") else "center")
+        self.req_tree.pack(fill="both", expand=True)
+        self.req_tree.bind("<<TreeviewSelect>>", self._on_req_select)
+
+        inbox_box = ttk.LabelFrame(gleft, text="수신함 (audio_inbox/) — GameAudioForge 납품 결과물(jangbaek_audio_v1) 반입", padding=4)
+        gleft.add(inbox_box, weight=2)
+
+        ib_btns = ttk.Frame(inbox_box)
+        ib_btns.pack(fill="x", pady=(0, 4))
+        ttk.Button(ib_btns, text="수신함 새로고침", command=self._reload_inbox_only).pack(side="left", padx=(0, 4))
+        ttk.Button(ib_btns, text="Dry-Run 검증", command=lambda: self._import_inbox_action(dry_run=True)).pack(side="left", padx=2)
+        ttk.Button(ib_btns, text="수신함 일괄 반입", style="Accent.TButton", command=lambda: self._import_inbox_action(dry_run=False)).pack(side="left", padx=2)
+        ttk.Button(ib_btns, text="임의 폴더 직접 반입...", command=self._import_custom_folder_dialog).pack(side="right", padx=2)
+        self.vg_import_overwrite = tk.BooleanVar(value=False)
+        ttk.Checkbutton(ib_btns, text="기존 항목 덮어쓰기", variable=self.vg_import_overwrite).pack(side="right", padx=6)
+
+        icols = ("batch", "fmt", "manifest")
+        self.inbox_tree = ttk.Treeview(inbox_box, columns=icols, show="headings", height=5)
+        for c, title, w in [("batch", "배치명", 130), ("fmt", "감지 포맷", 140), ("manifest", "매니페스트 경로", 360)]:
+            self.inbox_tree.heading(c, text=title)
+            self.inbox_tree.column(c, width=w, anchor="w")
+        self.inbox_tree.pack(fill="both", expand=True)
+
+        # Right pane: Request Contract Editor Form
+        gright = ttk.Frame(gbody, padding=(10, 4))
+        gbody.add(gright, weight=2)
+
+        ghead = ttk.Frame(gright)
+        ghead.pack(fill="x", pady=(0, 4))
+        ttk.Label(ghead, text="요청서 항목 편집 (gaf_batch_v1 Job)", style="Header.TLabel").pack(side="left")
+        ttk.Button(ghead, text="+ 새 요청 초기화", command=self._reset_req_form).pack(side="right")
+
+        gform = ttk.Frame(gright)
+        gform.pack(fill="x")
+        gform.columnconfigure(1, weight=1)
+        gform.columnconfigure(3, weight=1)
+
+        self.vq_req_id = tk.StringVar(value="(신규)")
+        self.vq_status = tk.StringVar(value="pending")
+        self.vq_id = tk.StringVar()
+        self.vq_name = tk.StringVar()
+        self.vq_cat = tk.StringVar(value="bgm")
+        self.vq_variant_of = tk.StringVar()
+        self.vq_target_type = tk.StringVar(value="map")
+        self.vq_target_ids = tk.StringVar()
+        self.vq_duration = tk.StringVar(value="30.0")
+        self.vq_bpm = tk.StringVar(value="90")
+        self.vq_vol = tk.StringVar(value="0.85")
+        self.vq_lufs = tk.StringVar(value="-16.0")
+        self.vq_seed = tk.StringVar(value="1001")
+        self.vq_steps = tk.StringVar(value="100")
+        self.vq_cfg = tk.StringVar(value="7.0")
+        self.vq_xfade = tk.StringVar(value="1.5")
+        self.vq_loop = tk.BooleanVar(value=True)
+        self.vq_pmin = tk.StringVar(value="0.94")
+        self.vq_pmax = tk.StringVar(value="1.06")
+        self.vq_cd = tk.StringVar(value="0.06")
+        self.vq_voices = tk.StringVar(value="4")
+        self.vq_notes = tk.StringVar()
+
+        ttk.Label(gform, text="요청 ID:").grid(row=0, column=0, sticky="w", pady=2, padx=(0, 4))
+        ttk.Entry(gform, textvariable=self.vq_req_id, state="readonly", width=12).grid(row=0, column=1, sticky="ew", pady=2, padx=(0, 8))
+        ttk.Label(gform, text="상태:").grid(row=0, column=2, sticky="w", pady=2, padx=(0, 4))
+        ttk.Combobox(gform, textvariable=self.vq_status, values=["pending", "sent", "completed"], state="readonly", width=11).grid(row=0, column=3, sticky="ew", pady=2)
+
+        ttk.Label(gform, text="작업 ID(영문):").grid(row=1, column=0, sticky="w", pady=2, padx=(0, 4))
+        ttk.Entry(gform, textvariable=self.vq_id).grid(row=1, column=1, sticky="ew", pady=2, padx=(0, 8))
+        ttk.Label(gform, text="한글명:").grid(row=1, column=2, sticky="w", pady=2, padx=(0, 4))
+        ttk.Entry(gform, textvariable=self.vq_name).grid(row=1, column=3, sticky="ew", pady=2)
+
+        ttk.Label(gform, text="분류:").grid(row=2, column=0, sticky="w", pady=2, padx=(0, 4))
+        cb_qcat = ttk.Combobox(gform, textvariable=self.vq_cat, values=["bgm", "sfx", "ui", "ambience"], state="readonly", width=10)
+        cb_qcat.grid(row=2, column=1, sticky="ew", pady=2, padx=(0, 8))
+        cb_qcat.bind("<<ComboboxSelected>>", self._on_req_category_changed)
+        ttk.Label(gform, text="변주 그룹(SFX):").grid(row=2, column=2, sticky="w", pady=2, padx=(0, 4))
+        ttk.Entry(gform, textvariable=self.vq_variant_of).grid(row=2, column=3, sticky="ew", pady=2)
+
+        ttk.Label(gform, text="타겟 유형:").grid(row=3, column=0, sticky="w", pady=2, padx=(0, 4))
+        ttk.Combobox(gform, textvariable=self.vq_target_type, values=list(AUDIO_TARGET_TYPES.keys()), state="readonly").grid(row=3, column=1, sticky="ew", pady=2, padx=(0, 8))
+        ttk.Label(gform, text="타겟 ID(쉼표):").grid(row=3, column=2, sticky="w", pady=2, padx=(0, 4))
+        ttk.Entry(gform, textvariable=self.vq_target_ids).grid(row=3, column=3, sticky="ew", pady=2)
+
+        # Compact generation & playback parameter grids
+        pbox = ttk.LabelFrame(gright, text="생성 & 재생 파라미터 (BGM / SFX)", padding=6)
+        pbox.pack(fill="x", pady=(6, 4))
+        for col_i in (1, 3, 5, 7):
+            pbox.columnconfigure(col_i, weight=1)
+
+        param_rows = [
+            [("길이(s):", self.vq_duration), ("BPM:", self.vq_bpm), ("볼륨:", self.vq_vol), ("LUFS:", self.vq_lufs)],
+            [("시드:", self.vq_seed), ("스텝:", self.vq_steps), ("CFG:", self.vq_cfg), ("크로스페이드:", self.vq_xfade)],
+            [("피치Min:", self.vq_pmin), ("피치Max:", self.vq_pmax), ("쿨타임(s):", self.vq_cd), ("동시발음:", self.vq_voices)],
+        ]
+        for r_idx, row_defs in enumerate(param_rows):
+            for c_idx, (plbl, pvar) in enumerate(row_defs):
+                ttk.Label(pbox, text=plbl).grid(row=r_idx, column=c_idx * 2, sticky="w", pady=2, padx=(0, 2))
+                ttk.Entry(pbox, textvariable=pvar, width=7).grid(row=r_idx, column=c_idx * 2 + 1, sticky="ew", pady=2, padx=(0, 6))
+        ttk.Checkbutton(pbox, text="루프 재생 (BGM / Ambience)", variable=self.vq_loop).grid(row=3, column=0, columnspan=4, sticky="w", pady=(3, 0))
+
+        ttk.Label(gright, text="영문 생성 프롬프트 (Stable Audio prompt):").pack(anchor="w", pady=(4, 2))
+        self.txt_req_prompt = tk.Text(
+            gright, height=4, bg=BG_INPUT, fg=FG_TEXT, insertbackground=FG_TEXT,
+            wrap="word", bd=0, highlightthickness=1, highlightbackground=BG_PANEL,
+            font=("Consolas", 9),
+        )
+        self.txt_req_prompt.pack(fill="both", expand=True, pady=(0, 4))
+
+        nrow = ttk.Frame(gright)
+        nrow.pack(fill="x", pady=(0, 6))
+        ttk.Label(nrow, text="기획 메모:").pack(side="left", padx=(0, 6))
+        ttk.Entry(nrow, textvariable=self.vq_notes).pack(side="left", fill="x", expand=True)
+
+        qbtns = ttk.Frame(gright)
+        qbtns.pack(fill="x")
+        ttk.Button(qbtns, text="요청 추가 / 수정 저장", style="Accent.TButton", command=self._save_req_form).pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ttk.Button(qbtns, text="선택 요청 삭제", command=self._delete_selected_req).pack(side="right")
+
     def reload_all(self) -> None:
         cat = self.filter_cat_var.get()
         tgt = self.filter_tgt_var.get()
@@ -5612,6 +5792,7 @@ class AudioResourceTab(ttk.Frame):
             self._refresh_target_candidates()
 
         self._reload_rules()
+        self._reload_requests_and_inbox()
 
     def _reload_rules(self) -> None:
         all_tracks = self.core.list_audio_resources()
@@ -5902,6 +6083,431 @@ class AudioResourceTab(ttk.Frame):
             if res["unregistered"]:
                 msg += "\n\n[미등록 파일]\n" + "\n".join(f"- {u['path']}" for u in res["unregistered"])
             messagebox.showwarning("오디오 무결성 검사", msg)
+
+    # --- Sub-Tab 3: GameAudioForge Contract Request Builder & Inbox Handlers ---
+
+    def _reload_requests_and_inbox(self) -> None:
+        bridge = self.core.get_audio_bridge_config()
+        self.vg_peer_dir.set(bridge.get("peer_inbox_dir", ""))
+        self.vg_model_id.set(bridge.get("default_model_id", "stabilityai/stable-audio-open-1.0"))
+
+        # Populate unassigned map/boss quick-template picker
+        ctx_path = self.core.root / "contracts" / "audio" / "audio_context.json"
+        if not ctx_path.exists():
+            try:
+                self.core.export_audio_contract()
+            except Exception:
+                pass
+        self._missing_bgm_templates = []
+        if ctx_path.exists():
+            try:
+                ctx = json.loads(ctx_path.read_text(encoding="utf-8"))
+                for m in ctx.get("maps", []):
+                    if not m.get("has_bgm"):
+                        self._missing_bgm_templates.append({
+                            "label": f"[맵] {m['id']} — {m['name']} (Lv.{m.get('expected_level', 1)})",
+                            "job_id": f"bgm_{m['id'].replace('map_', '')}",
+                            "name": f"{m['name']} 테마",
+                            "category": "bgm",
+                            "target_type": "map",
+                            "target_ids": m["id"],
+                            "prompt": f"East Asian Joseon fantasy RPG field exploration BGM for {m['id']}, Korean daegeum bamboo flute, gayageum strings, atmospheric instrumental loop",
+                            "notes": f"{m['name']} 기본 필드 BGM",
+                        })
+                for b in ctx.get("bosses", []):
+                    if not b.get("has_bgm"):
+                        self._missing_bgm_templates.append({
+                            "label": f"[보스] {b['id']} — {b['name']}",
+                            "job_id": f"bgm_boss_{b['id']}",
+                            "name": f"{b['name']} 결전",
+                            "category": "bgm",
+                            "target_type": "boss",
+                            "target_ids": b["id"],
+                            "prompt": "intense East Asian boss battle game music, thunderous buk and janggu war drums, aggressive bowed haegeum strings, dark brass hits, high energy martial arts combat, instrumental",
+                            "notes": f"{b['name']} 전용 보스전 BGM",
+                        })
+                for st in ctx.get("states", []):
+                    if not st.get("has_bgm"):
+                        self._missing_bgm_templates.append({
+                            "label": f"[상태] {st['id']} — {st['label']}",
+                            "job_id": f"bgm_state_{st['id']}",
+                            "name": f"{st['label']} 테마",
+                            "category": "bgm",
+                            "target_type": "state",
+                            "target_ids": st["id"],
+                            "prompt": f"East Asian Joseon fantasy RPG {st['id']} screen music, traditional Korean daegeum and strings, atmospheric clean mix, instrumental",
+                            "notes": f"{st['label']} 상태 BGM",
+                        })
+            except Exception:
+                pass
+        self.cb_missing_bgm.configure(values=[t["label"] for t in self._missing_bgm_templates])
+        if self._missing_bgm_templates and not self.vg_missing_pick.get():
+            self.vg_missing_pick.set(self._missing_bgm_templates[0]["label"])
+
+        # Populate request queue tree
+        rows = self.core.list_audio_requests(status=self.vg_status_filter.get())
+        prev_q = self._selected_req_id
+        for item in self.req_tree.get_children():
+            self.req_tree.delete(item)
+        for r in rows:
+            tids = ", ".join(r.get("target_ids") or [])
+            tgt = f"{r.get('target_type', 'unassigned')}: {tids}" if tids else r.get("target_type", "unassigned")
+            dur = f"{float(r.get('duration_sec', 0.0)):.1f}s"
+            self.req_tree.insert(
+                "", "end", iid=r["request_id"],
+                values=(r["request_id"], r.get("status", "pending"), r.get("category", "bgm"),
+                        r.get("id", ""), r.get("name", ""), dur, tgt),
+            )
+        if prev_q and self.req_tree.exists(prev_q):
+            self.req_tree.selection_set(prev_q)
+            self._load_req_to_form(prev_q)
+        elif rows:
+            self.req_tree.selection_set(rows[0]["request_id"])
+            self._load_req_to_form(rows[0]["request_id"])
+        else:
+            self._reset_req_form()
+
+        self._reload_inbox_only()
+
+    def _reload_inbox_only(self) -> None:
+        for item in self.inbox_tree.get_children():
+            self.inbox_tree.delete(item)
+        for b in self.core.list_audio_inbox():
+            self.inbox_tree.insert("", "end", iid=b["batch"], values=(b["batch"], b["format"], b["manifest"]))
+
+    def _browse_peer_dir(self) -> None:
+        d = filedialog.askdirectory(title="GameAudioForge 요청서(gaf_batch_v1) 수신 폴더 선택")
+        if d:
+            self.vg_peer_dir.set(d)
+
+    def _save_bridge_config(self) -> None:
+        try:
+            self.core.set_audio_bridge_config(
+                peer_inbox_dir=self.vg_peer_dir.get().strip(),
+                default_model_id=self.vg_model_id.get().strip(),
+            )
+            self.app.set_status("[GameAudioForge 브릿지] 로컬 경로 설정을 .audio_bridge.json에 저장했습니다.")
+        except Exception as ex:
+            messagebox.showerror("브릿지 설정 오류", str(ex))
+
+    def _on_req_select(self, _evt=None) -> None:
+        sel = self.req_tree.selection()
+        if not sel:
+            return
+        self._load_req_to_form(sel[0])
+
+    def _load_req_to_form(self, req_id: str) -> None:
+        try:
+            r = self.core.get_audio_request(req_id)
+        except Exception:
+            return
+        self._selected_req_id = r["request_id"]
+        self.vq_req_id.set(r["request_id"])
+        self.vq_status.set(r.get("status", "pending"))
+        self.vq_id.set(r.get("id", ""))
+        self.vq_name.set(r.get("name", ""))
+        self.vq_cat.set(r.get("category", "bgm"))
+        self.vq_variant_of.set(r.get("variant_of", ""))
+        self.vq_target_type.set(r.get("target_type", "unassigned"))
+        self.vq_target_ids.set(", ".join(r.get("target_ids") or []))
+        self.vq_duration.set(str(r.get("duration_sec", 30.0)))
+        self.vq_bpm.set(str(r.get("bpm", "")) if r.get("bpm") is not None else "")
+        self.vq_vol.set(str(r.get("volume", 0.85)))
+        self.vq_lufs.set(str(r.get("target_lufs", -16.0)))
+        self.vq_seed.set(str(r.get("seed", 1001)))
+        self.vq_steps.set(str(r.get("steps", 100)))
+        self.vq_cfg.set(str(r.get("cfg_scale", 7.0)))
+        self.vq_xfade.set(str(r.get("crossfade_sec", 1.5)))
+        self.vq_loop.set(bool(r.get("loop", r.get("category", "bgm") in ("bgm", "ambience"))))
+        self.vq_pmin.set(str(r.get("pitch_min", 0.94)))
+        self.vq_pmax.set(str(r.get("pitch_max", 1.06)))
+        self.vq_cd.set(str(r.get("cooldown_sec", 0.06)))
+        self.vq_voices.set(str(r.get("max_voices", 4)))
+        self.vq_notes.set(r.get("notes", ""))
+        self.txt_req_prompt.delete("1.0", "end")
+        self.txt_req_prompt.insert("1.0", r.get("prompt", ""))
+
+    def _reset_req_form(self) -> None:
+        self._selected_req_id = None
+        for s in self.req_tree.selection():
+            self.req_tree.selection_remove(s)
+        self.vq_req_id.set("(신규)")
+        self.vq_status.set("pending")
+        self.vq_id.set("")
+        self.vq_name.set("")
+        self.vq_cat.set("bgm")
+        self.vq_variant_of.set("")
+        self.vq_target_type.set("map")
+        self.vq_target_ids.set("")
+        self.vq_duration.set("30.0")
+        self.vq_bpm.set("90")
+        self.vq_vol.set("0.85")
+        self.vq_lufs.set("-16.0")
+        self.vq_seed.set(str(1001 + len(self.core.list_audio_requests())))
+        self.vq_steps.set("100")
+        self.vq_cfg.set("7.0")
+        self.vq_xfade.set("1.5")
+        self.vq_loop.set(True)
+        self.vq_pmin.set("0.94")
+        self.vq_pmax.set("1.06")
+        self.vq_cd.set("0.06")
+        self.vq_voices.set("4")
+        self.vq_notes.set("")
+        self.txt_req_prompt.delete("1.0", "end")
+
+    def _on_req_category_changed(self, _evt=None) -> None:
+        if self._selected_req_id is not None:
+            return
+        cat = self.vq_cat.get()
+        if cat in ("bgm", "ambience"):
+            self.vq_duration.set("30.0")
+            self.vq_lufs.set("-16.0")
+            self.vq_steps.set("100")
+            self.vq_loop.set(True)
+            if self.vq_target_type.get() == "ui":
+                self.vq_target_type.set("map")
+        elif cat == "ui":
+            self.vq_duration.set("0.8")
+            self.vq_lufs.set("-18.0")
+            self.vq_steps.set("75")
+            self.vq_loop.set(False)
+            self.vq_target_type.set("ui")
+        else:
+            self.vq_duration.set("1.2")
+            self.vq_lufs.set("-14.0")
+            self.vq_steps.set("85")
+            self.vq_loop.set(False)
+            self.vq_target_type.set("combat")
+
+    def _fill_request_from_missing(self) -> None:
+        pick = self.vg_missing_pick.get()
+        tpl = next((t for t in self._missing_bgm_templates if t["label"] == pick), None)
+        if not tpl:
+            messagebox.showinfo("미배정 BGM 없음", "현재 모든 맵/보스/상태가 BGM에 연결되어 있습니다.")
+            return
+        self._reset_req_form()
+        self.vq_id.set(tpl["job_id"])
+        self.vq_name.set(tpl["name"])
+        self.vq_cat.set(tpl["category"])
+        self.vq_target_type.set(tpl["target_type"])
+        self.vq_target_ids.set(tpl["target_ids"])
+        self.vq_notes.set(tpl["notes"])
+        self.txt_req_prompt.delete("1.0", "end")
+        self.txt_req_prompt.insert("1.0", tpl["prompt"])
+        self.app.set_status(f"[요청 템플릿 채움] {tpl['job_id']} — 내용을 다듬은 뒤 '요청 추가 / 수정 저장'을 클릭하세요.")
+
+    def _save_req_form(self) -> None:
+        try:
+            prompt_str = self.txt_req_prompt.get("1.0", "end").strip()
+            bpm_raw = self.vq_bpm.get().strip()
+            bpm_val = int(bpm_raw) if bpm_raw else None
+            kwargs = dict(
+                job_id=self.vq_id.get().strip(),
+                name=self.vq_name.get().strip(),
+                category=self.vq_cat.get().strip(),
+                prompt=prompt_str,
+                duration_sec=float(self.vq_duration.get().strip()),
+                bpm=bpm_val,
+                volume=float(self.vq_vol.get().strip()),
+                loop=bool(self.vq_loop.get()),
+                crossfade_sec=float(self.vq_xfade.get().strip()),
+                variant_of=self.vq_variant_of.get().strip() or None,
+                pitch_min=float(self.vq_pmin.get().strip()),
+                pitch_max=float(self.vq_pmax.get().strip()),
+                cooldown_sec=float(self.vq_cd.get().strip()),
+                max_voices=int(self.vq_voices.get().strip()),
+                target_lufs=float(self.vq_lufs.get().strip()),
+                seed=int(self.vq_seed.get().strip()),
+                steps=int(self.vq_steps.get().strip()),
+                cfg_scale=float(self.vq_cfg.get().strip()),
+                target_type=self.vq_target_type.get().strip(),
+                target_ids=self.vq_target_ids.get().strip(),
+                notes=self.vq_notes.get().strip(),
+            )
+            if self._selected_req_id:
+                res = self.core.update_audio_request(
+                    self._selected_req_id,
+                    status=self.vq_status.get().strip(),
+                    **kwargs,
+                )
+                rid = res["request"]["request_id"]
+                self.app.set_status(f"[오디오 요청 수정] {rid} ({res['request']['id']})")
+            else:
+                res = self.core.add_audio_request(overwrite=False, **kwargs)
+                rid = res["request"]["request_id"]
+                self._selected_req_id = rid
+                self.app.set_status(f"[오디오 요청 추가] {rid} ({res['request']['id']})")
+            self._reload_requests_and_inbox()
+        except Exception as ex:
+            messagebox.showerror("오디오 요청 저장 오류", str(ex))
+
+    def _delete_selected_req(self) -> None:
+        if not self._selected_req_id:
+            return
+        rid = self._selected_req_id
+        if not messagebox.askyesno("오디오 요청 삭제", f"요청 '{rid}'를 data/audio_requests.json에서 삭제하시겠습니까?"):
+            return
+        try:
+            self.core.delete_audio_request(rid)
+            self._selected_req_id = None
+            self._reload_requests_and_inbox()
+            self.app.set_status(f"[오디오 요청 삭제] {rid}")
+        except Exception as ex:
+            messagebox.showerror("오디오 요청 삭제 오류", str(ex))
+
+    def _export_contract_now(self) -> None:
+        try:
+            res = self.core.export_audio_contract()
+            self._reload_requests_and_inbox()
+            messagebox.showinfo(
+                "계약 컨텍스트 갱신 완료",
+                f"contracts/audio/audio_context.json (v{res['contract_version']}) 갱신 완료!\n\n"
+                f"- 전체 맵: {res['map_count']}개 (BGM 미배정: {res['missing_map_bgm_count']}개)\n"
+                f"- 보스: {res['boss_count']}종 (BGM 미배정: {res['missing_boss_bgm_count']}종)\n"
+                f"- 등록 트랙: {res['existing_track_count']}개",
+            )
+        except Exception as ex:
+            messagebox.showerror("계약 내보내기 오류", str(ex))
+
+    def _preview_gaf_json(self) -> None:
+        try:
+            st = self.vg_status_filter.get()
+            if st == "completed":
+                st = "all"
+            batch_doc, _ = self.core.build_gaf_batch_doc(
+                model_id=self.vg_model_id.get().strip() or None,
+                status="pending" if st == "all" else st,
+            )
+            if not batch_doc["jobs"]:
+                batch_doc, _ = self.core.build_gaf_batch_doc(
+                    model_id=self.vg_model_id.get().strip() or None,
+                    status="all",
+                )
+            pretty = json.dumps(batch_doc, ensure_ascii=False, indent=2)
+            dlg = tk.Toplevel(self)
+            dlg.title(f"GameAudioForge 계약 문서 미리보기 (gaf_batch_v1 — {len(batch_doc['jobs'])}건)")
+            dlg.geometry("760x560")
+            dlg.configure(bg=BG_DARK)
+            txt = tk.Text(dlg, bg=BG_INPUT, fg=FG_TEXT, font=("Consolas", 9), wrap="none")
+            txt.insert("1.0", pretty)
+            txt.configure(state="disabled")
+            txt.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+            bar = ttk.Frame(dlg, padding=(10, 0, 10, 10))
+            bar.pack(fill="x")
+            def _copy():
+                dlg.clipboard_clear()
+                dlg.clipboard_append(pretty)
+                self.app.set_status("gaf_batch_v1 JSON을 클립보드에 복사했습니다.")
+            ttk.Button(bar, text="클립보드 복사", style="Accent.TButton", command=_copy).pack(side="left")
+            ttk.Button(bar, text="닫기", command=dlg.destroy).pack(side="right")
+        except Exception as ex:
+            messagebox.showerror("미리보기 오류", str(ex))
+
+    def _export_gaf_dialog(self, use_peer: bool) -> None:
+        try:
+            out_path: Optional[str] = None
+            if use_peer:
+                peer = self.vg_peer_dir.get().strip()
+                if not peer:
+                    messagebox.showwarning("수신 폴더 미지정", "상단 'GameAudioForge 수신 폴더'를 먼저 지정하고 '경로 저장'을 눌러주세요.")
+                    return
+                self.core.set_audio_bridge_config(
+                    peer_inbox_dir=peer,
+                    default_model_id=self.vg_model_id.get().strip(),
+                )
+                out_path = peer
+            else:
+                picked = filedialog.asksaveasfilename(
+                    title="gaf_batch_v1 계약 문서 저장",
+                    defaultextension=".json",
+                    initialfile="jangbaek_gaf_batch.json",
+                    filetypes=[("JSON Files", "*.json"), ("All Files", "*.*")],
+                )
+                if not picked:
+                    return
+                out_path = picked
+
+            st = self.vg_status_filter.get()
+            export_status = st if st in ("pending", "sent") else "pending"
+            res = self.core.export_gaf_batch(
+                out_path=out_path,
+                model_id=self.vg_model_id.get().strip() or None,
+                status=export_status,
+                mark_sent=use_peer,
+            )
+            self._reload_requests_and_inbox()
+            self.app.set_status(f"[gaf_batch_v1 내보내기] {res['job_count']}건 -> {res['out_path']}")
+            messagebox.showinfo(
+                "gaf_batch_v1 내보내기 완료",
+                f"GameAudioForge 계약 문서(gaf_batch_v1) 생성 완료!\n\n"
+                f"- 저장 경로: {res['out_path']}\n"
+                f"- 포함 작업 수: {res['job_count']}건\n"
+                f"- 요청 ID: {', '.join(res['request_ids'])}\n"
+                f"- 상태 전환: {'pending -> sent 완료' if res['marked_sent'] else '유지'}",
+            )
+        except Exception as ex:
+            messagebox.showerror("gaf_batch_v1 내보내기 오류", str(ex))
+
+    def _import_inbox_action(self, dry_run: bool) -> None:
+        sel = self.inbox_tree.selection()
+        batch_name = sel[0] if sel else None
+        try:
+            res = self.core.import_audio_inbox(
+                batch=batch_name,
+                overwrite=bool(self.vg_import_overwrite.get()),
+                dry_run=dry_run,
+                archive=True,
+            )
+            lines = []
+            for r in res["results"]:
+                if dry_run:
+                    lines.append(
+                        f"[{r['batch']}] ({r['detected_format']}) 트랙 {r['tracks_count']}건 / 규칙 {r['rules_count']}건 준비됨"
+                    )
+                else:
+                    lines.append(
+                        f"[{r['batch']}] ({r['detected_format']}) 트랙 {r['imported_tracks_count']}건 반입, "
+                        f"요청 완료 {len(r.get('completed_request_ids', []))}건"
+                    )
+            if not dry_run:
+                self.reload_all()
+                self.app.set_status(f"[수신함 반입 완료] {res['processed_batches']}개 배치 처리 완료")
+            messagebox.showinfo(
+                "수신함 Dry-Run 검증 PASS" if dry_run else "수신함 일괄 반입 완료",
+                "\n".join(lines),
+            )
+        except Exception as ex:
+            messagebox.showerror("수신함 처리 오류", str(ex))
+
+    def _import_custom_folder_dialog(self) -> None:
+        d = filedialog.askdirectory(title="GameAudioForge 결과물 폴더 선택 (data/audio.json 또는 export_tracks.json 포함)")
+        if not d:
+            return
+        try:
+            dr = self.core.import_audio_bundle(d, overwrite=bool(self.vg_import_overwrite.get()), dry_run=True)
+            preview_lines = [f"- {pt['id']} -> {pt['target_path']} ({pt['korean_name']})" for pt in dr["tracks_planned"][:12]]
+            if len(dr["tracks_planned"]) > 12:
+                preview_lines.append(f"... 외 {len(dr['tracks_planned']) - 12}건")
+            ok_go = messagebox.askyesno(
+                f"납품 번들 반입 확인 ({dr['detected_format']})",
+                f"감지 포맷: {dr['detected_format']}\n"
+                f"반입 대상: 트랙 {dr['tracks_count']}건 / 규칙 {dr['rules_count']}건\n\n"
+                + "\n".join(preview_lines)
+                + "\n\n지금 assets/music/ 및 data/audio.json에 반입하시겠습니까?",
+            )
+            if not ok_go:
+                return
+            imp = self.core.import_audio_bundle(d, overwrite=bool(self.vg_import_overwrite.get()), dry_run=False)
+            self.reload_all()
+            self.app.set_status(f"[번들 반입 완료] {imp['imported_tracks_count']}트랙 반영 ({imp['detected_format']})")
+            messagebox.showinfo(
+                "번들 반입 완료",
+                f"트랙 {imp['imported_tracks_count']}건 / 규칙 {imp['imported_rules_count']}건 반입 완료!\n"
+                f"자동 완료된 요청: {len(imp.get('completed_request_ids', []))}건\n"
+                f"무결성 검사: {'PASS' if imp['ok'] else 'WARN'}",
+            )
+        except Exception as ex:
+            messagebox.showerror("번들 반입 오류", str(ex))
 
 
 def launch_gui(core: Optional[DesignerCore] = None) -> int:

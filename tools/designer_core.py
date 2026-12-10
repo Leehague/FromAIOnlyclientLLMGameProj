@@ -6446,6 +6446,184 @@ class DesignerCore:
             rows = [r for r in rows if r.get("status", "pending") == status]
         return rows
 
+    def get_audio_request(self, req_or_job_id: str) -> Dict[str, Any]:
+        doc = self.load_audio_requests()
+        key = str(req_or_job_id or "").strip()
+        hit = next(
+            (r for r in doc.get("requests", []) if r.get("request_id") == key or r.get("id") == key),
+            None,
+        )
+        if hit is None:
+            raise ValueError(f"Audio request not found: '{req_or_job_id}'")
+        return copy.deepcopy(hit)
+
+    def delete_audio_request(self, req_or_job_id: str) -> Dict[str, Any]:
+        doc = self.load_audio_requests()
+        reqs = doc.setdefault("requests", [])
+        key = str(req_or_job_id or "").strip()
+        idx = next((i for i, r in enumerate(reqs) if r.get("request_id") == key or r.get("id") == key), None)
+        if idx is None:
+            raise ValueError(f"Audio request not found: '{req_or_job_id}'")
+        removed = reqs.pop(idx)
+        self.save_audio_requests(doc)
+        return {"deleted": True, "request_id": removed.get("request_id"), "id": removed.get("id")}
+
+    def update_audio_request(
+        self,
+        request_id: str,
+        *,
+        job_id: Optional[str] = None,
+        name: Optional[str] = None,
+        category: Optional[str] = None,
+        prompt: Optional[str] = None,
+        status: Optional[str] = None,
+        duration_sec: Optional[float] = None,
+        bpm: Optional[int] = None,
+        volume: Optional[float] = None,
+        loop: Optional[bool] = None,
+        crossfade_sec: Optional[float] = None,
+        variant_of: Optional[str] = None,
+        pitch_min: Optional[float] = None,
+        pitch_max: Optional[float] = None,
+        cooldown_sec: Optional[float] = None,
+        max_voices: Optional[int] = None,
+        target_lufs: Optional[float] = None,
+        seed: Optional[int] = None,
+        steps: Optional[int] = None,
+        cfg_scale: Optional[float] = None,
+        target_type: Optional[str] = None,
+        target_ids: Any = None,
+        notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        doc = self.load_audio_requests()
+        reqs = doc.setdefault("requests", [])
+        key = str(request_id or "").strip()
+        rec = next((r for r in reqs if r.get("request_id") == key or r.get("id") == key), None)
+        if rec is None:
+            raise ValueError(f"Audio request not found: '{request_id}'")
+
+        if job_id is not None:
+            rec["id"] = self.normalize_audio_id(job_id)
+        if name is not None:
+            kn = str(name).strip()
+            if not kn:
+                raise ValueError("한글 곡명/효과음명(name)은 비울 수 없습니다.")
+            rec["name"] = kn
+        if category is not None:
+            gc = str(category).strip().lower()
+            if gc == "ambient":
+                gc = "ambience"
+            if gc not in ("bgm", "sfx", "ui", "ambience"):
+                raise ValueError(f"Invalid category '{gc}'. Valid: bgm, sfx, ui, ambience")
+            rec["category"] = gc
+        if prompt is not None:
+            ps = str(prompt).strip()
+            if not ps:
+                raise ValueError("생성 프롬프트(prompt)는 비울 수 없습니다.")
+            rec["prompt"] = ps
+        if status is not None:
+            st = str(status).strip().lower()
+            if st not in ("pending", "sent", "completed"):
+                raise ValueError(f"Invalid status '{st}'. Valid: pending, sent, completed")
+            rec["status"] = st
+        if duration_sec is not None:
+            rec["duration_sec"] = float(duration_sec)
+        if bpm is not None:
+            if int(bpm) > 0:
+                rec["bpm"] = int(bpm)
+            else:
+                rec.pop("bpm", None)
+        if volume is not None:
+            rec["volume"] = round(max(0.0, min(1.0, float(volume))), 3)
+        if loop is not None:
+            rec["loop"] = bool(loop)
+        if crossfade_sec is not None:
+            rec["crossfade_sec"] = float(crossfade_sec)
+        if variant_of is not None:
+            vo = str(variant_of).strip()
+            if vo:
+                rec["variant_of"] = self.normalize_audio_id(vo)
+            else:
+                rec.pop("variant_of", None)
+        if pitch_min is not None:
+            rec["pitch_min"] = float(pitch_min)
+        if pitch_max is not None:
+            rec["pitch_max"] = float(pitch_max)
+        if cooldown_sec is not None:
+            rec["cooldown_sec"] = float(cooldown_sec)
+        if max_voices is not None:
+            rec["max_voices"] = int(max_voices)
+        if target_lufs is not None:
+            rec["target_lufs"] = float(target_lufs)
+        if seed is not None:
+            rec["seed"] = int(seed)
+        if steps is not None:
+            rec["steps"] = int(steps)
+        if cfg_scale is not None:
+            rec["cfg_scale"] = float(cfg_scale)
+
+        new_tt = str(target_type).strip().lower() if target_type is not None else str(rec.get("target_type", "unassigned"))
+        new_tids = self.parse_target_ids(target_ids) if target_ids is not None else list(rec.get("target_ids", []))
+        if new_tt == "unassigned":
+            new_tids = []
+        self._validate_audio_targets(new_tt, new_tids)
+        rec["target_type"] = new_tt
+        rec["target_ids"] = new_tids
+
+        if notes is not None:
+            rec["notes"] = str(notes).strip()
+
+        rec["updated_at"] = now_iso()
+        self.save_audio_requests(doc)
+        return {"updated": True, "request": copy.deepcopy(rec)}
+
+    def build_gaf_batch_doc(
+        self,
+        *,
+        model_id: Optional[str] = None,
+        status: str = "pending",
+        request_ids: Any = None,
+    ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+        doc = self.load_audio_requests()
+        bridge = self.get_audio_bridge_config()
+        all_reqs = doc.get("requests", [])
+
+        filter_ids = set(self.parse_target_ids(request_ids)) if request_ids else None
+        selected: List[Dict[str, Any]] = []
+        for r in all_reqs:
+            if filter_ids is not None:
+                if r.get("request_id") not in filter_ids and r.get("id") not in filter_ids:
+                    continue
+            elif status and status != "all" and r.get("status", "pending") != status:
+                continue
+            selected.append(r)
+
+        gaf_jobs: List[Dict[str, Any]] = []
+        gaf_allowed_keys = (
+            "id", "name", "category", "variant_of", "prompt", "duration_sec",
+            "bpm", "volume", "loop", "crossfade_sec", "pitch_min", "pitch_max",
+            "cooldown_sec", "max_voices", "target_lufs", "seed", "steps", "cfg_scale",
+        )
+        for r in selected:
+            is_bgm_like = r.get("category", "bgm") in ("bgm", "ambience")
+            job: Dict[str, Any] = {}
+            for k in gaf_allowed_keys:
+                if k not in r or r[k] is None or r[k] == "":
+                    continue
+                if is_bgm_like and k in ("variant_of", "pitch_min", "pitch_max", "cooldown_sec", "max_voices"):
+                    continue
+                if not is_bgm_like and k in ("bpm", "loop", "crossfade_sec"):
+                    continue
+                job[k] = r[k]
+            gaf_jobs.append(job)
+
+        batch_doc = {
+            "schema_version": "gaf_batch_v1",
+            "model_id": model_id or doc.get("default_model_id") or bridge.get("default_model_id") or "stabilityai/stable-audio-open-1.0",
+            "jobs": gaf_jobs,
+        }
+        return batch_doc, selected
+
     def _next_audio_request_id(self, requests: List[Dict[str, Any]]) -> str:
         max_num = 0
         for r in requests:
@@ -6558,22 +6736,12 @@ class DesignerCore:
         """Export queued audio requests in exact GameAudioForge `gaf_batch_v1` JSON format."""
         doc = self.load_audio_requests()
         bridge = self.get_audio_bridge_config()
-        all_reqs = doc.get("requests", [])
-
-        filter_ids = set(self.parse_target_ids(request_ids)) if request_ids else None
-        selected: List[Dict[str, Any]] = []
-        for r in all_reqs:
-            if filter_ids is not None:
-                if r.get("request_id") not in filter_ids and r.get("id") not in filter_ids:
-                    continue
-            elif status and status != "all" and r.get("status", "pending") != status:
-                continue
-            selected.append(r)
+        batch_doc, selected = self.build_gaf_batch_doc(model_id=model_id, status=status, request_ids=request_ids)
 
         if not selected:
-            raise ValueError(f"No audio requests matched export filter (status='{status}', ids={sorted(filter_ids) if filter_ids else None}).")
+            raise ValueError(f"No audio requests matched export filter (status='{status}', ids={request_ids}).")
 
-        # Determine destination path: explicit --out > bridge peer_inbox_dir > contracts/audio/gaf_batch_pending.json
+        # Determine destination path: explicit --out > bridge peer_inbox_dir > contracts/audio/jangbaek_gaf_batch.json
         if out_path:
             dst = Path(out_path)
             if not dst.is_absolute():
@@ -6590,27 +6758,13 @@ class DesignerCore:
         else:
             dst = (self.root / "contracts" / "audio" / "jangbaek_gaf_batch.json").resolve()
 
-        gaf_jobs: List[Dict[str, Any]] = []
-        gaf_allowed_keys = (
-            "id", "name", "category", "variant_of", "prompt", "duration_sec",
-            "bpm", "volume", "loop", "crossfade_sec", "pitch_min", "pitch_max",
-            "cooldown_sec", "max_voices", "target_lufs", "seed", "steps", "cfg_scale",
-        )
-        for r in selected:
-            job = {k: r[k] for k in gaf_allowed_keys if k in r and r[k] is not None and r[k] != ""}
-            gaf_jobs.append(job)
-
-        batch_doc = {
-            "schema_version": "gaf_batch_v1",
-            "model_id": model_id or doc.get("default_model_id") or bridge.get("default_model_id") or "stabilityai/stable-audio-open-1.0",
-            "jobs": gaf_jobs,
-        }
         self._write_json(dst, batch_doc)
 
         if mark_sent:
+            sel_ids = {r.get("request_id") for r in selected}
             ts = now_iso()
-            for r in selected:
-                if r.get("status") == "pending":
+            for r in doc.get("requests", []):
+                if r.get("request_id") in sel_ids and r.get("status") == "pending":
                     r["status"] = "sent"
                     r["sent_at"] = ts
             self.save_audio_requests(doc)
@@ -6619,7 +6773,7 @@ class DesignerCore:
             "ok": True,
             "schema_version": "gaf_batch_v1",
             "out_path": str(dst),
-            "job_count": len(gaf_jobs),
+            "job_count": len(batch_doc["jobs"]),
             "request_ids": [r.get("request_id") for r in selected],
             "marked_sent": bool(mark_sent),
         }

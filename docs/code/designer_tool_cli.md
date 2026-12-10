@@ -419,8 +419,8 @@ python tools/designer_tool.py balance exp-curve --default-kills 8 --kills-json '
 저장 파일: `data/audio.json`, 음원 디렉토리: `assets/music/{bgm,sfx,ambient}/` (로컬 원본 WAV 마스터는 `.gitignore` 처리된 `musicsrc/` 보관)  
 Windows `raylib` 경로 호환성을 위해 **실제 저장 파일명은 엄격한 ASCII 영문(`a-z0-9_.-`)으로 유지**하면서, **한글 곡명(`korean_name`)·BGM 타겟 유형(`target_type`)·타겟 ID 목록(`target_ids`)·참고용 설명(`description`)**과 **우선순위 기반 상태별 동적 BGM 분기 규칙(`routing[]` — 추포령 `hanyang_curfew_alert`, 포졸 추격 `guard_chasing`, 포두 대장 전파 `captain_alerted`, 맵 기본 `map_default`, 전환 시간 `transition_sec: 0.0` 무지연 즉시 전환)**을 통합 관리합니다. 인게임 `AudioManager`가 시작 시 모든 BGM 스트림을 프리로드해 상태 변화 즉시 딜레이 없이 전환하며, `F11` 키로 변경된 `data/audio.json`을 실시간 핫리로드할 수 있습니다.
 
-### 구현된 기능 목록 (UI 탭 11 `11. 오디오·BGM 리소스` + CLI)
-| 기능 | UI 동작 (탭 11 — 서브탭 1 `음원 라이브러리` / 서브탭 2 `상태별 BGM 분기 규칙`) | CLI 명령어 |
+### 구현된 기능 목록 (UI 탭 11 `11. 오디오·BGM 리소스` — 3개 서브탭 + CLI)
+| 기능 | UI 동작 (탭 11 — 1 `음원 라이브러리` / 2 `상태별 BGM 분기 규칙` / 3 `GameAudioForge 계약·요청서 & 수신함`) | CLI 명령어 |
 | :--- | :--- | :--- |
 | 오디오 리소스 목록 조회 | 서브탭 1 좌측 목록 + 분류/타겟 필터 | `audio list [--category all\|bgm\|sfx\|ambient] [--target-type all\|...] [--json]` |
 | 단건 상세 조회 | 서브탭 1 좌측 항목 선택 → 우측 상세 폼 | `audio show --id <audio_id> [--json]` |
@@ -434,11 +434,11 @@ Windows `raylib` 경로 호환성을 위해 **실제 저장 파일명은 엄격�
 | **상태별 BGM 분기 규칙 목록 조회** | 서브탭 2 좌측 우선순위 규칙 테이블 | `audio rule-list [--json]` |
 | **상태별 BGM 교체 / 분기 규칙 생성·수정** | 서브탭 2 `재생할 BGM 선택` 드롭다운 또는 `+ 새 음원 업로드 후 바로 적용` → `상태 BGM 규칙 저장` | `audio rule-set --id <rule_id> [--track <track_id\|"">] [--label "..."] [--condition captain_alerted\|guard_chasing\|world_flag\|world_flag_absent\|boss_active\|map_default\|screen] [--priority N] [--maps id1,id2] [--world-flag <flag>] [--target-monster <id>] [--transition 0.0] [--enable\|--disable] [--desc "..."] [--json]` |
 | **상태별 BGM 분기 규칙 삭제** | 서브탭 2 `규칙 삭제` 버튼 | `audio rule-delete --id <rule_id> [--json]` |
-| **외부 음원 프로젝트용 계약 컨텍스트 내보내기** | — (`contracts/audio/audio_context.json` 갱신) | `audio export-contract [--out-dir contracts/audio] [--json]` |
-| **GameAudioForge 브릿지 경로 설정 / 조회** | — (`.audio_bridge.json`, `.gitignore`) | `audio bridge-set --peer-dir <GAF수신폴더> [--local-inbox audio_inbox] [--model-id ...] [--json]` / `audio bridge-show [--json]` |
-| **음원 제작 요청 등록 / 목록 / `gaf_batch_v1` 발송** | — (`data/audio_requests.json`) | `audio req-add --id <ID> --name "<한글명>" --category bgm\|sfx\|ui\|ambience --prompt "<영문>" [...] [--json]` / `audio req-list [--status ...]` / `audio req-export-gaf [--out <경로>] [--mark-sent] [--json]` |
-| **수신함(`audio_inbox/`) 대기 목록 조회 · 일괄 반입** | — (`jangbaek_audio_v1`/`gaf_batch_v1`/`export_tracks.json` 자동 감지 + `_imported/` 보관) | `audio inbox-list [--json]` / `audio inbox-import [--batch <이름>] [--overwrite] [--dry-run] [--no-archive] [--json]` |
-| **임의 폴더 납품 번들 일괄 검증·반입** | — (`data/audio.json`·`export_tracks.json` 자동 감지) | `audio import-bundle --dir <번들폴더> [--manifest auto\|<파일>] [--overwrite] [--dry-run] [--no-refresh-contract] [--json]` |
+| **외부 음원 프로젝트용 계약 컨텍스트 내보내기** | 서브탭 3 `계약 컨텍스트 갱신` 버튼 | `audio export-contract [--out-dir contracts/audio] [--json]` |
+| **GameAudioForge 브릿지 경로 설정 / 조회** | 서브탭 3 상단 `GameAudioForge 수신 폴더` + `찾아보기...` + `경로 저장` | `audio bridge-set --peer-dir <GAF수신폴더> [--local-inbox audio_inbox] [--model-id ...] [--json]` / `audio bridge-show [--json]` |
+| **음원 제작 요청 작성·편집·삭제 / `gaf_batch_v1` 미리보기·발송** | 서브탭 3 미배정 BGM 빠른 템플릿 채우기 · 요청서 폼 편집 · `JSON 미리보기` · `gaf_batch_v1 저장...` · `GameAudioForge로 발송` | `audio req-add ...` / `audio req-list [--status ...]` / `audio req-delete --id <AUD-001>` / `audio req-export-gaf [--out <경로>] [--mark-sent] [--json]` |
+| **수신함(`audio_inbox/`) 대기 목록 조회 · 일괄 반입** | 서브탭 3 하단 수신함 테이블 + `Dry-Run 검증` / `수신함 일괄 반입` | `audio inbox-list [--json]` / `audio inbox-import [--batch <이름>] [--overwrite] [--dry-run] [--no-archive] [--json]` |
+| **임의 폴더 납품 번들 일괄 검증·반입** | 서브탭 3 `임의 폴더 직접 반입...` 버튼 | `audio import-bundle --dir <번들폴더> [--manifest auto\|<파일>] [--overwrite] [--dry-run] [--no-refresh-contract] [--json]` |
 
 ### CLI 예시
 ```powershell
