@@ -102,6 +102,8 @@ flowchart TD
 │   ├── code/                 # 개발자 문서 (architecture.md, designer_tool_cli.md)
 │   ├── designer/             # 기획자 문서 (game_design.md, tile_design.md)
 │   └── art/                  # 아트 문서 (art_resources.md)
+├── contracts/
+│   └── audio/                # 외부 음원 생성 프로젝트 동기화용 SSOT 계약 번들 (contract.md, schema.json, context.json)
 ├── data/                     # JSON 스펙(12종), strings.json, art_requests.json, art_mapping.txt, maps/*.txt(6종)
 ├── assets/                   # 정식 PNG 아트 리소스 56종 (tiles, characters, monsters, boss, npcs, items, effects)
 ├── art_staging/              # [아트 모드] 시안 비교·피드백 전용 로컬 스테이징 폴더 (.gitignore, README.md만 추적)

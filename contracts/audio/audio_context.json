@@ -1,0 +1,247 @@
+{
+  "contract_version": "1.0",
+  "schema_version": 1,
+  "generated_from": "FromAIOnlyclientLLMGameProj",
+  "valid_categories": [
+    "bgm",
+    "sfx",
+    "ambient"
+  ],
+  "category_dirs": {
+    "bgm": "assets/music/bgm",
+    "sfx": "assets/music/sfx",
+    "ambient": "assets/music/ambient"
+  },
+  "allowed_extensions": [
+    ".ogg",
+    ".wav",
+    ".mp3",
+    ".flac"
+  ],
+  "valid_target_types": [
+    "unassigned",
+    "map",
+    "state",
+    "boss",
+    "combat",
+    "cutscene",
+    "ui"
+  ],
+  "valid_state_ids": [
+    "title",
+    "town",
+    "field",
+    "boss",
+    "stealth",
+    "mindscape",
+    "victory",
+    "gameover"
+  ],
+  "valid_routing_conditions": [
+    "captain_alerted",
+    "guard_chasing",
+    "world_flag",
+    "world_flag_absent",
+    "boss_active",
+    "map_default",
+    "screen"
+  ],
+  "valid_routing_screens": [
+    "playing",
+    "title",
+    "gameover",
+    "victory",
+    "any"
+  ],
+  "known_world_flags": [
+    "hanyang_curfew_alert"
+  ],
+  "maps": [
+    {
+      "id": "town",
+      "name": "운흥촌과 장백산 대지",
+      "type": "town",
+      "expected_level": 12,
+      "has_bgm": true
+    },
+    {
+      "id": "field",
+      "name": "고대 태백 협곡",
+      "type": "field",
+      "expected_level": 14,
+      "has_bgm": false
+    },
+    {
+      "id": "boss_room",
+      "name": "도깨비굴 알현실",
+      "type": "boss",
+      "expected_level": 20,
+      "has_bgm": false
+    },
+    {
+      "id": "lava_crypt",
+      "name": "화귀 용암동굴",
+      "type": "field",
+      "expected_level": 24,
+      "has_bgm": false
+    },
+    {
+      "id": "interior_inn",
+      "name": "월향의 산중 주막 내부",
+      "type": "town",
+      "expected_level": 1,
+      "has_bgm": true
+    },
+    {
+      "id": "interior_elder",
+      "name": "운흥촌 이장 집 사랑방",
+      "type": "town",
+      "expected_level": 1,
+      "has_bgm": true
+    },
+    {
+      "id": "map_hanyang",
+      "name": "한양 흥인지문 거리",
+      "type": "field",
+      "expected_level": 2,
+      "has_bgm": true
+    },
+    {
+      "id": "map_pocheon",
+      "name": "누원 · 포천 축석령",
+      "type": "field",
+      "expected_level": 4,
+      "has_bgm": false
+    },
+    {
+      "id": "map_cheorwon",
+      "name": "철원 · 김화 고석정",
+      "type": "field",
+      "expected_level": 6,
+      "has_bgm": false
+    },
+    {
+      "id": "map_cheollyeong",
+      "name": "회양 · 철령 관문",
+      "type": "field",
+      "expected_level": 9,
+      "has_bgm": false
+    },
+    {
+      "id": "map_hamheung",
+      "name": "안변 · 함흥 · 북청 장터",
+      "type": "field",
+      "expected_level": 12,
+      "has_bgm": false
+    },
+    {
+      "id": "map_gapsan",
+      "name": "갑산부 · 삼수 설산",
+      "type": "field",
+      "expected_level": 15,
+      "has_bgm": false
+    },
+    {
+      "id": "map_hyesan",
+      "name": "혜산진 압록강 진보",
+      "type": "field",
+      "expected_level": 18,
+      "has_bgm": false
+    },
+    {
+      "id": "map_mindscape",
+      "name": "청운 심상 공간 (靑雲 心象 空間)",
+      "type": "boss",
+      "expected_level": 1,
+      "has_bgm": false
+    }
+  ],
+  "missing_map_bgm_ids": [
+    "field",
+    "boss_room",
+    "lava_crypt",
+    "map_pocheon",
+    "map_cheorwon",
+    "map_cheollyeong",
+    "map_hamheung",
+    "map_gapsan",
+    "map_hyesan",
+    "map_mindscape"
+  ],
+  "bosses": [
+    {
+      "id": "dokkaebi_king",
+      "name": "대도깨비 왕 쇠뿔",
+      "has_bgm": false
+    }
+  ],
+  "missing_boss_bgm_ids": [
+    "dokkaebi_king"
+  ],
+  "named_monsters": [
+    {
+      "id": "hanyang_podu_captain",
+      "name": "포두 대장 강철수",
+      "ai_role": "captain"
+    }
+  ],
+  "states": [
+    {
+      "id": "title",
+      "label": "로비 / 타이틀 화면",
+      "has_bgm": false
+    },
+    {
+      "id": "town",
+      "label": "일반 마을 기본",
+      "has_bgm": false
+    },
+    {
+      "id": "field",
+      "label": "일반 필드 기본",
+      "has_bgm": false
+    },
+    {
+      "id": "boss",
+      "label": "일반 보스전 기본",
+      "has_bgm": false
+    },
+    {
+      "id": "stealth",
+      "label": "잠입 / 통금 경보",
+      "has_bgm": false
+    },
+    {
+      "id": "mindscape",
+      "label": "심상 수련 (거울 자아)",
+      "has_bgm": false
+    },
+    {
+      "id": "victory",
+      "label": "승리 / 엔딩",
+      "has_bgm": false
+    },
+    {
+      "id": "gameover",
+      "label": "게임오버",
+      "has_bgm": false
+    }
+  ],
+  "existing_track_ids": [
+    "bgm_pyongyang_night",
+    "bgm_pyongyang_mist",
+    "bgm_sunny_village"
+  ],
+  "existing_filenames": [
+    "bgm_pyongyang_night.ogg",
+    "bgm_pyongyang_mist.ogg",
+    "bgm_sunny_village.ogg"
+  ],
+  "existing_routing_ids": [
+    "hanyang_captain_alert",
+    "hanyang_guard_chase",
+    "hanyang_curfew_stealth",
+    "hanyang_peaceful",
+    "village_default"
+  ]
+}

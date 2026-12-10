@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jangbaekrpg.local/contracts/audio/audio.schema.json",
+  "title": "Chronicle of Mount Jangbaek Audio Data & Handoff Bundle Schema (v1.0)",
+  "description": "Validates both runtime data/audio.json and external audio-generator handoff manifests (export_tracks.json).",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "type": "string",
+          "pattern": "^1\\.[0-9]+$",
+          "description": "Contract semantic version (major 1.x compatible)."
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "defaults": {
+          "$ref": "#/$defs/defaults"
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/track"
+          }
+        },
+        "routing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/routing_rule"
+          }
+        }
+      },
+      "required": ["tracks"]
+    },
+    {
+      "type": "array",
+      "description": "Shorthand handoff manifest containing a bare array of track objects.",
+      "items": {
+        "$ref": "#/$defs/track"
+      }
+    }
+  ],
+  "$defs": {
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "master_volume": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "bgm_volume": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "sfx_volume": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "bgm_fade_sec": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 5.0
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "category", "korean_name", "filename"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Globally unique ASCII snake_case track identifier."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["bgm", "sfx", "ambient"]
+        },
+        "korean_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable Korean track or SFX title."
+        },
+        "filename": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*\\.(ogg|wav|mp3|flac)$",
+          "description": "ASCII-safe audio filename without directory prefix."
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^assets/music/(bgm|sfx|ambient)/[a-z0-9][a-z0-9_-]*\\.(ogg|wav|mp3|flac)$",
+          "description": "Workspace-relative path under assets/music/<category>/."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["ogg", "wav", "mp3", "flac"]
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.8
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "target_type": {
+          "type": "string",
+          "enum": ["unassigned", "map", "state", "boss", "combat", "cutscene", "ui"],
+          "default": "unassigned"
+        },
+        "target_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "target_type": { "const": "unassigned" }
+            },
+            "required": ["target_type"]
+          },
+          "then": {
+            "properties": {
+              "target_ids": { "maxItems": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "target_type": { "const": "state" }
+            },
+            "required": ["target_type"]
+          },
+          "then": {
+            "properties": {
+              "target_ids": {
+                "items": {
+                  "enum": ["title", "town", "field", "boss", "stealth", "mindscape", "victory", "gameover"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "routing_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "priority", "condition", "track_id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "label": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "condition": {
+          "type": "string",
+          "enum": [
+            "captain_alerted",
+            "guard_chasing",
+            "world_flag",
+            "world_flag_absent",
+            "boss_active",
+            "map_default",
+            "screen"
+          ]
+        },
+        "screen": {
+          "type": "string",
+          "enum": ["playing", "title", "gameover", "victory", "any"],
+          "default": "playing"
+        },
+        "map_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "world_flag": {
+          "type": "string",
+          "default": ""
+        },
+        "target_monster_id": {
+          "type": "string",
+          "default": ""
+        },
+        "track_id": {
+          "type": "string",
+          "pattern": "^(|[a-z0-9][a-z0-9_-]*)$"
+        },
+        "transition_sec": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 5.0,
+          "default": 0.0
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        }
+      }
+    }
+  }
+}

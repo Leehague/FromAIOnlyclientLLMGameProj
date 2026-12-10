@@ -81,6 +81,7 @@ AUDIO_ROUTING_CONDITIONS: Dict[str, str] = {
 }
 
 AUDIO_ROUTING_SCREENS: Tuple[str, ...] = ("playing", "title", "gameover", "victory", "any")
+AUDIO_CONTRACT_VERSION: str = "1.0"
 
 # Supported mathematical curve types for parametric map tile placement
 MAP_CURVE_FUNCTIONS: Dict[str, Dict[str, str]] = {
@@ -6230,3 +6231,435 @@ class DesignerCore:
         rules.pop(idx)
         self.save_audio_manifest(manifest)
         return {"deleted_rule": rule_id}
+
+    # --- Cross-Project Audio Schema Contract Export & Handoff Bundle Import ---
+
+    def export_audio_contract(self, out_dir: str = "contracts/audio") -> Dict[str, Any]:
+        """Export live audio_context.json snapshot alongside schema contract files for external audio pipelines."""
+        target_dir = Path(out_dir)
+        if not target_dir.is_absolute():
+            target_dir = (self.root / target_dir).resolve()
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        audio_manifest = self.load_audio_manifest()
+        tracks = audio_manifest.get("tracks", [])
+        routing = audio_manifest.get("routing", [])
+        maps_list = self._read_json("data/maps.json").get("maps", [])
+        bosses_list = self._read_json("data/bosses.json").get("bosses", [])
+        monsters_list = self._read_json("data/monsters.json").get("monsters", [])
+        quests_list = self._read_json("data/quests.json").get("quests", [])
+
+        # Determine which maps, bosses, and states already have a BGM assigned (via routing[] or tracks[] metadata)
+        covered_maps: set = set()
+        covered_bosses: set = set()
+        covered_states: set = set()
+
+        for tr in tracks:
+            if tr.get("category") != "bgm":
+                continue
+            tt = tr.get("target_type", "unassigned")
+            tids = tr.get("target_ids", []) or []
+            if tt == "map":
+                covered_maps.update(tids)
+            elif tt == "boss":
+                covered_bosses.update(tids)
+            elif tt == "state":
+                covered_states.update(tids)
+
+        for rule in routing:
+            if not rule.get("enabled", True) or not str(rule.get("track_id", "")).strip():
+                continue
+            cond = rule.get("condition", "")
+            for mid in (rule.get("map_ids") or []):
+                covered_maps.add(mid)
+            if cond == "boss_active" and rule.get("target_monster_id"):
+                covered_bosses.add(rule["target_monster_id"])
+            if cond == "screen":
+                scr = rule.get("screen", "")
+                if scr and scr != "any":
+                    covered_states.add(scr)
+
+        # Collect known world flags across quests & routing rules
+        world_flags: set = set()
+        for q in quests_list:
+            for fk in ("on_accept_world_flag", "on_complete_world_flag", "required_world_flag"):
+                fv = str(q.get(fk, "") or "").strip()
+                if fv:
+                    world_flags.add(fv)
+        for rule in routing:
+            fv = str(rule.get("world_flag", "") or "").strip()
+            if fv:
+                world_flags.add(fv)
+
+        maps_ctx = []
+        missing_map_bgm_ids = []
+        for m in maps_list:
+            mid = m["id"]
+            has_bgm = mid in covered_maps
+            if not has_bgm:
+                missing_map_bgm_ids.append(mid)
+            maps_ctx.append({
+                "id": mid,
+                "name": m.get("name", mid),
+                "type": m.get("type", "field"),
+                "expected_level": m.get("expected_level", 1),
+                "has_bgm": has_bgm,
+            })
+
+        bosses_ctx = []
+        missing_boss_bgm_ids = []
+        for b in bosses_list:
+            bid = b["id"]
+            has_bgm = bid in covered_bosses
+            if not has_bgm:
+                missing_boss_bgm_ids.append(bid)
+            bosses_ctx.append({
+                "id": bid,
+                "name": b.get("name", bid),
+                "has_bgm": has_bgm,
+            })
+
+        named_monsters_ctx = [
+            {"id": m["id"], "name": m.get("name", m["id"]), "ai_role": m.get("ai_role", "")}
+            for m in monsters_list
+            if m.get("is_named") or m.get("ai_role") == "captain"
+        ]
+
+        states_ctx = [
+            {"id": sid, "label": lbl, "has_bgm": sid in covered_states}
+            for sid, lbl in AUDIO_STATE_TARGETS
+        ]
+
+        context_doc = {
+            "contract_version": AUDIO_CONTRACT_VERSION,
+            "schema_version": int(audio_manifest.get("version", 1)),
+            "generated_from": self.root.name,
+            "valid_categories": list(AUDIO_CATEGORIES.keys()),
+            "category_dirs": {k: v[0] for k, v in AUDIO_CATEGORIES.items()},
+            "allowed_extensions": list(AUDIO_ALLOWED_EXTS),
+            "valid_target_types": list(AUDIO_TARGET_TYPES.keys()),
+            "valid_state_ids": [sid for sid, _ in AUDIO_STATE_TARGETS],
+            "valid_routing_conditions": list(AUDIO_ROUTING_CONDITIONS.keys()),
+            "valid_routing_screens": list(AUDIO_ROUTING_SCREENS),
+            "known_world_flags": sorted(world_flags),
+            "maps": maps_ctx,
+            "missing_map_bgm_ids": missing_map_bgm_ids,
+            "bosses": bosses_ctx,
+            "missing_boss_bgm_ids": missing_boss_bgm_ids,
+            "named_monsters": named_monsters_ctx,
+            "states": states_ctx,
+            "existing_track_ids": [t.get("id", "") for t in tracks if t.get("id")],
+            "existing_filenames": [t.get("filename", "") for t in tracks if t.get("filename")],
+            "existing_routing_ids": [r.get("id", "") for r in routing if r.get("id")],
+        }
+
+        ctx_path = target_dir / "audio_context.json"
+        self._write_json(ctx_path, context_doc)
+
+        contract_md = target_dir / "audio_schema_contract.md"
+        schema_json = target_dir / "audio.schema.json"
+        return {
+            "ok": True,
+            "contract_version": AUDIO_CONTRACT_VERSION,
+            "out_dir": str(target_dir),
+            "context_path": str(ctx_path),
+            "contract_md_exists": contract_md.exists(),
+            "schema_json_exists": schema_json.exists(),
+            "map_count": len(maps_ctx),
+            "missing_map_bgm_count": len(missing_map_bgm_ids),
+            "boss_count": len(bosses_ctx),
+            "missing_boss_bgm_count": len(missing_boss_bgm_ids),
+            "existing_track_count": len(context_doc["existing_track_ids"]),
+        }
+
+    def _resolve_bundle_audio_file(self, bundle_dir: Path, category: str, filename: str, rel_path: str = "") -> Optional[Path]:
+        candidates: List[Path] = []
+        if rel_path:
+            candidates.append(bundle_dir / rel_path)
+        candidates.append(bundle_dir / category / filename)
+        candidates.append(bundle_dir / filename)
+        subdir, _ = AUDIO_CATEGORIES[category]
+        candidates.append(bundle_dir / subdir / filename)
+        for cand in candidates:
+            if cand.exists() and cand.is_file():
+                return cand
+        return None
+
+    def import_audio_bundle(
+        self,
+        bundle_dir: Union[str, Path],
+        *,
+        manifest_file: str = "export_tracks.json",
+        overwrite: bool = False,
+        dry_run: bool = False,
+        refresh_contract: bool = True,
+    ) -> Dict[str, Any]:
+        """Validate and batch-import an external audio-generator handoff bundle into assets/music/ & data/audio.json."""
+        bdir = Path(bundle_dir).resolve()
+        if not bdir.exists() or not bdir.is_dir():
+            raise FileNotFoundError(f"Audio bundle directory not found: '{bundle_dir}'")
+
+        mpath = Path(manifest_file)
+        if not mpath.is_absolute():
+            mpath = bdir / manifest_file
+        if not mpath.exists() or not mpath.is_file():
+            raise FileNotFoundError(f"Bundle manifest not found: '{mpath}'")
+
+        raw = json.loads(mpath.read_text(encoding="utf-8"))
+        bundle_contract_ver = AUDIO_CONTRACT_VERSION
+        if isinstance(raw, list):
+            in_tracks = raw
+            in_rules: List[Dict[str, Any]] = []
+        elif isinstance(raw, dict):
+            if "contract_version" in raw and raw["contract_version"]:
+                bundle_contract_ver = str(raw["contract_version"]).strip()
+                major = bundle_contract_ver.split(".")[0]
+                expected_major = AUDIO_CONTRACT_VERSION.split(".")[0]
+                if major != expected_major:
+                    raise ValueError(
+                        f"Incompatible contract_version '{bundle_contract_ver}' (expected {expected_major}.x)"
+                    )
+            in_tracks = raw.get("tracks", [])
+            in_rules = raw.get("routing", [])
+        else:
+            raise ValueError("Bundle manifest must be a JSON object with 'tracks' or a JSON array of track objects.")
+
+        if not isinstance(in_tracks, list) or not isinstance(in_rules, list):
+            raise ValueError("Bundle 'tracks' and 'routing' must be JSON arrays.")
+        if not in_tracks and not in_rules:
+            raise ValueError("Bundle manifest contains no tracks or routing rules to import.")
+
+        # --- Atomic Pre-Flight Validation (zero disk mutation until all entries pass) ---
+        existing_manifest = self.load_audio_manifest()
+        existing_track_ids = {t.get("id", "") for t in existing_manifest.get("tracks", [])}
+        valid_maps = {m["id"] for m in self._read_json("data/maps.json").get("maps", [])}
+        valid_bosses = {b["id"] for b in self._read_json("data/bosses.json").get("bosses", [])}
+        valid_monsters = {m["id"] for m in self._read_json("data/monsters.json").get("monsters", [])}
+
+        errors: List[str] = []
+        planned_tracks: List[Dict[str, Any]] = []
+        planned_track_ids: set = set()
+        planned_paths: set = set()
+
+        for idx, tr in enumerate(in_tracks):
+            tag = f"tracks[{idx}]"
+            if not isinstance(tr, dict):
+                errors.append(f"{tag}: must be a JSON object")
+                continue
+
+            cat = str(tr.get("category", "bgm")).strip().lower()
+            if cat not in AUDIO_CATEGORIES:
+                errors.append(f"{tag}: invalid category '{cat}' (valid: {list(AUDIO_CATEGORIES.keys())})")
+                continue
+
+            kname = str(tr.get("korean_name", "")).strip()
+            if not kname:
+                errors.append(f"{tag}: missing required non-empty 'korean_name'")
+
+            raw_fname = str(tr.get("filename", "")).strip()
+            raw_rel = str(tr.get("path", "")).strip().replace("\\", "/")
+            if not raw_fname and raw_rel:
+                raw_fname = Path(raw_rel).name
+            if not raw_fname:
+                errors.append(f"{tag}: missing required 'filename'")
+                continue
+
+            try:
+                src_ext = Path(raw_fname).suffix.lower() or ".ogg"
+                clean_fname = self.sanitize_audio_filename(raw_fname, default_ext=src_ext)
+            except ValueError as ve:
+                errors.append(f"{tag}: {ve}")
+                continue
+
+            raw_id = str(tr.get("id", "")).strip() or Path(clean_fname).stem
+            try:
+                aid = self.normalize_audio_id(raw_id)
+            except ValueError as ve:
+                errors.append(f"{tag}: {ve}")
+                continue
+
+            if aid in planned_track_ids:
+                errors.append(f"{tag}: duplicate track id '{aid}' inside bundle")
+            if aid in existing_track_ids and not overwrite:
+                errors.append(f"{tag}: track id '{aid}' already exists in data/audio.json (use --overwrite)")
+
+            subdir, _ = AUDIO_CATEGORIES[cat]
+            dst_rel = f"{subdir}/{clean_fname}"
+            if dst_rel in planned_paths:
+                errors.append(f"{tag}: duplicate target path '{dst_rel}' inside bundle")
+            if (self.root / dst_rel).exists() and not overwrite:
+                errors.append(f"{tag}: target audio file '{dst_rel}' already exists on disk (use --overwrite)")
+
+            src_file = self._resolve_bundle_audio_file(bdir, cat, raw_fname, raw_rel)
+            if src_file is None:
+                errors.append(f"{tag} ('{aid}'): audio file '{raw_fname}' not found in bundle '{bdir}'")
+                continue
+            if src_file.suffix.lower() not in AUDIO_ALLOWED_EXTS:
+                errors.append(f"{tag} ('{aid}'): unsupported file extension '{src_file.suffix}'")
+
+            tt = str(tr.get("target_type", "unassigned") or "unassigned").strip().lower()
+            tids = self.parse_target_ids(tr.get("target_ids", []))
+            if tt == "unassigned":
+                tids = []
+            try:
+                self._validate_audio_targets(tt, tids)
+            except ValueError as ve:
+                errors.append(f"{tag} ('{aid}'): {ve}")
+
+            vol = tr.get("volume", 0.8)
+            if not isinstance(vol, (int, float)) or vol < 0.0 or vol > 1.0:
+                errors.append(f"{tag} ('{aid}'): volume must be in [0.0, 1.0]")
+                vol = 0.8
+
+            loop_val = tr.get("loop", None)
+            if loop_val is not None and not isinstance(loop_val, bool):
+                errors.append(f"{tag} ('{aid}'): 'loop' must be boolean")
+                loop_val = None
+
+            planned_track_ids.add(aid)
+            planned_paths.add(dst_rel)
+            planned_tracks.append({
+                "id": aid,
+                "category": cat,
+                "korean_name": kname,
+                "filename": clean_fname,
+                "source_file": str(src_file),
+                "target_path": dst_rel,
+                "target_type": tt,
+                "target_ids": tids,
+                "description": str(tr.get("description", "") or "").strip(),
+                "volume": float(vol),
+                "loop": loop_val,
+                "action": "overwrite" if aid in existing_track_ids else "create",
+            })
+
+        all_known_track_ids = existing_track_ids | planned_track_ids
+        planned_rules: List[Dict[str, Any]] = []
+        seen_bundle_rule_ids: set = set()
+        for idx, rule in enumerate(in_rules):
+            tag = f"routing[{idx}]"
+            if not isinstance(rule, dict):
+                errors.append(f"{tag}: must be a JSON object")
+                continue
+            raw_rid = str(rule.get("id", "")).strip()
+            if not raw_rid:
+                errors.append(f"{tag}: missing required 'id'")
+                continue
+            try:
+                rid = self.normalize_audio_id(raw_rid)
+            except ValueError as ve:
+                errors.append(f"{tag}: {ve}")
+                continue
+            if rid in seen_bundle_rule_ids:
+                errors.append(f"{tag}: duplicate rule id '{rid}' inside bundle")
+            seen_bundle_rule_ids.add(rid)
+
+            cond = str(rule.get("condition", "map_default")).strip()
+            if cond not in AUDIO_ROUTING_CONDITIONS:
+                errors.append(f"{tag} ('{rid}'): invalid condition '{cond}'")
+            scr = str(rule.get("screen", "playing")).strip()
+            if scr not in AUDIO_ROUTING_SCREENS:
+                errors.append(f"{tag} ('{rid}'): invalid screen '{scr}'")
+            tid = str(rule.get("track_id", "")).strip()
+            if tid and tid not in all_known_track_ids:
+                errors.append(f"{tag} ('{rid}'): references unknown track_id '{tid}'")
+            mids = self.parse_target_ids(rule.get("map_ids", []))
+            bad_maps = [m for m in mids if m not in valid_maps]
+            if bad_maps:
+                errors.append(f"{tag} ('{rid}'): unknown map_ids {bad_maps}")
+            tmon = str(rule.get("target_monster_id", "") or "").strip()
+            if tmon and tmon not in valid_monsters and tmon not in valid_bosses:
+                errors.append(f"{tag} ('{rid}'): unknown target_monster_id '{tmon}'")
+            tsec = rule.get("transition_sec", 0.0)
+            if not isinstance(tsec, (int, float)) or tsec < 0.0 or tsec > 5.0:
+                errors.append(f"{tag} ('{rid}'): transition_sec must be within [0.0, 5.0]")
+                tsec = 0.0
+            prio = rule.get("priority", 50)
+            if not isinstance(prio, int):
+                errors.append(f"{tag} ('{rid}'): priority must be an integer")
+                prio = 50
+
+            planned_rules.append({
+                "id": rid,
+                "label": str(rule.get("label", rid) or rid).strip(),
+                "priority": prio,
+                "condition": cond,
+                "screen": scr,
+                "map_ids": mids,
+                "world_flag": str(rule.get("world_flag", "") or "").strip(),
+                "target_monster_id": tmon,
+                "track_id": tid,
+                "transition_sec": float(tsec),
+                "enabled": bool(rule.get("enabled", True)),
+                "description": str(rule.get("description", "") or "").strip(),
+            })
+
+        if errors:
+            raise ValueError("Audio bundle pre-flight validation failed:\n - " + "\n - ".join(errors))
+
+        if dry_run:
+            return {
+                "ok": True,
+                "dry_run": True,
+                "contract_version": bundle_contract_ver,
+                "bundle_dir": str(bdir),
+                "manifest_file": str(mpath),
+                "tracks_count": len(planned_tracks),
+                "rules_count": len(planned_rules),
+                "tracks_planned": planned_tracks,
+                "rules_planned": planned_rules,
+            }
+
+        imported_tracks: List[Dict[str, Any]] = []
+        for pt in planned_tracks:
+            res = self.upload_audio_resource(
+                pt["source_file"],
+                category=pt["category"],
+                korean_name=pt["korean_name"],
+                english_filename=pt["filename"],
+                audio_id=pt["id"],
+                target_type=pt["target_type"],
+                target_ids=pt["target_ids"],
+                description=pt["description"],
+                volume=pt["volume"],
+                loop=pt["loop"],
+                overwrite=overwrite,
+            )
+            imported_tracks.append(res["track"])
+
+        imported_rules: List[Dict[str, Any]] = []
+        for pr in planned_rules:
+            res = self.upsert_audio_routing_rule(
+                pr["id"],
+                track_id=pr["track_id"],
+                label=pr["label"],
+                condition=pr["condition"],
+                priority=pr["priority"],
+                screen=pr["screen"],
+                map_ids=pr["map_ids"],
+                world_flag=pr["world_flag"],
+                target_monster_id=pr["target_monster_id"],
+                transition_sec=pr["transition_sec"],
+                enabled=pr["enabled"],
+                description=pr["description"],
+            )
+            imported_rules.append(res["rule"])
+
+        verify_res = self.verify_audio_resources()
+        contract_refreshed = False
+        if refresh_contract and (self.root / "contracts" / "audio").exists():
+            self.export_audio_contract()
+            contract_refreshed = True
+
+        return {
+            "ok": verify_res["ok"],
+            "dry_run": False,
+            "contract_version": bundle_contract_ver,
+            "bundle_dir": str(bdir),
+            "imported_tracks_count": len(imported_tracks),
+            "imported_rules_count": len(imported_rules),
+            "imported_tracks": imported_tracks,
+            "imported_rules": imported_rules,
+            "contract_refreshed": contract_refreshed,
+            "verify": verify_res,
+        }

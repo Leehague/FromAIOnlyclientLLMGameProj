@@ -931,6 +931,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", required=True, dest="rule_id")
     p.add_argument("--json", action="store_true", dest="as_json")
 
+    p = aud_sub.add_parser("export-contract", help="Export latest audio_context.json snapshot into contracts/audio/ for external audio generator projects")
+    p.add_argument("--out-dir", default="contracts/audio", dest="out_dir")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
+    p = aud_sub.add_parser("import-bundle", help="Validate and batch-import an external audio-generator handoff bundle (export_tracks.json + audio files)")
+    p.add_argument("--dir", required=True, dest="bundle_dir", help="Handoff bundle directory containing export_tracks.json and audio files")
+    p.add_argument("--manifest", default="export_tracks.json", dest="manifest_file")
+    p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--dry-run", action="store_true", dest="dry_run")
+    p.add_argument("--no-refresh-contract", action="store_true", dest="no_refresh_contract")
+    p.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -1836,6 +1848,35 @@ def main(argv=None) -> int:
             elif sc == "rule-delete":
                 res = core.delete_audio_routing_rule(args.rule_id)
                 _emit(res, as_json)
+            elif sc == "export-contract":
+                res = core.export_audio_contract(out_dir=args.out_dir)
+                _emit(res, as_json, lambda d: print(
+                    f"[AudioContract] Exported v{d['contract_version']} -> {d['context_path']} "
+                    f"(maps={d['map_count']}, missing_map_bgm={d['missing_map_bgm_count']}, "
+                    f"bosses={d['boss_count']}, missing_boss_bgm={d['missing_boss_bgm_count']}, "
+                    f"tracks={d['existing_track_count']})"
+                ))
+            elif sc == "import-bundle":
+                res = core.import_audio_bundle(
+                    args.bundle_dir,
+                    manifest_file=args.manifest_file,
+                    overwrite=args.overwrite,
+                    dry_run=args.dry_run,
+                    refresh_contract=not args.no_refresh_contract,
+                )
+                def _fmt_import(d):
+                    if d.get("dry_run"):
+                        print(f"[AudioBundle] DRY-RUN PASS: {d['tracks_count']} tracks, {d['rules_count']} rules ready from {d['bundle_dir']}")
+                        for pt in d.get("tracks_planned", []):
+                            print(f"  + [{pt['action']}] {pt['id']} -> {pt['target_path']} ({pt['korean_name']})")
+                    else:
+                        print(
+                            f"[AudioBundle] IMPORT {'PASS' if d['ok'] else 'WARN'}: "
+                            f"tracks={d['imported_tracks_count']}, rules={d['imported_rules_count']}, "
+                            f"contract_refreshed={d['contract_refreshed']}"
+                        )
+                _emit(res, as_json, _fmt_import)
+                return 0 if res.get("ok", True) else 1
             return 0
 
     except Exception as e:
