@@ -399,7 +399,8 @@ void GameManager::UpdateFrame(float dt) {
         return;
     }
 
-    // F9 toggles live RL Policy Debug Overlay; F10 toggles Developer Balance Mode; F11 hot-reloads JSON & RL weights
+#ifndef JANGBAEK_SHIPPING_BUILD
+    // F9 toggles live RL Policy Debug Overlay; F10 toggles Admin Test Mode; F11 hot-reloads JSON & RL weights
     if (IsKeyPressed(KEY_F9)) {
         m_entityManager->ToggleRLDebugOverlay();
         AddToast(m_dataManager->GetText(m_entityManager->IsRLDebugOverlayEnabled()
@@ -409,11 +410,15 @@ void GameManager::UpdateFrame(float dt) {
     }
     if (IsKeyPressed(KEY_F10)) {
         ToggleDevMode();
+        if (m_devModeEnabled) {
+            m_uiManager->BringPanelToFront("dev_panel");
+        }
         AddToast(m_dataManager->GetText(m_devModeEnabled ? "dev.toggle_on" : "dev.toggle_off"), GOLD, 2.4f);
     }
     if (IsKeyPressed(KEY_F11)) {
         HotReloadBalanceData();
     }
+#endif
 
     // Playing state: invoke sub-managers through unified IManager interface (AudioManager already updated above)
     for (IManager* mgr : m_managers) {

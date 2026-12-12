@@ -79,6 +79,7 @@ void SkillManager::Shutdown() {
     m_equippedGyeonggongId.clear();
     m_gyeonggongCooldown = 0.0f;
     m_unlockedSkills.clear();
+    m_devLockedSkills.clear();
     m_passiveCooldowns.clear();
     m_mastery.clear();
     m_activeCast = ActiveSkillCastState{};
@@ -120,6 +121,7 @@ void SkillManager::Reset() {
     m_equippedGyeonggongId.clear();
     m_gyeonggongCooldown = 0.0f;
     m_unlockedSkills.clear();
+    m_devLockedSkills.clear();
     m_passiveCooldowns.clear();
     m_mastery.clear();
     m_activeCast = ActiveSkillCastState{};
@@ -167,6 +169,7 @@ bool SkillManager::UnlockSkill(const std::string& skillId, bool showToast) {
     const auto& data = GameManager::Get().Data();
     const SkillSpec* spec = data.GetSkillSpec(skillId);
     if (!spec) return false;
+    m_devLockedSkills.erase(skillId);
     if (IsSkillUnlocked(skillId)) return false;
 
     m_unlockedSkills.push_back(skillId);
@@ -892,6 +895,7 @@ bool SkillManager::CastSkillFromItem(const std::string& skillId) {
 bool SkillManager::IsPassiveActive(const std::string& skillId) const {
     const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
     if (!spec || spec->kind != SkillKind::Passive) return false;
+    if (m_devLockedSkills.find(skillId) != m_devLockedSkills.end()) return false;
     if (IsSkillUnlocked(skillId)) return true;
     return GameManager::Get().Entities().GetPlayer().level >= spec->unlockLevel;
 }
@@ -926,12 +930,161 @@ void SkillManager::ResetAllCooldowns() {
 }
 
 void SkillManager::UnlockAllSkills() {
+    m_devLockedSkills.clear();
     const auto& allSkills = GameManager::Get().Data().GetAllSkills();
     for (const auto& sk : allSkills) {
         UnlockSkill(sk.id, false);
     }
     SetUnlockedSlotCount(GetMaxSlotCount());
     GameManager::Get().Entities().RecalculatePlayerStats();
+}
+
+bool SkillManager::DevSetSkillUnlocked(const std::string& skillId, bool unlocked) {
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
+    if (!spec) return false;
+    if (unlocked) {
+        m_devLockedSkills.erase(skillId);
+        UnlockSkill(skillId, false);
+        GameManager::Get().Entities().RecalculatePlayerStats();
+        return true;
+    }
+
+    // Lock skill: remove from unlocked list, unequip, cancel active cast, and suppress level-based passive auto-activation
+    m_devLockedSkills.insert(skillId);
+    m_unlockedSkills.erase(
+        std::remove(m_unlockedSkills.begin(), m_unlockedSkills.end(), skillId),
+        m_unlockedSkills.end());
+    for (size_t i = 0; i < m_equippedSlots.size(); ++i) {
+        if (m_equippedSlots[i] == skillId) {
+            m_equippedSlots[i].clear();
+            m_slotCooldowns[i] = 0.0f;
+        }
+    }
+    if (m_equippedGyeonggongId == skillId) {
+        m_equippedGyeonggongId.clear();
+        m_gyeonggongCooldown = 0.0f;
+    }
+    if (m_activeCast.active && m_activeCast.skillId == skillId) {
+        CancelActiveCast(false, false);
+    }
+    GameManager::Get().Entities().RecalculatePlayerStats();
+    return true;
+}
+
+bool SkillManager::DevAdjustSkillTier(const std::string& skillId, int deltaTier) {
+    if (deltaTier == 0) return false;
+    const auto& data = GameManager::Get().Data();
+    const SkillSpec* spec = data.GetSkillSpec(skillId);
+    if (!spec) return false;
+    const auto& cfg = data.GetSkillConfig();
+
+    if (deltaTier > 0 && !IsSkillUnlocked(skillId)) {
+        DevSetSkillUnlocked(skillId, true);
+    }
+    SkillMasteryState& st = m_mastery[skillId];
+    int oldTier = st.tier;
+    int newTier = std::clamp(oldTier + deltaTier, 1, cfg.geukseongTier);
+    st.tier = newTier;
+    if (newTier >= cfg.geukseongTier) {
+        st.masteryPct = 100.0f;
+    } else if (oldTier >= cfg.geukseongTier && newTier < cfg.geukseongTier) {
+        st.masteryPct = 0.0f;
+    }
+    GameManager::Get().Entities().RecalculatePlayerStats();
+    return true;
+}
+
+bool SkillManager::DevAdjustSkillMasteryPct(const std::string& skillId, float deltaPct) {
+    if (std::abs(deltaPct) < 1e-4f) return false;
+    const auto& data = GameManager::Get().Data();
+    const SkillSpec* spec = data.GetSkillSpec(skillId);
+    if (!spec) return false;
+    const auto& cfg = data.GetSkillConfig();
+
+    if (deltaPct > 0.0f && !IsSkillUnlocked(skillId)) {
+        DevSetSkillUnlocked(skillId, true);
+    }
+    SkillMasteryState& st = m_mastery[skillId];
+    if (st.tier >= cfg.geukseongTier) {
+        st.masteryPct = 100.0f;
+    } else {
+        st.masteryPct = std::clamp(st.masteryPct + deltaPct, 0.0f, 100.0f);
+    }
+    GameManager::Get().Entities().RecalculatePlayerStats();
+    return true;
+}
+
+void SkillManager::DevSetAllSkillsMastery(int tier, float masteryPct) {
+    const auto& data = GameManager::Get().Data();
+    const auto& cfg = data.GetSkillConfig();
+    int clampedTier = std::clamp(tier, 1, cfg.geukseongTier);
+    float clampedPct = (clampedTier >= cfg.geukseongTier) ? 100.0f : std::clamp(masteryPct, 0.0f, 100.0f);
+    for (const auto& sk : data.GetAllSkills()) {
+        SkillMasteryState& st = m_mastery[sk.id];
+        st.tier = clampedTier;
+        st.masteryPct = clampedPct;
+        if (clampedTier <= 1 && clampedPct <= 0.0f) {
+            st.peakTrialStage = 0;
+        }
+    }
+    GameManager::Get().Entities().RecalculatePlayerStats();
+}
+
+void SkillManager::DevAdjustAllSkillsTier(int deltaTier) {
+    if (deltaTier == 0) return;
+    const auto& data = GameManager::Get().Data();
+    const auto& cfg = data.GetSkillConfig();
+    for (const auto& sk : data.GetAllSkills()) {
+        SkillMasteryState& st = m_mastery[sk.id];
+        int oldTier = st.tier;
+        int newTier = std::clamp(oldTier + deltaTier, 1, cfg.geukseongTier);
+        st.tier = newTier;
+        if (newTier >= cfg.geukseongTier) {
+            st.masteryPct = 100.0f;
+        } else if (oldTier >= cfg.geukseongTier && newTier < cfg.geukseongTier) {
+            st.masteryPct = 0.0f;
+        }
+    }
+    GameManager::Get().Entities().RecalculatePlayerStats();
+}
+
+void SkillManager::DevResetAllSkillsToDefault() {
+    Reset();
+}
+
+bool SkillManager::DevToggleEquipSkill(const std::string& skillId) {
+    const SkillSpec* spec = GameManager::Get().Data().GetSkillSpec(skillId);
+    if (!spec) return false;
+
+    if (spec->kind == SkillKind::Gyeonggong) {
+        if (m_equippedGyeonggongId == skillId) {
+            return UnequipGyeonggong();
+        }
+        if (!IsSkillUnlocked(skillId)) DevSetSkillUnlocked(skillId, true);
+        return EquipGyeonggong(skillId, false);
+    }
+
+    if (spec->kind != SkillKind::Active) return false;
+    int existingSlot = FindEquippedSlot(skillId);
+    if (existingSlot >= 0) {
+        return UnequipSlot(existingSlot);
+    }
+    if (!IsSkillUnlocked(skillId)) DevSetSkillUnlocked(skillId, true);
+    int targetSlot = -1;
+    for (int i = 0; i < m_unlockedSlotCount; ++i) {
+        if (m_equippedSlots[static_cast<size_t>(i)].empty()) {
+            targetSlot = i;
+            break;
+        }
+    }
+    if (targetSlot < 0 && m_unlockedSlotCount < GetMaxSlotCount()) {
+        SetUnlockedSlotCount(m_unlockedSlotCount + 1);
+        targetSlot = m_unlockedSlotCount - 1;
+    }
+    if (targetSlot < 0) {
+        targetSlot = std::max(0, m_unlockedSlotCount - 1);
+    }
+    return EquipSkill(targetSlot, skillId, false);
 }
 
 int SkillManager::TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, int hitMonsterId, bool hitBoss) {

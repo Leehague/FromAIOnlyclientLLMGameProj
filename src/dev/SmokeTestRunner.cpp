@@ -2521,6 +2521,100 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
         std::cout << "[SmokeTest] PatchClient SemVer, BCrypt SHA-256 & Lobby Update Notice Modal/Banner verified\n";
     }
 
+    // Test Admin Test Mode (F10): Raise & Lower ALL Stats, Karma, Gold, Level, Combat Overrides,
+    // Skill Unlock/Lock (incl. Passive override), Individual & Bulk Skill Tier/Mastery Up/Down, Quick Equip & UI Render
+    {
+        gm.StartNewGame("AdminModeTester");
+        auto& ent = gm.Entities();
+        auto& skills = gm.Skills();
+        auto& eco = gm.Economy();
+
+        // 1. Base & Special Stats Up/Down + Karma + Gold + Combat Stat Overrides + Reset
+        int origStr = ent.GetPlayer().baseStr;
+        int origAtk = ent.GetEffectivePlayerAtk();
+        ent.DevAdjustBaseStat("str", 15);
+        ent.DevAdjustBaseStat("doryeok", 10);
+        ent.DevAdjustKarma(60, 40);
+        eco.DevAdjustGold(5000);
+        ent.DevAdjustCombatStat("atk", 100.0f);
+        ent.DevAdjustCombatStat("move_speed_pct", 30.0f);
+        if (ent.GetPlayer().baseStr != origStr + 15 ||
+            ent.GetPlayer().baseDoryeok < 10 ||
+            ent.GetPlayer().goodKarma != 60 || ent.GetPlayer().evilKarma != 40 ||
+            ent.GetEffectivePlayerAtk() < origAtk + 120) {
+            std::cerr << "[SmokeTest] FAIL: Admin stat raise verification failed\n";
+            return 207;
+        }
+        // Lower everything back & test negative safety clamps
+        ent.DevAdjustBaseStat("str", -15);
+        ent.DevAdjustBaseStat("doryeok", -5);
+        ent.DevAdjustKarma(-30, -999);
+        eco.DevAdjustGold(-999999);
+        ent.DevAdjustCombatStat("atk", -500.0f); // Should clamp effective ATK >= 1
+        ent.DevAdjustCombatStat("max_hp", -5000.0f); // Should clamp maxHp >= 10
+        if (ent.GetPlayer().baseStr != origStr ||
+            ent.GetPlayer().goodKarma != 30 || ent.GetPlayer().evilKarma != 0 ||
+            eco.GetGold() != 0 ||
+            ent.GetEffectivePlayerAtk() < 1 || ent.GetPlayer().maxHp < 10) {
+            std::cerr << "[SmokeTest] FAIL: Admin stat lower & safety clamp verification failed\n";
+            return 208;
+        }
+        ent.DevResetAllStats();
+        if (ent.GetPlayer().goodKarma != 0 ||
+            std::abs(ent.GetDevCombatStatBonus("atk")) > 1e-4f ||
+            ent.GetPlayer().baseStr != gm.Data().GetPlayerSpec().baseStr) {
+            std::cerr << "[SmokeTest] FAIL: Admin DevResetAllStats verification failed\n";
+            return 209;
+        }
+
+        // 2. Skill Unlock/Lock (Active + Passive), Tier Up/Down (1..13), Mastery% Up/Down, Bulk & Quick Equip
+        skills.UnlockAllSkills();
+        skills.DevAdjustSkillTier("dosul_thunder_rite", 12); // 1 -> 13 (Geukseong)
+        if (skills.GetSkillMastery("dosul_thunder_rite").tier != 13 ||
+            skills.GetSkillMastery("dosul_thunder_rite").masteryPct < 99.9f) {
+            std::cerr << "[SmokeTest] FAIL: Admin skill tier raise to Geukseong failed\n";
+            return 210;
+        }
+        skills.DevAdjustSkillTier("dosul_thunder_rite", -5); // 13 -> 8
+        skills.DevAdjustSkillMasteryPct("dosul_thunder_rite", 50.0f);
+        skills.DevAdjustSkillMasteryPct("dosul_thunder_rite", -25.0f);
+        if (skills.GetSkillMastery("dosul_thunder_rite").tier != 8 ||
+            std::abs(skills.GetSkillMastery("dosul_thunder_rite").masteryPct - 25.0f) > 0.1f) {
+            std::cerr << "[SmokeTest] FAIL: Admin skill tier/mastery lower failed\n";
+            return 211;
+        }
+        // Locking a passive skill must suppress IsPassiveActive even when player level >= unlockLevel
+        ent.DevSetPlayerLevel(20);
+        if (!skills.IsPassiveActive("iron_sword_mind")) {
+            std::cerr << "[SmokeTest] FAIL: Passive iron_sword_mind not active before admin lock\n";
+            return 212;
+        }
+        skills.DevSetSkillUnlocked("iron_sword_mind", false);
+        if (skills.IsPassiveActive("iron_sword_mind")) {
+            std::cerr << "[SmokeTest] FAIL: Admin lock failed to deactivate passive skill\n";
+            return 213;
+        }
+        skills.DevSetSkillUnlocked("iron_sword_mind", true);
+        skills.DevSetAllSkillsMastery(1, 0.0f);
+        skills.DevAdjustAllSkillsTier(3); // All -> tier 4
+        skills.DevAdjustAllSkillsTier(-2); // All -> tier 2
+        if (!skills.IsPassiveActive("iron_sword_mind") ||
+            skills.GetSkillMastery("dosul_thunder_rite").tier != 2 ||
+            !skills.DevToggleEquipSkill("dosul_thunder_rite") ||
+            skills.FindEquippedSlot("dosul_thunder_rite") < 0) {
+            std::cerr << "[SmokeTest] FAIL: Admin bulk tier / quick equip failed\n";
+            return 214;
+        }
+        skills.DevResetAllSkillsToDefault();
+
+        // 3. Render Admin Test Mode panel cleanly without crashing
+        gm.SetDevModeEnabled(true);
+        gm.UI().BringPanelToFront("dev_panel");
+        gm.RenderFrame();
+        gm.SetDevModeEnabled(false);
+        std::cout << "[SmokeTest] Admin Test Mode (F10) stats/skills up-down, lock/unlock, bulk mastery & UI verified\n";
+    }
+
     std::cout << "[SmokeTest] PASS: All JSON specs (" << gm.Data().GetStringCount() << " strings, "
               << gm.Data().GetItemCount() << " items, "
               << gm.Data().GetMonsterCount() << " monsters, " << gm.Data().GetBossCount() << " boss, "

@@ -30,6 +30,11 @@ public:
     void RecalculatePlayerStats();
     void GainExp(int amount);
     void DevSetPlayerLevel(int newLevel);
+    void DevAdjustBaseStat(const std::string& statKey, int delta);
+    void DevAdjustKarma(int goodDelta, int evilDelta);
+    void DevAdjustCombatStat(const std::string& statKey, float delta);
+    float GetDevCombatStatBonus(const std::string& statKey) const;
+    void DevResetAllStats();
     void DevRespawnCurrentMapEnemies();
     bool AllocateStatPoint(PrimaryStat stat);
     bool ResetAllocatedStats(int goldCost = 100);
@@ -225,6 +230,7 @@ private:
     bool CollectLootDropAt(size_t idx);
 
     PlayerEntity m_player;
+    std::unordered_map<std::string, float> m_devBonusStats;
     std::vector<NpcEntity> m_npcs;
     std::vector<MonsterEntity> m_monsters;
     BossEntity m_boss;

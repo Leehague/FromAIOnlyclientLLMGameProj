@@ -47,8 +47,12 @@ int main(int argc, char* argv[]) {
 #endif
     }
 
+#ifndef JANGBAEK_SHIPPING_BUILD
     if (devMode) {
         GameManager::Get().SetDevModeEnabled(true);
     }
+#else
+    (void)devMode;
+#endif
     return GameManager::Get().Run();
 }

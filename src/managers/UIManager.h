@@ -34,6 +34,7 @@ public:
     std::string GetDialogueChoiceLabel(size_t idx) const;
     void CloseAllPanels();
     bool IsBlockingGameplayInput() const;
+    bool IsMouseOverDevPanel() const;
     bool IsDialogueOpen() const { return m_dialogueOpen; }
     bool IsServicePanelOpen() const { return m_serviceOpen; }
     bool IsDialogueOnLastTurn() const { return m_dialogueTurns.empty() || (m_dialogueTurnIdx + 1 >= m_dialogueTurns.size()); }
@@ -132,6 +133,7 @@ private:
                       float fontSize, int shieldOverlay = 0, int maxVal = 1) const;
     void DrawSumukhwaBackdrop(int sw, int sh, Color topCol, Color bottomCol) const;
     bool DrawButton(Rectangle rect, const std::string& label, Color bg, Color hoverBg, bool ignoreExitModal = false) const;
+    bool DrawMiniButton(Rectangle rect, const std::string& label, Color bg, Color hoverBg, float fontSize = 12.0f) const;
     bool IsPanelOpenById(const std::string& panelId) const;
     bool IsPanelInteractive(const std::string& panelId) const;
     bool CloseTopmostUtilityPanel();
@@ -186,6 +188,10 @@ private:
     int m_skillBookScroll = 0;
     int m_questLogTab = 0; // 0=Accepted (Active/ReadyToTurnIn), 1=Completed
     int m_questLogScroll = 0;
+    int m_devTab = 0; // 0=Stats, 1=Skills, 2=World/Tools
+    int m_devCombatStatScroll = 0;
+    int m_devSkillFilter = 0; // 0=All, 1=Martial, 2=Dosul, 3=Gyeonggong, 4=Passive
+    int m_devSkillScroll = 0;
 
     bool m_waitingRebind = false;
     InputAction m_rebindTargetAction = InputAction::MoveUp;

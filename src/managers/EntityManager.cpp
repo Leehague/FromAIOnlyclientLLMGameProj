@@ -209,6 +209,7 @@ void EntityManager::ResetPlayerFromSpec(const std::string& customName) {
     m_player.evilKarma = 0;
     m_player.statPoints = spec.startStatPoints;
     m_player.permanentBonusStats.clear();
+    m_devBonusStats.clear();
     m_player.dir = Direction8::Down;
     m_player.facingVec = Direction8ToVector(m_player.dir);
     m_player.animState = AnimState::Idle;
@@ -239,8 +240,72 @@ void EntityManager::DevSetPlayerLevel(int newLevel) {
     m_player.exp = 0;
     if (delta > 0) {
         m_player.statPoints += delta * spec.statPointsPerLevel;
+    } else if (delta < 0) {
+        m_player.statPoints = std::max(0, m_player.statPoints + delta * spec.statPointsPerLevel);
     }
     GameManager::Get().Skills().RefreshUnlocksForLevel(m_player.level, false);
+    RecalculatePlayerStats();
+    m_player.hp = m_player.maxHp;
+    m_player.mp = static_cast<float>(m_player.maxMp);
+    m_player.energy = static_cast<float>(m_player.maxEnergy);
+}
+
+void EntityManager::DevAdjustBaseStat(const std::string& statKey, int delta) {
+    if (delta == 0) return;
+    if (statKey == "str") {
+        m_player.baseStr = std::clamp(m_player.baseStr + delta, 0, 999);
+    } else if (statKey == "agi") {
+        m_player.baseAgi = std::clamp(m_player.baseAgi + delta, 0, 999);
+    } else if (statKey == "int") {
+        m_player.baseInt = std::clamp(m_player.baseInt + delta, 0, 999);
+    } else if (statKey == "luk") {
+        m_player.baseLuk = std::clamp(m_player.baseLuk + delta, 0, 999);
+    } else if (statKey == "doryeok") {
+        m_player.baseDoryeok = std::clamp(m_player.baseDoryeok + delta, 0, 999);
+    } else if (statKey == "stat_points") {
+        m_player.statPoints = std::clamp(m_player.statPoints + delta, 0, 999);
+    } else {
+        return;
+    }
+    RecalculatePlayerStats();
+}
+
+void EntityManager::DevAdjustKarma(int goodDelta, int evilDelta) {
+    if (goodDelta == 0 && evilDelta == 0) return;
+    m_player.goodKarma = std::clamp(m_player.goodKarma + goodDelta, 0, 9999);
+    m_player.evilKarma = std::clamp(m_player.evilKarma + evilDelta, 0, 9999);
+    if (m_player.goodKarma > 0 || m_player.evilKarma > 0) {
+        m_player.karmaUnlocked = true;
+    }
+}
+
+void EntityManager::DevAdjustCombatStat(const std::string& statKey, float delta) {
+    if (statKey.empty() || std::abs(delta) < 1e-5f) return;
+    float nextVal = m_devBonusStats[statKey] + delta;
+    if (std::abs(nextVal) < 1e-4f) {
+        m_devBonusStats.erase(statKey);
+    } else {
+        m_devBonusStats[statKey] = std::clamp(nextVal, -9999.0f, 99999.0f);
+    }
+    RecalculatePlayerStats();
+}
+
+float EntityManager::GetDevCombatStatBonus(const std::string& statKey) const {
+    auto it = m_devBonusStats.find(statKey);
+    return (it != m_devBonusStats.end()) ? it->second : 0.0f;
+}
+
+void EntityManager::DevResetAllStats() {
+    const auto& spec = GameManager::Get().Data().GetPlayerSpec();
+    m_player.baseStr = spec.baseStr;
+    m_player.baseAgi = spec.baseAgi;
+    m_player.baseInt = spec.baseInt;
+    m_player.baseLuk = spec.baseLuk;
+    m_player.baseDoryeok = spec.baseDoryeok;
+    m_player.goodKarma = 0;
+    m_player.evilKarma = 0;
+    m_player.statPoints = spec.startStatPoints + std::max(0, m_player.level - 1) * spec.statPointsPerLevel;
+    m_devBonusStats.clear();
     RecalculatePlayerStats();
     m_player.hp = m_player.maxHp;
     m_player.mp = static_cast<float>(m_player.maxMp);
@@ -293,15 +358,18 @@ void EntityManager::RecalculatePlayerStats() {
     for (const auto& kv : GameManager::Get().Skills().GetPassiveBonusStats()) {
         combinedBonus[kv.first] += kv.second;
     }
+    for (const auto& kv : m_devBonusStats) {
+        combinedBonus[kv.first] += kv.second;
+    }
     auto getBonus = [&](const std::string& k) -> float {
         auto it = combinedBonus.find(k);
         return it != combinedBonus.end() ? it->second : 0.0f;
     };
 
-    m_player.totalStr = m_player.baseStr + static_cast<int>(std::round(getBonus("str")));
-    m_player.totalAgi = m_player.baseAgi + static_cast<int>(std::round(getBonus("agi")));
-    m_player.totalInt = m_player.baseInt + static_cast<int>(std::round(getBonus("int")));
-    m_player.totalLuk = m_player.baseLuk + static_cast<int>(std::round(getBonus("luk")));
+    m_player.totalStr = std::max(0, m_player.baseStr + static_cast<int>(std::round(getBonus("str"))));
+    m_player.totalAgi = std::max(0, m_player.baseAgi + static_cast<int>(std::round(getBonus("agi"))));
+    m_player.totalInt = std::max(0, m_player.baseInt + static_cast<int>(std::round(getBonus("int"))));
+    m_player.totalLuk = std::max(0, m_player.baseLuk + static_cast<int>(std::round(getBonus("luk"))));
     // Special stat: Doryeok (도력) — never allocatable via level-up points; scales Max Energy (기력) & Dosul Power
     m_player.totalDoryeok = std::max(0, m_player.baseDoryeok + static_cast<int>(std::round(getBonus("doryeok"))));
 
@@ -310,32 +378,32 @@ void EntityManager::RecalculatePlayerStats() {
     // INT: +8 MaxMP (내공), +0.08 MP/s (low natural regen), +2% Martial/SkillPower
     // LUK: +1.2% Crit, +2% CritDmg, +0.6% Evasion, +2% Gold
     // Special DORYEOK (도력): +15 MaxEnergy (기력), +8% Dosul Power
-    m_player.maxHp = spec.baseMaxHp + lvlDelta * spec.hpPerLevel + eco.GetEquipmentHpBonus() + m_player.totalStr * 6
-                     + static_cast<int>(std::round(getBonus("max_hp")));
-    m_player.maxMp = spec.baseMaxMp + lvlDelta * spec.mpPerLevel + m_player.totalInt * 8
-                     + static_cast<int>(std::round(getBonus("max_mp")));
-    m_player.maxEnergy = spec.baseMaxEnergy + lvlDelta * spec.energyPerLevel + m_player.totalAgi * 2
+    m_player.maxHp = std::max(10, spec.baseMaxHp + lvlDelta * spec.hpPerLevel + eco.GetEquipmentHpBonus() + m_player.totalStr * 6
+                     + static_cast<int>(std::round(getBonus("max_hp"))));
+    m_player.maxMp = std::max(10, spec.baseMaxMp + lvlDelta * spec.mpPerLevel + m_player.totalInt * 8
+                     + static_cast<int>(std::round(getBonus("max_mp"))));
+    m_player.maxEnergy = std::max(10, spec.baseMaxEnergy + lvlDelta * spec.energyPerLevel + m_player.totalAgi * 2
                          + m_player.totalDoryeok * spec.doryeokEnergyPerPoint
-                         + static_cast<int>(std::round(getBonus("max_energy")));
-    m_player.atk = spec.baseAtk + lvlDelta * spec.atkPerLevel + eco.GetEquipmentAtkBonus() + m_player.totalStr * 2
-                   + static_cast<int>(std::round(getBonus("atk")));
-    m_player.def = spec.baseDef + lvlDelta * spec.defPerLevel + eco.GetEquipmentDefBonus() + (m_player.totalAgi / 2)
-                   + static_cast<int>(std::round(getBonus("def")));
+                         + static_cast<int>(std::round(getBonus("max_energy"))));
+    m_player.atk = std::max(1, spec.baseAtk + lvlDelta * spec.atkPerLevel + eco.GetEquipmentAtkBonus() + m_player.totalStr * 2
+                   + static_cast<int>(std::round(getBonus("atk"))));
+    m_player.def = std::max(0, spec.baseDef + lvlDelta * spec.defPerLevel + eco.GetEquipmentDefBonus() + (m_player.totalAgi / 2)
+                   + static_cast<int>(std::round(getBonus("def"))));
 
     // Keep both MP (내공) and Energy (기력) natural regeneration intentionally low to reward recovery skills
-    m_player.mpRegenPerSec = spec.mpRegenPerSec + static_cast<float>(m_player.totalInt) * 0.08f;
+    m_player.mpRegenPerSec = std::max(0.1f, spec.mpRegenPerSec + static_cast<float>(m_player.totalInt) * 0.08f);
     m_player.energyRegenPerSec = spec.energyRegenPerSec;
-    m_player.moveSpeedMult = 1.0f + static_cast<float>(m_player.totalAgi) * 0.015f + getBonus("move_speed_pct") * 0.01f;
+    m_player.moveSpeedMult = std::clamp(1.0f + static_cast<float>(m_player.totalAgi) * 0.015f + getBonus("move_speed_pct") * 0.01f, 0.30f, 3.00f);
     m_player.critChancePct = std::clamp(
         static_cast<float>(m_player.totalAgi) * 0.8f + static_cast<float>(m_player.totalLuk) * 1.2f + getBonus("crit_chance"),
         0.0f, 85.0f);
-    m_player.critDamageMult = 1.5f + (static_cast<float>(m_player.totalLuk) * 2.0f + getBonus("crit_damage")) * 0.01f;
+    m_player.critDamageMult = std::max(1.0f, 1.5f + (static_cast<float>(m_player.totalLuk) * 2.0f + getBonus("crit_damage")) * 0.01f);
     m_player.evasionPct = std::clamp(static_cast<float>(m_player.totalLuk) * 0.6f + getBonus("evasion"), 0.0f, 60.0f);
     m_player.lifestealPct = std::clamp(getBonus("lifesteal"), 0.0f, 50.0f);
-    m_player.skillPowerMult = 1.0f + (static_cast<float>(m_player.totalInt) * 2.0f + getBonus("skill_power")) * 0.01f;
-    m_player.dosulPowerMult = m_player.skillPowerMult
+    m_player.skillPowerMult = std::max(0.10f, 1.0f + (static_cast<float>(m_player.totalInt) * 2.0f + getBonus("skill_power")) * 0.01f);
+    m_player.dosulPowerMult = std::max(0.10f, m_player.skillPowerMult
                               + (static_cast<float>(m_player.totalDoryeok) * spec.doryeokDosulPowerPctPerPoint
-                                 + getBonus("dosul_power")) * 0.01f;
+                                 + getBonus("dosul_power")) * 0.01f);
     m_player.goldBonusPct = std::max(0.0f, static_cast<float>(m_player.totalLuk) * 2.0f + getBonus("gold_bonus"));
     m_player.armorPen = std::max(0, static_cast<int>(std::round(getBonus("armor_pen"))));
 
@@ -1100,7 +1168,7 @@ void EntityManager::UpdatePlayer(float dt) {
 
     // Melee Attack Input (customizable key or Left Mouse; blocked mid-roll and mid-cast)
     bool attackPressed = !uiBlocking && !stunned && !castLocked && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll) &&
-        (input.IsActionPressed(InputAction::Attack) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
+        (input.IsActionPressed(InputAction::Attack) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !ui.IsMouseOverDevPanel()));
     if (attackPressed && m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) {
         if (m_player.disguise.active) {
             CancelPlayerDisguise(false);

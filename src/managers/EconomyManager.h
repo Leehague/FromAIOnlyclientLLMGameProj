@@ -24,6 +24,7 @@ public:
 
     int GetGold() const { return m_gold; }
     void AddGold(int amount);
+    void DevAdjustGold(int delta);
     bool SpendGold(int amount);
 
     void AddItem(const std::string& itemId, int count = 1);

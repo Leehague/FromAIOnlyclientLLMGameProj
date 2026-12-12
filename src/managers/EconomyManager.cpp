@@ -56,6 +56,10 @@ void EconomyManager::AddGold(int amount) {
     m_gold += amount;
 }
 
+void EconomyManager::DevAdjustGold(int delta) {
+    m_gold = std::max(0, m_gold + delta);
+}
+
 bool EconomyManager::SpendGold(int amount) {
     if (amount < 0 || m_gold < amount) return false;
     m_gold -= amount;
