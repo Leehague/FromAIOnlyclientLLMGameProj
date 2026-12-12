@@ -247,7 +247,12 @@
     "sfx_monster_die",
     "sfx_player_hurt",
     "sfx_potion_drink",
-    "sfx_roll"
+    "sfx_roll",
+    "sfx_coin",
+    "sfx_enhance_success",
+    "sfx_level_up",
+    "sfx_quest_complete",
+    "sfx_shield_up"
   ],
   "existing_filenames": [
     "bgm_pyongyang_night.ogg",
@@ -269,7 +274,12 @@
     "sfx_monster_die.wav",
     "sfx_player_hurt.wav",
     "sfx_potion_drink.wav",
-    "sfx_roll.wav"
+    "sfx_roll.wav",
+    "sfx_coin.wav",
+    "sfx_enhance_success.wav",
+    "sfx_level_up.wav",
+    "sfx_quest_complete.wav",
+    "sfx_shield_up.wav"
   ],
   "existing_routing_ids": [
     "hanyang_captain_alert",
