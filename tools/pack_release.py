@@ -380,12 +380,14 @@ def verify_jbpk(pak_path: Path, key: Optional[bytes]) -> int:
     return count
 
 
-def build_data_pack(root: Path, out_pak: Path, key: bytes) -> Dict[str, Any]:
+def build_data_pack(root: Path, out_pak: Path, key: bytes, edition: str = "release") -> Dict[str, Any]:
     data_dir = root / "data"
     entries: List[Dict[str, Any]] = []
     total_orig = 0
     total_stored = 0
     msgpack_count = 0
+    stripped_string_keys = 0
+    norm_edition = (edition or "release").strip().lower()
 
     for p in sorted(data_dir.rglob("*")):
         if not p.is_file():
@@ -400,6 +402,18 @@ def build_data_pack(root: Path, out_pak: Path, key: bytes) -> Dict[str, Any]:
         eflags = FLAG_COMPRESSED | FLAG_ENCRYPTED
         if p.suffix.lower() == ".json":
             parsed = json.loads(orig_bytes.decode("utf-8"))
+            if rel == "data/strings.json" and isinstance(parsed, dict) and isinstance(parsed.get("strings"), dict):
+                raw_strings: Dict[str, Any] = parsed["strings"]
+                filtered_strings: Dict[str, Any] = {}
+                for sk, sv in raw_strings.items():
+                    if sk.startswith("dev.") or sk.startswith("rl.debug_"):
+                        stripped_string_keys += 1
+                        continue
+                    if norm_edition == "release" and sk.startswith("demo."):
+                        stripped_string_keys += 1
+                        continue
+                    filtered_strings[sk] = sv
+                parsed["strings"] = filtered_strings
             raw_payload = encode_msgpack(parsed)
             eflags |= FLAG_MSGPACK
             msgpack_count += 1
@@ -425,8 +439,10 @@ def build_data_pack(root: Path, out_pak: Path, key: bytes) -> Dict[str, Any]:
     verified = verify_jbpk(out_pak, key)
     return {
         "pack": str(out_pak),
+        "edition": norm_edition,
         "entries": verified,
         "msgpack_json_count": msgpack_count,
+        "stripped_string_keys": stripped_string_keys,
         "raw_bytes": total_orig,
         "pack_bytes": out_pak.stat().st_size,
         "reduction_pct": round((1.0 - out_pak.stat().st_size / max(1, total_orig)) * 100.0, 1),
@@ -542,7 +558,7 @@ def build_patch_release(root: Path, args: argparse.Namespace, key: bytes) -> Dic
         dver = args.data_patch_version.strip()
         rel_url_path = f"patches/{dver}/data_patch.pak"
         pak_dst = patch_out / rel_url_path
-        data_res = build_data_pack(root, pak_dst, key)
+        data_res = build_data_pack(root, pak_dst, key, edition=args.edition)
         data_sha = sha256_file(pak_dst)
         data_res["sha256"] = data_sha
         manifest["data_patch"] = {
@@ -628,6 +644,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     ap = argparse.ArgumentParser(description="Package shipping assets.pak/data.pak and Read-Only hot-patch manifests (JBPK v1)")
     ap.add_argument("--root", default=None, help="Project root directory")
+    ap.add_argument("--edition", choices=["demo", "release"], default="release", help="Shipping edition: demo (keeps demo.* strings) or release (strips dev.* & demo.*)")
     ap.add_argument("--out-dir", default="dist/JangbaekRPG", dest="out_dir", help="Shipping bundle output directory")
     ap.add_argument("--exe", default=None, help="Optional compiled JangbaekRPG.exe path to copy into shipping bundle")
     ap.add_argument("--client-version", default="0.1.0", dest="client_version", help="Base client semantic version")
@@ -675,7 +692,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         out_dir = (root / out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    data_res = build_data_pack(root, out_dir / "data.pak", key)
+    data_res = build_data_pack(root, out_dir / "data.pak", key, edition=args.edition)
     data_res["sha256"] = sha256_file(out_dir / "data.pak")
     assets_res = build_assets_pack(root, out_dir / "assets.pak")
 
@@ -708,9 +725,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.as_json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
-        print(f"[PackRelease] Output: {out_dir}")
+        print(f"[PackRelease] Edition: {args.edition.upper()} | Output: {out_dir}")
         print(
-            f"  data.pak      : {data_res['entries']} files ({data_res['msgpack_json_count']} MessagePack JSON) | "
+            f"  data.pak      : {data_res['entries']} files ({data_res['msgpack_json_count']} MessagePack JSON, "
+            f"stripped {data_res['stripped_string_keys']} non-{args.edition} strings) | "
             f"{data_res['raw_bytes']/1024:.1f} KB -> {data_res['pack_bytes']/1024:.1f} KB (-{data_res['reduction_pct']}%, ChaCha20-Poly1305 AEAD)"
         )
         print(

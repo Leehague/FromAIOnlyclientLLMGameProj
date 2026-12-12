@@ -1,4 +1,5 @@
 #include "dev/SmokeTestRunner.h"
+#include "dev/AdminToolModule.h"
 #include "core/GameManager.h"
 #include "core/CryptoAEAD.h"
 #include "core/AssetPack.h"
@@ -2026,10 +2027,12 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
             std::cerr << "[SmokeTest] FAIL: Monster archetypes or regional expected_level missing\n";
             return 183;
         }
-        if (!gm.HotReloadBalanceData()) {
+#ifdef JANGBAEK_ENABLE_ADMIN_MODE
+        if (!AdminToolModule::Get().HotReloadBalanceData(gm)) {
             std::cerr << "[SmokeTest] FAIL: Developer Mode F11 HotReloadBalanceData failed\n";
             return 184;
         }
+#endif
         std::cout << "[SmokeTest] Max Level 30, Monster Archetypes (agile/tank/bruiser/mystic), Regional Levels & Dev Hot-Reload verified\n";
     }
 
@@ -2521,10 +2524,12 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
         std::cout << "[SmokeTest] PatchClient SemVer, BCrypt SHA-256 & Lobby Update Notice Modal/Banner verified\n";
     }
 
-    // Test Admin Test Mode (F10): Raise & Lower ALL Stats, Karma, Gold, Level, Combat Overrides,
+    // Test Isolated AdminToolModule (src/dev/): Raise & Lower ALL Stats, Karma, Gold, Level, Combat Overrides,
     // Skill Unlock/Lock (incl. Passive override), Individual & Bulk Skill Tier/Mastery Up/Down, Quick Equip & UI Render
+#ifdef JANGBAEK_ENABLE_ADMIN_MODE
     {
         gm.StartNewGame("AdminModeTester");
+        auto& admin = AdminToolModule::Get();
         auto& ent = gm.Entities();
         auto& skills = gm.Skills();
         auto& eco = gm.Economy();
@@ -2532,12 +2537,12 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
         // 1. Base & Special Stats Up/Down + Karma + Gold + Combat Stat Overrides + Reset
         int origStr = ent.GetPlayer().baseStr;
         int origAtk = ent.GetEffectivePlayerAtk();
-        ent.DevAdjustBaseStat("str", 15);
-        ent.DevAdjustBaseStat("doryeok", 10);
-        ent.DevAdjustKarma(60, 40);
-        eco.DevAdjustGold(5000);
-        ent.DevAdjustCombatStat("atk", 100.0f);
-        ent.DevAdjustCombatStat("move_speed_pct", 30.0f);
+        admin.AdjustBaseStat(gm, "str", 15);
+        admin.AdjustBaseStat(gm, "doryeok", 10);
+        admin.AdjustKarma(gm, 60, 40);
+        admin.AdjustGold(gm, 5000);
+        admin.AdjustCombatStat(gm, "atk", 100.0f);
+        admin.AdjustCombatStat(gm, "move_speed_pct", 30.0f);
         if (ent.GetPlayer().baseStr != origStr + 15 ||
             ent.GetPlayer().baseDoryeok < 10 ||
             ent.GetPlayer().goodKarma != 60 || ent.GetPlayer().evilKarma != 40 ||
@@ -2546,12 +2551,12 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
             return 207;
         }
         // Lower everything back & test negative safety clamps
-        ent.DevAdjustBaseStat("str", -15);
-        ent.DevAdjustBaseStat("doryeok", -5);
-        ent.DevAdjustKarma(-30, -999);
-        eco.DevAdjustGold(-999999);
-        ent.DevAdjustCombatStat("atk", -500.0f); // Should clamp effective ATK >= 1
-        ent.DevAdjustCombatStat("max_hp", -5000.0f); // Should clamp maxHp >= 10
+        admin.AdjustBaseStat(gm, "str", -15);
+        admin.AdjustBaseStat(gm, "doryeok", -5);
+        admin.AdjustKarma(gm, -30, -999);
+        admin.AdjustGold(gm, -999999);
+        admin.AdjustCombatStat(gm, "atk", -500.0f);    // Should clamp effective ATK >= 1
+        admin.AdjustCombatStat(gm, "max_hp", -5000.0f); // Should clamp maxHp >= 10
         if (ent.GetPlayer().baseStr != origStr ||
             ent.GetPlayer().goodKarma != 30 || ent.GetPlayer().evilKarma != 0 ||
             eco.GetGold() != 0 ||
@@ -2559,61 +2564,62 @@ int SmokeTestRunner::ExecuteVerificationSuite(GameManager& gm) {
             std::cerr << "[SmokeTest] FAIL: Admin stat lower & safety clamp verification failed\n";
             return 208;
         }
-        ent.DevResetAllStats();
+        admin.ResetAllStats(gm);
         if (ent.GetPlayer().goodKarma != 0 ||
-            std::abs(ent.GetDevCombatStatBonus("atk")) > 1e-4f ||
+            std::abs(admin.GetCombatStatBonus("atk")) > 1e-4f ||
             ent.GetPlayer().baseStr != gm.Data().GetPlayerSpec().baseStr) {
-            std::cerr << "[SmokeTest] FAIL: Admin DevResetAllStats verification failed\n";
+            std::cerr << "[SmokeTest] FAIL: Admin ResetAllStats verification failed\n";
             return 209;
         }
 
         // 2. Skill Unlock/Lock (Active + Passive), Tier Up/Down (1..13), Mastery% Up/Down, Bulk & Quick Equip
-        skills.UnlockAllSkills();
-        skills.DevAdjustSkillTier("dosul_thunder_rite", 12); // 1 -> 13 (Geukseong)
+        admin.UnlockAllSkills(gm);
+        admin.AdjustSkillTier(gm, "dosul_thunder_rite", 12); // 1 -> 13 (Geukseong)
         if (skills.GetSkillMastery("dosul_thunder_rite").tier != 13 ||
             skills.GetSkillMastery("dosul_thunder_rite").masteryPct < 99.9f) {
             std::cerr << "[SmokeTest] FAIL: Admin skill tier raise to Geukseong failed\n";
             return 210;
         }
-        skills.DevAdjustSkillTier("dosul_thunder_rite", -5); // 13 -> 8
-        skills.DevAdjustSkillMasteryPct("dosul_thunder_rite", 50.0f);
-        skills.DevAdjustSkillMasteryPct("dosul_thunder_rite", -25.0f);
+        admin.AdjustSkillTier(gm, "dosul_thunder_rite", -5); // 13 -> 8
+        admin.AdjustSkillMasteryPct(gm, "dosul_thunder_rite", 50.0f);
+        admin.AdjustSkillMasteryPct(gm, "dosul_thunder_rite", -25.0f);
         if (skills.GetSkillMastery("dosul_thunder_rite").tier != 8 ||
             std::abs(skills.GetSkillMastery("dosul_thunder_rite").masteryPct - 25.0f) > 0.1f) {
             std::cerr << "[SmokeTest] FAIL: Admin skill tier/mastery lower failed\n";
             return 211;
         }
         // Locking a passive skill must suppress IsPassiveActive even when player level >= unlockLevel
-        ent.DevSetPlayerLevel(20);
+        admin.SetPlayerLevel(gm, 20);
         if (!skills.IsPassiveActive("iron_sword_mind")) {
             std::cerr << "[SmokeTest] FAIL: Passive iron_sword_mind not active before admin lock\n";
             return 212;
         }
-        skills.DevSetSkillUnlocked("iron_sword_mind", false);
+        admin.SetSkillUnlocked(gm, "iron_sword_mind", false);
         if (skills.IsPassiveActive("iron_sword_mind")) {
             std::cerr << "[SmokeTest] FAIL: Admin lock failed to deactivate passive skill\n";
             return 213;
         }
-        skills.DevSetSkillUnlocked("iron_sword_mind", true);
-        skills.DevSetAllSkillsMastery(1, 0.0f);
-        skills.DevAdjustAllSkillsTier(3); // All -> tier 4
-        skills.DevAdjustAllSkillsTier(-2); // All -> tier 2
+        admin.SetSkillUnlocked(gm, "iron_sword_mind", true);
+        admin.SetAllSkillsMastery(gm, 1, 0.0f);
+        admin.AdjustAllSkillsTier(gm, 3);  // All -> tier 4
+        admin.AdjustAllSkillsTier(gm, -2); // All -> tier 2
         if (!skills.IsPassiveActive("iron_sword_mind") ||
             skills.GetSkillMastery("dosul_thunder_rite").tier != 2 ||
-            !skills.DevToggleEquipSkill("dosul_thunder_rite") ||
+            !admin.ToggleEquipSkill(gm, "dosul_thunder_rite") ||
             skills.FindEquippedSlot("dosul_thunder_rite") < 0) {
             std::cerr << "[SmokeTest] FAIL: Admin bulk tier / quick equip failed\n";
             return 214;
         }
-        skills.DevResetAllSkillsToDefault();
+        admin.ResetAllSkillsToDefault(gm);
 
-        // 3. Render Admin Test Mode panel cleanly without crashing
-        gm.SetDevModeEnabled(true);
+        // 3. Render Isolated AdminToolModule panel cleanly without crashing
+        admin.SetOpen(true);
         gm.UI().BringPanelToFront("dev_panel");
         gm.RenderFrame();
-        gm.SetDevModeEnabled(false);
-        std::cout << "[SmokeTest] Admin Test Mode (F10) stats/skills up-down, lock/unlock, bulk mastery & UI verified\n";
+        admin.SetOpen(false);
+        std::cout << "[SmokeTest] Isolated AdminToolModule (F10) stats/skills up-down, lock/unlock, bulk mastery & UI verified\n";
     }
+#endif
 
     std::cout << "[SmokeTest] PASS: All JSON specs (" << gm.Data().GetStringCount() << " strings, "
               << gm.Data().GetItemCount() << " items, "

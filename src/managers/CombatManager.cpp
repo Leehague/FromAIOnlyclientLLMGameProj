@@ -8,6 +8,7 @@
 #include "managers/QuestManager.h"
 #include "managers/SkillManager.h"
 #include "core/GameManager.h"
+#include "dev/AdminToolModule.h"
 
 #include <algorithm>
 #include <cmath>
@@ -550,7 +551,7 @@ void CombatManager::ApplyDamageToMirrorSelf(MirrorSelfEntity& m, int rawDamage, 
 void CombatManager::DamagePlayer(int rawDamage, Vector2 /*sourcePos*/) {
     auto& player = GameManager::Get().Entities().GetPlayerMutable();
     if (player.invulnTimer > 0.0f || player.hp <= 0) return;
-    if (GameManager::Get().IsDevGodMode()) {
+    if (AdminToolModule::Get().IsGodMode()) {
         SpawnFloatingText(Vector2{player.pos.x, player.pos.y - 28.0f},
                           GameManager::Get().Data().GetText("dev.god_block_float"), GOLD, 13.0f);
         return;

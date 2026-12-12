@@ -11,6 +11,7 @@
 #include "managers/SaveManager.h"
 #include "managers/UIManager.h"
 #include "core/GameManager.h"
+#include "dev/AdminToolModule.h"
 
 #include <algorithm>
 #include <cmath>
@@ -209,7 +210,7 @@ void EntityManager::ResetPlayerFromSpec(const std::string& customName) {
     m_player.evilKarma = 0;
     m_player.statPoints = spec.startStatPoints;
     m_player.permanentBonusStats.clear();
-    m_devBonusStats.clear();
+    AdminToolModule::Get().ResetStatOverrides();
     m_player.dir = Direction8::Down;
     m_player.facingVec = Direction8ToVector(m_player.dir);
     m_player.animState = AnimState::Idle;
@@ -230,99 +231,6 @@ void EntityManager::SetPlayerName(const std::string& name) {
     const auto& spec = GameManager::Get().Data().GetPlayerSpec();
     m_player.name = name.empty() ? spec.name : name;
     GameManager::Get().Resources().EnsureGlyphsForText(m_player.name);
-}
-
-void EntityManager::DevSetPlayerLevel(int newLevel) {
-    const auto& spec = GameManager::Get().Data().GetPlayerSpec();
-    int clamped = std::clamp(newLevel, 1, spec.maxLevel);
-    int delta = clamped - m_player.level;
-    m_player.level = clamped;
-    m_player.exp = 0;
-    if (delta > 0) {
-        m_player.statPoints += delta * spec.statPointsPerLevel;
-    } else if (delta < 0) {
-        m_player.statPoints = std::max(0, m_player.statPoints + delta * spec.statPointsPerLevel);
-    }
-    GameManager::Get().Skills().RefreshUnlocksForLevel(m_player.level, false);
-    RecalculatePlayerStats();
-    m_player.hp = m_player.maxHp;
-    m_player.mp = static_cast<float>(m_player.maxMp);
-    m_player.energy = static_cast<float>(m_player.maxEnergy);
-}
-
-void EntityManager::DevAdjustBaseStat(const std::string& statKey, int delta) {
-    if (delta == 0) return;
-    if (statKey == "str") {
-        m_player.baseStr = std::clamp(m_player.baseStr + delta, 0, 999);
-    } else if (statKey == "agi") {
-        m_player.baseAgi = std::clamp(m_player.baseAgi + delta, 0, 999);
-    } else if (statKey == "int") {
-        m_player.baseInt = std::clamp(m_player.baseInt + delta, 0, 999);
-    } else if (statKey == "luk") {
-        m_player.baseLuk = std::clamp(m_player.baseLuk + delta, 0, 999);
-    } else if (statKey == "doryeok") {
-        m_player.baseDoryeok = std::clamp(m_player.baseDoryeok + delta, 0, 999);
-    } else if (statKey == "stat_points") {
-        m_player.statPoints = std::clamp(m_player.statPoints + delta, 0, 999);
-    } else {
-        return;
-    }
-    RecalculatePlayerStats();
-}
-
-void EntityManager::DevAdjustKarma(int goodDelta, int evilDelta) {
-    if (goodDelta == 0 && evilDelta == 0) return;
-    m_player.goodKarma = std::clamp(m_player.goodKarma + goodDelta, 0, 9999);
-    m_player.evilKarma = std::clamp(m_player.evilKarma + evilDelta, 0, 9999);
-    if (m_player.goodKarma > 0 || m_player.evilKarma > 0) {
-        m_player.karmaUnlocked = true;
-    }
-}
-
-void EntityManager::DevAdjustCombatStat(const std::string& statKey, float delta) {
-    if (statKey.empty() || std::abs(delta) < 1e-5f) return;
-    float nextVal = m_devBonusStats[statKey] + delta;
-    if (std::abs(nextVal) < 1e-4f) {
-        m_devBonusStats.erase(statKey);
-    } else {
-        m_devBonusStats[statKey] = std::clamp(nextVal, -9999.0f, 99999.0f);
-    }
-    RecalculatePlayerStats();
-}
-
-float EntityManager::GetDevCombatStatBonus(const std::string& statKey) const {
-    auto it = m_devBonusStats.find(statKey);
-    return (it != m_devBonusStats.end()) ? it->second : 0.0f;
-}
-
-void EntityManager::DevResetAllStats() {
-    const auto& spec = GameManager::Get().Data().GetPlayerSpec();
-    m_player.baseStr = spec.baseStr;
-    m_player.baseAgi = spec.baseAgi;
-    m_player.baseInt = spec.baseInt;
-    m_player.baseLuk = spec.baseLuk;
-    m_player.baseDoryeok = spec.baseDoryeok;
-    m_player.goodKarma = 0;
-    m_player.evilKarma = 0;
-    m_player.statPoints = spec.startStatPoints + std::max(0, m_player.level - 1) * spec.statPointsPerLevel;
-    m_devBonusStats.clear();
-    RecalculatePlayerStats();
-    m_player.hp = m_player.maxHp;
-    m_player.mp = static_cast<float>(m_player.maxMp);
-    m_player.energy = static_cast<float>(m_player.maxEnergy);
-}
-
-void EntityManager::DevRespawnCurrentMapEnemies() {
-    auto& gm = GameManager::Get();
-    const std::string& mapId = gm.Map().GetCurrentMapId();
-    int tx = 0, ty = 0;
-    gm.Map().WorldToTile(m_player.pos, tx, ty);
-    Vector2 savedPos = m_player.pos;
-    m_boss.defeatedOnce = false;
-    m_defeatedNamedMonsters.clear();
-    OnMapChanged(mapId, tx, ty);
-    m_player.pos = savedPos;
-    RebuildSpatialGrids();
 }
 
 void EntityManager::RevivePlayerFull() {
@@ -358,9 +266,7 @@ void EntityManager::RecalculatePlayerStats() {
     for (const auto& kv : GameManager::Get().Skills().GetPassiveBonusStats()) {
         combinedBonus[kv.first] += kv.second;
     }
-    for (const auto& kv : m_devBonusStats) {
-        combinedBonus[kv.first] += kv.second;
-    }
+    AdminToolModule::Get().AppendStatBonusOverrides(combinedBonus);
     auto getBonus = [&](const std::string& k) -> float {
         auto it = combinedBonus.find(k);
         return it != combinedBonus.end() ? it->second : 0.0f;
@@ -1168,7 +1074,7 @@ void EntityManager::UpdatePlayer(float dt) {
 
     // Melee Attack Input (customizable key or Left Mouse; blocked mid-roll and mid-cast)
     bool attackPressed = !uiBlocking && !stunned && !castLocked && !(m_player.dashTimer > 0.0f && m_player.dashIsRoll) &&
-        (input.IsActionPressed(InputAction::Attack) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !ui.IsMouseOverDevPanel()));
+        (input.IsActionPressed(InputAction::Attack) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !AdminToolModule::Get().IsMouseOverPanel(ui)));
     if (attackPressed && m_player.attackCooldownTimer <= 0.0f && m_player.attackTimer <= 0.0f) {
         if (m_player.disguise.active) {
             CancelPlayerDisguise(false);

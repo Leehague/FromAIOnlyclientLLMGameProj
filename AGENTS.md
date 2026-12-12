@@ -7,9 +7,11 @@
 ## 1. 프로젝트 개요 및 기술 환경
 - **프로젝트**: 《장백비록: 낙향 무관과 청운도사 (Chronicle of Mount Jangbaek)》 — 조선시대 장백산(백두산) 자락 갑산부 운흥촌 배경 클라이언트 온리 솔로 2D 탑뷰 타일맵 RPG
 - **기술 스택**: C++17, `raylib 5.5`, `nlohmann/json 3.11.3`, CMake (Windows Visual Studio 2022 MSVC x64, `/utf-8`)
-- **빌드 및 자동 검증**:
-  - 빌드 & 스모크 테스트: `powershell -ExecutionPolicy Bypass -File build.ps1 -SmokeTest`
-  - 실행 파일: `build\Release\JangbaekRPG.exe` (검증 모드: `--smoke-test`)
+- **빌드 및 자동 검증 (3종 독립 에디션 분리 빌드)**:
+  - 관리자/QA 빌드 & 스모크 테스트: `powershell -ExecutionPolicy Bypass -File build.ps1 -Edition Admin -SmokeTest` (또는 기본 `build.ps1 -SmokeTest` → `build\Release\JangbaekRPG.exe`)
+  - 체험판(데모) 배포 빌드: `powershell -ExecutionPolicy Bypass -File build.ps1 -Edition Demo` (`build_demo\` → `dist\JangbaekRPG_Demo\`, 관리자 코드·`dev.*` 문자열 완전 제외 + `DemoOverlayModule` 포함)
+  - 정식 배포 빌드: `powershell -ExecutionPolicy Bypass -File build.ps1 -Edition Release` (`build_release\` → `dist\JangbaekRPG_Release\`, 관리자·체험판 코드 및 `dev.*`/`demo.*` 문자열 완전 제외)
+  - 3종 일괄 빌드: `powershell -ExecutionPolicy Bypass -File build.ps1 -Edition All -SmokeTest`
 - **GitHub 원격 저장소**: `https://github.com/Leehague/FromAIOnlyclientLLMGameProj.git` (`build/` 등 빌드 산출물은 `.gitignore`로 제외)
 
 ---

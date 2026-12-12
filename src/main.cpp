@@ -1,4 +1,5 @@
 #include "core/GameManager.h"
+#include "dev/AdminToolModule.h"
 #ifdef JANGBAEK_ENABLE_SMOKE_TEST
 #include "dev/SmokeTestRunner.h"
 #endif
@@ -47,9 +48,9 @@ int main(int argc, char* argv[]) {
 #endif
     }
 
-#ifndef JANGBAEK_SHIPPING_BUILD
+#ifdef JANGBAEK_ENABLE_ADMIN_MODE
     if (devMode) {
-        GameManager::Get().SetDevModeEnabled(true);
+        AdminToolModule::Get().SetOpen(true);
     }
 #else
     (void)devMode;

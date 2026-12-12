@@ -24,7 +24,6 @@ public:
 
     int GetGold() const { return m_gold; }
     void AddGold(int amount);
-    void DevAdjustGold(int delta);
     bool SpendGold(int amount);
 
     void AddItem(const std::string& itemId, int count = 1);
@@ -69,6 +68,9 @@ public:
     void Deserialize(const nlohmann::json& j);
 
 private:
+#ifdef JANGBAEK_ENABLE_ADMIN_MODE
+    friend class AdminToolModule;
+#endif
     void PopulateDefaultQuickSlots();
 
     int m_gold = 0;

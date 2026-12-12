@@ -6,7 +6,6 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 // Data-Driven Composite + Atomic Effect Registry Skill System.
@@ -86,13 +85,6 @@ public:
     void ResetPassiveCooldowns();
     void ResetAllCooldowns();
     void UnlockAllSkills();
-    bool DevSetSkillUnlocked(const std::string& skillId, bool unlocked);
-    bool DevAdjustSkillTier(const std::string& skillId, int deltaTier);
-    bool DevAdjustSkillMasteryPct(const std::string& skillId, float deltaPct);
-    void DevSetAllSkillsMastery(int tier, float masteryPct);
-    void DevAdjustAllSkillsTier(int deltaTier);
-    void DevResetAllSkillsToDefault();
-    bool DevToggleEquipSkill(const std::string& skillId);
     int TriggerPassiveEvent(PassiveTrigger trigger, Vector2 eventPos, int hitMonsterId = -1, bool hitBoss = false);
     std::string FormatSkillSchoolText(SkillSchool school) const;
     std::string FormatPassiveTriggerText(const SkillSpec& spec) const;
@@ -102,6 +94,9 @@ public:
     void Deserialize(const nlohmann::json& j);
 
 private:
+#ifdef JANGBAEK_ENABLE_ADMIN_MODE
+    friend class AdminToolModule;
+#endif
     void RegisterBuiltinEffects();
     bool StartSkillCast(const SkillSpec& spec, int slotIdx, bool ignoreCooldown);
     bool CompleteSkillExecution(const SkillSpec& spec, int slotIdx, bool ignoreCooldown);
@@ -131,7 +126,6 @@ private:
     std::string m_equippedGyeonggongId;
     float m_gyeonggongCooldown = 0.0f;
     std::vector<std::string> m_unlockedSkills;
-    std::unordered_set<std::string> m_devLockedSkills;
     std::unordered_map<std::string, float> m_passiveCooldowns;
     std::unordered_map<std::string, SkillMasteryState> m_mastery;
     ActiveSkillCastState m_activeCast;

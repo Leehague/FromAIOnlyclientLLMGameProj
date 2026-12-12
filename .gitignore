@@ -1,5 +1,6 @@
 # CMake & Visual Studio build artifacts
 build/
+build_*/
 out/
 .vs/
 *.user

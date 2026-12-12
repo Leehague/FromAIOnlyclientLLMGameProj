@@ -1,6 +1,8 @@
 #include "core/GameManager.h"
 #include "core/CryptoAEAD.h"
 #include "core/Version.h"
+#include "dev/AdminToolModule.h"
+#include "edition/DemoOverlayModule.h"
 
 #include "managers/DataManager.h"
 #include "managers/ResourceManager.h"
@@ -275,24 +277,6 @@ void GameManager::OnBossDefeated() {
     AddToast(m_dataManager->GetText("toast.boss_defeated"), GOLD, 5.0f);
 }
 
-bool GameManager::HotReloadBalanceData() {
-    bool ok = m_dataManager->ReloadBalanceSpecs();
-    if (ok) {
-        m_audioManager->ReloadFromData();
-        m_entityManager->LoadBuiltInRLModels();
-        m_entityManager->RecalculatePlayerStats();
-        if (m_screen == GameScreen::Playing && !m_headless) {
-            m_entityManager->DevRespawnCurrentMapEnemies();
-        }
-        if (!m_headless) {
-            AddToast(m_dataManager->GetText("dev.hot_reload_ok"), LIME, 2.8f);
-        }
-    } else if (!m_headless) {
-        AddToast(m_dataManager->GetText("dev.hot_reload_fail"), RED, 3.2f);
-    }
-    return ok;
-}
-
 void GameManager::AddToast(const std::string& message, Color color, float duration) {
     if (m_headless) return;
     if (m_uiManager) {
@@ -399,26 +383,9 @@ void GameManager::UpdateFrame(float dt) {
         return;
     }
 
-#ifndef JANGBAEK_SHIPPING_BUILD
-    // F9 toggles live RL Policy Debug Overlay; F10 toggles Admin Test Mode; F11 hot-reloads JSON & RL weights
-    if (IsKeyPressed(KEY_F9)) {
-        m_entityManager->ToggleRLDebugOverlay();
-        AddToast(m_dataManager->GetText(m_entityManager->IsRLDebugOverlayEnabled()
-                                            ? "rl.debug_toggle_on"
-                                            : "rl.debug_toggle_off"),
-                 Color{120, 245, 215, 255}, 2.0f);
-    }
-    if (IsKeyPressed(KEY_F10)) {
-        ToggleDevMode();
-        if (m_devModeEnabled) {
-            m_uiManager->BringPanelToFront("dev_panel");
-        }
-        AddToast(m_dataManager->GetText(m_devModeEnabled ? "dev.toggle_on" : "dev.toggle_off"), GOLD, 2.4f);
-    }
-    if (IsKeyPressed(KEY_F11)) {
-        HotReloadBalanceData();
-    }
-#endif
+    // Admin Edition hotkeys (F9/F10/F11) & Demo Edition guide hotkey (H) — zero-cost no-ops when compiled out
+    AdminToolModule::Get().HandleHotkeys(*this);
+    DemoOverlayModule::Get().HandleHotkeys(*this);
 
     // Playing state: invoke sub-managers through unified IManager interface (AudioManager already updated above)
     for (IManager* mgr : m_managers) {
